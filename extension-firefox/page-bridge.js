@@ -83,6 +83,25 @@
   let lastSavedTickVideoSec = null;
   let lastTimeSavedFlushAt = 0;
   let currentSavedTrackingVideoId = '';
+  let savedModelStability = {
+    videoId: '',
+    rate: 0,
+    durationSec: 0,
+    lastVideoSec: null,
+    lastWallMs: 0,
+    lastDisplayedSec: null,
+  };
+
+  function resetSavedModelStability() {
+    savedModelStability = {
+      videoId: '',
+      rate: 0,
+      durationSec: 0,
+      lastVideoSec: null,
+      lastWallMs: 0,
+      lastDisplayedSec: null,
+    };
+  }
 
   function resetCurrentVideoTimeSaved() {
     flushTimeSavedDelta();
@@ -90,6 +109,7 @@
     unflushedTimeSavedDeltaSec = 0;
     lastSavedTickWallMs = 0;
     lastSavedTickVideoSec = null;
+    resetSavedModelStability();
   }
 
   function ensurePerVideoSavedTimeBoundary(videoId) {
@@ -1657,10 +1677,12 @@
       !Number.isFinite(rawDurationSec) ||
       rawDurationSec < 5
     ) {
+      resetSavedModelStability();
       return { visible: false, tone: 'neutral', text: '', title: '' };
     }
 
     if (rate < 0.99) {
+      resetSavedModelStability();
       const realTotalSec = Math.round(rawDurationSec / rate);
       const diffSec = realTotalSec - rawDurationSec;
       return {
@@ -1676,14 +1698,56 @@
       };
     }
 
-    const banked = Math.max(0, Math.floor(currentVideoTimeSavedSec));
     const rawRem =
       typeof rawRemainingSec === 'number' && Number.isFinite(rawRemainingSec)
         ? rawRemainingSec
         : Math.max(0, rawDurationSec - (video ? video.currentTime : 0));
-    const remainingProjected =
-      rate > 1.005 ? Math.round((rawRem * (rate - 1.0)) / rate) : 0;
-    const totalSaved = Math.round(banked + remainingProjected);
+    const remainingProjectedFloat =
+      rate > 1.005 ? (rawRem * (rate - 1.0)) / rate : 0;
+    const rawTotal = Math.max(0, currentVideoTimeSavedSec) + remainingProjectedFloat;
+    let totalSaved = Math.round(rawTotal);
+
+    const vid = getCurrentVideoId(player) || '';
+    const curVideoSec = video && Number.isFinite(video.currentTime) ? video.currentTime : null;
+    const nowMs = Date.now();
+    const sameVideo = savedModelStability.videoId === vid;
+    const sameRate = Math.abs(rate - savedModelStability.rate) <= 0.01;
+    const sameDuration = Math.abs(rawDurationSec - savedModelStability.durationSec) <= 1.5;
+    let seeked = false;
+    if (curVideoSec !== null && savedModelStability.lastVideoSec !== null) {
+      const elapsedWall =
+        savedModelStability.lastWallMs > 0
+          ? Math.max(0, (nowMs - savedModelStability.lastWallMs) / 1000)
+          : 0;
+      const maxForward = Math.max(2.0, elapsedWall * rate + 2.0);
+      if (
+        curVideoSec < savedModelStability.lastVideoSec - 0.5 ||
+        curVideoSec - savedModelStability.lastVideoSec > maxForward
+      ) {
+        seeked = true;
+      }
+    }
+
+    if (
+      rate > 1.005 &&
+      sameVideo &&
+      sameRate &&
+      sameDuration &&
+      !seeked &&
+      savedModelStability.lastDisplayedSec !== null &&
+      totalSaved < savedModelStability.lastDisplayedSec
+    ) {
+      totalSaved = savedModelStability.lastDisplayedSec;
+    }
+
+    savedModelStability = {
+      videoId: vid,
+      rate,
+      durationSec: rawDurationSec,
+      lastVideoSec: curVideoSec,
+      lastWallMs: nowMs,
+      lastDisplayedSec: totalSaved,
+    };
 
     if (totalSaved < 3) {
       return {
@@ -1880,7 +1944,7 @@
       videoId,
       rawRemainingSec,
       rawDurationSec,
-      bankedSavedSec: Math.floor(currentVideoTimeSavedSec),
+      bankedSavedSec: Math.round(currentVideoTimeSavedSec * 1000) / 1000,
       savedTimeModel,
       playbackRate: Math.round(rate * 100) / 100,
       isAd: false,

@@ -780,9 +780,9 @@
       Number.isFinite(remainingState.rawRemainingSec)
         ? remainingState.rawRemainingSec
         : durationSec;
-    const remainingProjected =
-      effectiveSpeed > 1.005 ? Math.round((rawRem * (effectiveSpeed - 1.0)) / effectiveSpeed) : 0;
-    const totalSaved = Math.round(banked + remainingProjected);
+    const remainingProjectedFloat =
+      effectiveSpeed > 1.005 ? (rawRem * (effectiveSpeed - 1.0)) / effectiveSpeed : 0;
+    const totalSaved = Math.round(banked + remainingProjectedFloat);
 
     if (totalSaved < 3) {
       return {

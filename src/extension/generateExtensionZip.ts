@@ -70,6 +70,7 @@ export function buildExtensionFiles(
     target === 'firefox'
       ? {
           ...manifestBase,
+          name: 'Cadence — YouTube Speed & Autoplay Control',
           background: {
             scripts: ['background.js'],
           },
@@ -480,6 +481,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let lastSavedTickVideoSec = null;
   let lastTimeSavedFlushAt = 0;
   let currentSavedTrackingVideoId = '';
+  let savedModelStability = {
+    videoId: '',
+    rate: 0,
+    durationSec: 0,
+    lastVideoSec: null,
+    lastWallMs: 0,
+    lastDisplayedSec: null,
+  };
+
+  function resetSavedModelStability() {
+    savedModelStability = {
+      videoId: '',
+      rate: 0,
+      durationSec: 0,
+      lastVideoSec: null,
+      lastWallMs: 0,
+      lastDisplayedSec: null,
+    };
+  }
 
   function resetCurrentVideoTimeSaved() {
     flushTimeSavedDelta();
@@ -487,6 +507,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     unflushedTimeSavedDeltaSec = 0;
     lastSavedTickWallMs = 0;
     lastSavedTickVideoSec = null;
+    resetSavedModelStability();
   }
 
   function ensurePerVideoSavedTimeBoundary(videoId) {
@@ -2054,10 +2075,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       !Number.isFinite(rawDurationSec) ||
       rawDurationSec < 5
     ) {
+      resetSavedModelStability();
       return { visible: false, tone: 'neutral', text: '', title: '' };
     }
 
     if (rate < 0.99) {
+      resetSavedModelStability();
       const realTotalSec = Math.round(rawDurationSec / rate);
       const diffSec = realTotalSec - rawDurationSec;
       return {
@@ -2073,14 +2096,56 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       };
     }
 
-    const banked = Math.max(0, Math.floor(currentVideoTimeSavedSec));
     const rawRem =
       typeof rawRemainingSec === 'number' && Number.isFinite(rawRemainingSec)
         ? rawRemainingSec
         : Math.max(0, rawDurationSec - (video ? video.currentTime : 0));
-    const remainingProjected =
-      rate > 1.005 ? Math.round((rawRem * (rate - 1.0)) / rate) : 0;
-    const totalSaved = Math.round(banked + remainingProjected);
+    const remainingProjectedFloat =
+      rate > 1.005 ? (rawRem * (rate - 1.0)) / rate : 0;
+    const rawTotal = Math.max(0, currentVideoTimeSavedSec) + remainingProjectedFloat;
+    let totalSaved = Math.round(rawTotal);
+
+    const vid = getCurrentVideoId(player) || '';
+    const curVideoSec = video && Number.isFinite(video.currentTime) ? video.currentTime : null;
+    const nowMs = Date.now();
+    const sameVideo = savedModelStability.videoId === vid;
+    const sameRate = Math.abs(rate - savedModelStability.rate) <= 0.01;
+    const sameDuration = Math.abs(rawDurationSec - savedModelStability.durationSec) <= 1.5;
+    let seeked = false;
+    if (curVideoSec !== null && savedModelStability.lastVideoSec !== null) {
+      const elapsedWall =
+        savedModelStability.lastWallMs > 0
+          ? Math.max(0, (nowMs - savedModelStability.lastWallMs) / 1000)
+          : 0;
+      const maxForward = Math.max(2.0, elapsedWall * rate + 2.0);
+      if (
+        curVideoSec < savedModelStability.lastVideoSec - 0.5 ||
+        curVideoSec - savedModelStability.lastVideoSec > maxForward
+      ) {
+        seeked = true;
+      }
+    }
+
+    if (
+      rate > 1.005 &&
+      sameVideo &&
+      sameRate &&
+      sameDuration &&
+      !seeked &&
+      savedModelStability.lastDisplayedSec !== null &&
+      totalSaved < savedModelStability.lastDisplayedSec
+    ) {
+      totalSaved = savedModelStability.lastDisplayedSec;
+    }
+
+    savedModelStability = {
+      videoId: vid,
+      rate,
+      durationSec: rawDurationSec,
+      lastVideoSec: curVideoSec,
+      lastWallMs: nowMs,
+      lastDisplayedSec: totalSaved,
+    };
 
     if (totalSaved < 3) {
       return {
@@ -2277,7 +2342,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       videoId,
       rawRemainingSec,
       rawDurationSec,
-      bankedSavedSec: Math.floor(currentVideoTimeSavedSec),
+      bankedSavedSec: Math.round(currentVideoTimeSavedSec * 1000) / 1000,
       savedTimeModel,
       playbackRate: Math.round(rate * 100) / 100,
       isAd: false,
@@ -4796,9 +4861,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       Number.isFinite(remainingState.rawRemainingSec)
         ? remainingState.rawRemainingSec
         : durationSec;
-    const remainingProjected =
-      effectiveSpeed > 1.005 ? Math.round((rawRem * (effectiveSpeed - 1.0)) / effectiveSpeed) : 0;
-    const totalSaved = Math.round(banked + remainingProjected);
+    const remainingProjectedFloat =
+      effectiveSpeed > 1.005 ? (rawRem * (effectiveSpeed - 1.0)) / effectiveSpeed : 0;
+    const totalSaved = Math.round(banked + remainingProjectedFloat);
 
     if (totalSaved < 3) {
       return {
@@ -8468,12 +8533,18 @@ html[dark] .cadence-rule-plus {
   const openOptionsBtn = document.getElementById('open-options');
   if (openOptionsBtn) {
     openOptionsBtn.addEventListener('click', () => {
+      chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
       chrome.runtime.openOptionsPage();
     });
   }
   if (footerSavedBtnEl) {
     footerSavedBtnEl.addEventListener('click', () => {
-      chrome.runtime.openOptionsPage();
+      chrome.storage.local
+        .set({ pendingOptionsExpandPanel: { panel: '02', requestedAt: Date.now() } })
+        .catch(() => {})
+        .finally(() => {
+          chrome.runtime.openOptionsPage();
+        });
     });
   }
 
@@ -9128,6 +9199,7 @@ html[dark] .cadence-rule-plus {
         border-radius: 10px;
         margin-bottom: 16px;
         overflow: hidden;
+        scroll-margin-top: 18px;
       }
       .panel-header-btn {
         width: 100%;
@@ -10340,6 +10412,7 @@ html[dark] .cadence-rule-plus {
     'totalTimeSavedSec',
     'timeSavedSince',
     'savedTimeByDay',
+    'pendingOptionsExpandPanel',
   ]);
   let settings = normalizeOptionsSettings(stored.settings);
   let presets = Array.isArray(stored.presets) && stored.presets.length > 0
@@ -10919,6 +10992,30 @@ html[dark] .cadence-rule-plus {
 
   Object.keys(expandedPanels).forEach(syncPanelDom);
   syncExpandAllBtn();
+
+  function focusRequestedPanel(pendingReq) {
+    if (!pendingReq || typeof pendingReq !== 'object') return;
+    const pid = pendingReq.panel;
+    const requestedAt = Number(pendingReq.requestedAt) || 0;
+    if (!pid || !Object.prototype.hasOwnProperty.call(expandedPanels, pid)) return;
+    if (Date.now() - requestedAt > 15000) return;
+
+    chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
+    expandedPanels[pid] = true;
+    syncPanelDom(pid);
+    syncExpandAllBtn();
+
+    const targetSection = document.querySelector(\`section.panel[data-panel="\${pid}"]\`);
+    if (targetSection && typeof targetSection.scrollIntoView === 'function') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+    }
+  }
+
+  focusRequestedPanel(stored.pendingOptionsExpandPanel);
 
   function renderCollapsedSummaries() {
     if (summary01El) {
@@ -11981,6 +12078,9 @@ html[dark] .cadence-rule-plus {
     if (changes.rules && Array.isArray(changes.rules.newValue)) {
       rules = changes.rules.newValue;
       renderRules();
+    }
+    if (changes.pendingOptionsExpandPanel && changes.pendingOptionsExpandPanel.newValue) {
+      focusRequestedPanel(changes.pendingOptionsExpandPanel.newValue);
     }
   });
 

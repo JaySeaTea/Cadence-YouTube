@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronDown,
@@ -57,6 +57,8 @@ interface ChannelRulesManagerProps {
   onResetSampleRules: () => void;
   onUpdateRule: (id: string, patch: Partial<ChannelRule>) => void;
   onDeleteRule: (id: string) => void;
+  focusRequest?: { panel: PanelId; nonce: number } | null;
+  onConsumeFocusRequest?: () => void;
 }
 
 type PanelId = '01' | '02' | '03' | '04';
@@ -83,6 +85,8 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
   onResetSampleRules,
   onUpdateRule,
   onDeleteRule,
+  focusRequest,
+  onConsumeFocusRequest,
 }) => {
   // All four panels start collapsed on Page Open so every section + summary fits in one view
   const [expandedPanels, setExpandedPanels] = useState<Record<PanelId, boolean>>({
@@ -106,6 +110,24 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const panelRefs = useRef<Record<PanelId, HTMLElement | null>>({
+    '01': null,
+    '02': null,
+    '03': null,
+    '04': null,
+  });
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    const pid = focusRequest.panel;
+    setExpandedPanels((prev) => (prev[pid] ? prev : { ...prev, [pid]: true }));
+    onConsumeFocusRequest?.();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        panelRefs.current[pid]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+  }, [focusRequest, onConsumeFocusRequest]);
 
   const togglePanel = (id: PanelId) => {
     setExpandedPanels((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -581,7 +603,12 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
       </section>
 
       {/* Panel 02: Saved Time & Historical Analytics (Option A Prototype + Popup Readout Setting) */}
-      <section className="bg-[#111827] border border-slate-800/90 rounded-xl px-5 py-4 transition-colors hover:border-slate-700/80">
+      <section
+        ref={(el) => {
+          panelRefs.current['02'] = el;
+        }}
+        className="bg-[#111827] border border-slate-800/90 rounded-xl px-5 py-4 transition-colors hover:border-slate-700/80 scroll-mt-5"
+      >
         <div className="flex items-center justify-between gap-4">
           <button
             type="button"

@@ -126,6 +126,10 @@ function normalizeSettingsSchema(
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('simulator');
+  const [optionsFocusRequest, setOptionsFocusRequest] = useState<{
+    panel: '01' | '02' | '03' | '04';
+    nonce: number;
+  } | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const hadInitialLocalRulesRef = useRef<boolean>(
     typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.rules) !== null
@@ -643,7 +647,14 @@ export default function App() {
             onSaveChannelRule={handleSaveChannelFromSimulator}
             onClearChannelRule={handleClearChannelFromSimulator}
             onAddLog={addLog}
-            onNavigateToRules={() => setActiveTab('rules')}
+            onNavigateToRules={() => {
+              setOptionsFocusRequest(null);
+              setActiveTab('rules');
+            }}
+            onNavigateToSavedAnalytics={() => {
+              setOptionsFocusRequest({ panel: '02', nonce: Date.now() });
+              setActiveTab('rules');
+            }}
             onNavigateToLayoutLab={() => setActiveTab('layout')}
           />
         )}
@@ -671,6 +682,8 @@ export default function App() {
             onResetSampleRules={handleResetToSamples}
             onUpdateRule={handleUpdateRule}
             onDeleteRule={handleDeleteRule}
+            focusRequest={optionsFocusRequest}
+            onConsumeFocusRequest={() => setOptionsFocusRequest(null)}
           />
         )}
 

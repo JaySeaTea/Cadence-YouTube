@@ -4,6 +4,15 @@ All notable changes to **Cadence — YouTube Speed Controller & Autoplay Stop** 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.2] - 2026-11-21
+
+### Fixed
+- **Firefox Manifest Name Length Limit (#41)**: Shortened the extension display name in `Firefox.zip` only to **`Cadence — YouTube Speed & Autoplay Control`** (42 characters, within Mozilla Add-ons' 45-character `/name` limit), while keeping Chrome's existing full listing name intact.
+- **Stabilized Per-Video `Saves` Readout (#32)**: Eliminated the 1-second ping-pong flicker (`7m 34s ↔ 7m 33s`) by combining unfloored banked savings and exact projected remaining savings prior to rounding, paired with a scoped monotonic guard that absorbs minor wall-clock vs. media-playhead phase jitter during steady playback while immediately unlocking and recalculating downward or upward whenever the user changes speed, seeks, or switches videos.
+
+### Changed
+- **Popup Time Saved Analytics Deep-Link (#40)**: Clicking the emerald Time Saved readout in the Extension Popup footer (and matching Workbench Simulator Popup footer) now opens the Cadence Options page with **Panel `02` (`Time Saved Readouts & Analytics`)** automatically expanded and smoothly scrolled into view, while keeping below-video toolbar clicks focused strictly on playback/rules (only the brand emblem button opens Options).
+
 ## [1.7.1] - 2026-11-19
 
 ### Added

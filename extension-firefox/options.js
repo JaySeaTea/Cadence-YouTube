@@ -126,6 +126,7 @@
     'totalTimeSavedSec',
     'timeSavedSince',
     'savedTimeByDay',
+    'pendingOptionsExpandPanel',
   ]);
   let settings = normalizeOptionsSettings(stored.settings);
   let presets = Array.isArray(stored.presets) && stored.presets.length > 0
@@ -705,6 +706,30 @@
 
   Object.keys(expandedPanels).forEach(syncPanelDom);
   syncExpandAllBtn();
+
+  function focusRequestedPanel(pendingReq) {
+    if (!pendingReq || typeof pendingReq !== 'object') return;
+    const pid = pendingReq.panel;
+    const requestedAt = Number(pendingReq.requestedAt) || 0;
+    if (!pid || !Object.prototype.hasOwnProperty.call(expandedPanels, pid)) return;
+    if (Date.now() - requestedAt > 15000) return;
+
+    chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
+    expandedPanels[pid] = true;
+    syncPanelDom(pid);
+    syncExpandAllBtn();
+
+    const targetSection = document.querySelector(`section.panel[data-panel="${pid}"]`);
+    if (targetSection && typeof targetSection.scrollIntoView === 'function') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+    }
+  }
+
+  focusRequestedPanel(stored.pendingOptionsExpandPanel);
 
   function renderCollapsedSummaries() {
     if (summary01El) {
@@ -1566,7 +1591,7 @@
   exportBtnEl.addEventListener('click', () => {
     const payload = JSON.stringify(
       {
-        version: manifestVersion || '1.7.1',
+        version: manifestVersion || '1.7.2',
         exportedAt: new Date().toISOString(),
         totalTimeSavedSec,
         timeSavedSince,
@@ -1582,7 +1607,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cadence-backup-v${manifestVersion || '1.7.1'}.json`;
+    a.download = `cadence-backup-v${manifestVersion || '1.7.2'}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1767,6 +1792,9 @@
     if (changes.rules && Array.isArray(changes.rules.newValue)) {
       rules = changes.rules.newValue;
       renderRules();
+    }
+    if (changes.pendingOptionsExpandPanel && changes.pendingOptionsExpandPanel.newValue) {
+      focusRequestedPanel(changes.pendingOptionsExpandPanel.newValue);
     }
   });
 

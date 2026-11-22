@@ -152,12 +152,18 @@
   const openOptionsBtn = document.getElementById('open-options');
   if (openOptionsBtn) {
     openOptionsBtn.addEventListener('click', () => {
+      chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
       chrome.runtime.openOptionsPage();
     });
   }
   if (footerSavedBtnEl) {
     footerSavedBtnEl.addEventListener('click', () => {
-      chrome.runtime.openOptionsPage();
+      chrome.storage.local
+        .set({ pendingOptionsExpandPanel: { panel: '02', requestedAt: Date.now() } })
+        .catch(() => {})
+        .finally(() => {
+          chrome.runtime.openOptionsPage();
+        });
     });
   }
 

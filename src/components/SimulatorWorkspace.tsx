@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkMinus,
@@ -50,6 +50,7 @@ interface SimulatorWorkspaceProps {
   onClearChannelRule: (ruleId: string, channelName: string) => void;
   onAddLog: (action: string, detail: string) => void;
   onNavigateToRules: () => void;
+  onNavigateToSavedAnalytics?: () => void;
   onNavigateToLayoutLab?: () => void;
 }
 
@@ -156,19 +157,29 @@ function formatRemainingReadout(rawRemainingSec: number, speed: number): string 
   return `${formatCompactDuration(totalSec)} left @ ${formatSpeed(safeRate)}×`;
 }
 
-function formatTimeSavedDetail(
+function computeRawSavedTimeTotal(
   rawDurationSec: number,
   remainingSec: number,
   bankedSavedSec: number,
   speed: number
+): number {
+  const safeRate = Math.max(0.25, speed || 1.0);
+  const remainingProjectedFloat =
+    safeRate > 1.005 ? (remainingSec * (safeRate - 1.0)) / safeRate : 0;
+  return Math.max(0, bankedSavedSec) + remainingProjectedFloat;
+}
+
+function formatTimeSavedDetail(
+  rawDurationSec: number,
+  speed: number,
+  stabilizedTotalSec: number
 ): { text: string; tone: 'positive' | 'neutral' | 'slower' } {
   const safeRate = Math.max(0.25, speed || 1.0);
   if (safeRate < 0.99) {
     const diffSec = Math.round(rawDurationSec / safeRate - rawDurationSec);
     return { text: `+${formatCompactDuration(diffSec)}`, tone: 'slower' };
   }
-  const remainingProjected = safeRate > 1.0 ? Math.round((remainingSec * (safeRate - 1.0)) / safeRate) : 0;
-  const totalSaved = Math.round(bankedSavedSec + remainingProjected);
+  const totalSaved = Math.max(0, Math.round(stabilizedTotalSec));
   if (totalSaved < 3) {
     return { text: '0s saved', tone: 'neutral' };
   }
@@ -188,6 +199,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   onClearChannelRule,
   onAddLog,
   onNavigateToRules,
+  onNavigateToSavedAnalytics,
   onNavigateToLayoutLab,
 }) => {
   const [playlistMode, setPlaylistMode] = useState<PlaylistContextMode>('watch_later');
@@ -221,6 +233,22 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const currentTimeRef = useRef<number>(1440);
   const liveEdgeRef = useRef<number>(3600);
   const adRemainingRef = useRef<number>(0);
+  const savedStabilityRef = useRef<{
+    videoId: string;
+    rate: number;
+    durationSec: number;
+    lastVideoSec: number | null;
+    lastWallMs: number;
+    lastDisplayedSec: number | null;
+  }>({
+    videoId: '',
+    rate: 0,
+    durationSec: 0,
+    lastVideoSec: null,
+    lastWallMs: 0,
+    lastDisplayedSec: null,
+  });
+  const [stabilizedVodSavedSec, setStabilizedVodSavedSec] = useState<number>(0);
   const wasBehindLiveRef = useRef<boolean>(false);
   const liveDvrEnabledRef = useRef<boolean>(true);
   const nonDvrRuleClampedRef = useRef<boolean>(false);
@@ -1400,9 +1428,82 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const ruleActionSpeed = clampSpeed(
     sessionOverrideSpeed !== null ? sessionOverrideSpeed : effectiveSpeed
   );
+  const rawVodSavedTotal = computeRawSavedTimeTotal(
+    currentVideo.durationSec,
+    rawRemainingSec,
+    bankedSavedSec,
+    effectiveSpeed
+  );
+
+  useLayoutEffect(() => {
+    if (isAdPlaying || isLiveStream || effectiveSpeed < 0.99) {
+      savedStabilityRef.current = {
+        videoId: '',
+        rate: 0,
+        durationSec: 0,
+        lastVideoSec: null,
+        lastWallMs: 0,
+        lastDisplayedSec: null,
+      };
+      setStabilizedVodSavedSec(0);
+      return;
+    }
+
+    const roundedRaw = Math.round(rawVodSavedTotal);
+    const prev = savedStabilityRef.current;
+    const nowMs = Date.now();
+    const sameVideo = prev.videoId === currentVideo.id;
+    const sameRate = Math.abs(effectiveSpeed - prev.rate) <= 0.01;
+    const sameDuration = Math.abs(currentVideo.durationSec - prev.durationSec) <= 1.5;
+
+    let seeked = false;
+    if (prev.lastVideoSec !== null) {
+      const elapsedWall =
+        prev.lastWallMs > 0 ? Math.max(0, (nowMs - prev.lastWallMs) / 1000) : 0;
+      const maxForward = Math.max(2.0, elapsedWall * effectiveSpeed + 2.0);
+      if (
+        currentTime < prev.lastVideoSec - 0.5 ||
+        currentTime - prev.lastVideoSec > maxForward
+      ) {
+        seeked = true;
+      }
+    }
+
+    let nextTotal = roundedRaw;
+    if (
+      effectiveSpeed > 1.005 &&
+      sameVideo &&
+      sameRate &&
+      sameDuration &&
+      !seeked &&
+      prev.lastDisplayedSec !== null &&
+      nextTotal < prev.lastDisplayedSec
+    ) {
+      nextTotal = prev.lastDisplayedSec;
+    }
+
+    savedStabilityRef.current = {
+      videoId: currentVideo.id,
+      rate: effectiveSpeed,
+      durationSec: currentVideo.durationSec,
+      lastVideoSec: currentTime,
+      lastWallMs: nowMs,
+      lastDisplayedSec: nextTotal,
+    };
+    setStabilizedVodSavedSec(nextTotal);
+  }, [
+    isAdPlaying,
+    isLiveStream,
+    currentVideo.id,
+    currentVideo.durationSec,
+    currentTime,
+    effectiveSpeed,
+    rawVodSavedTotal,
+  ]);
+
   const vodSavedTimeModel =
     !isAdPlaying && !isLiveStream
-      ? formatTimeSavedDetail(currentVideo.durationSec, rawRemainingSec, bankedSavedSec, effectiveSpeed)
+      ? formatTimeSavedDetail(currentVideo.durationSec, effectiveSpeed, stabilizedVodSavedSec)
       : null;
 
   useEffect(() => {
@@ -2717,10 +2818,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       {/* Right Group: Optional Global Saved Time Readout (dropped on narrow width) + Channel Rule Slot */}
                       <div className="inline-flex items-center gap-2 shrink-0 ml-auto">
                         {barSavedMode !== 'off' && !hideRow3GlobalSaved && (
-                          <button
-                            type="button"
-                            onClick={onNavigateToRules}
-                            className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums text-emerald-400 hover:text-emerald-300 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                          <span
+                            className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap shrink-0 select-none"
                             title={
                               barSavedMode === 'daily'
                                 ? 'Daily time saved today — configure in Options → Panel 02'
@@ -2729,7 +2828,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           >
                             <span>{barGlobalSavedLabel}</span>
                             <span className="h-3 w-px bg-white/15" aria-hidden="true" />
-                          </button>
+                          </span>
                         )}
 
                         {/* Style A Full-Italic 1-Click Channel Rule Slot */}
@@ -3341,12 +3440,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     : `Saved ${formatCompactDuration(totalTimeSavedSec || 0)}`;
                 const title =
                   mode === 'daily'
-                    ? 'Daily time saved today — configure in Options → Panel 02'
-                    : 'Total lifetime time saved — configure in Options → Panel 02';
+                    ? 'Daily time saved today — Click to view analytics in Options'
+                    : 'Total lifetime time saved — Click to view analytics in Options';
                 return (
                   <button
                     type="button"
-                    onClick={onNavigateToRules}
+                    onClick={onNavigateToSavedAnalytics || onNavigateToRules}
                     title={title}
                     className="font-mono font-semibold tabular-nums text-emerald-400 hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
