@@ -1665,14 +1665,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     lastAutoLiveSyncAt = now;
-    explicitJumpToLiveUntil = now + 2800;
     recentBackwardSeekUntil = 0;
-    pendingSeekTargetPlayheadSec = null;
-    pendingSeekUntil = 0;
     catchupMaxLagSec = null;
     catchupActive = false;
     lastCatchupVideoSec = null;
-    seekPlayerToLiveEdge(player, video);
+    // Clamp smoothly to 1.0x in place at the true live edge without seeking/skipping frames
     applyLiveHeadRateClamp(player, video);
     postToContent('LIVE_CAUGHT_UP', {
       videoId: getCurrentVideoId(player) || '',
@@ -1889,35 +1886,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     }
 
+    const isManualEdgeJump = now < explicitJumpToLiveUntil;
     const canTrustHeadSignal =
       !isPaused &&
       now >= recentBackwardSeekUntil &&
       !pendingSeekActive &&
-      (now < explicitJumpToLiveUntil ||
-        forwardSeekedNearHead ||
-        preAnchorLagSec === null ||
-        preAnchorLagSec <= 12 ||
-        (seekableEndAdvanceCount >= 2 && cleanPsLag !== null && cleanPsLag <= 10));
+      (isManualEdgeJump ||
+        (!liveHeadHysteresisBehind &&
+          (forwardSeekedNearHead ||
+            preAnchorLagSec === null ||
+            preAnchorLagSec <= 12 ||
+            (seekableEndAdvanceCount >= 2 && cleanPsLag !== null && cleanPsLag <= 10))) ||
+        (liveHeadHysteresisBehind &&
+          (cleanPsLag === null || cleanPsLag <= 2.2) &&
+          (uiNegSec === null || uiNegSec <= 2) &&
+          (preAnchorLagSec === null || preAnchorLagSec <= 2.5)));
 
-    const hasContradictingLag =
-      (cleanPsLag !== null && cleanPsLag > 11) ||
-      (uiNegSec !== null && uiNegSec > 11) ||
-      (preAnchorLagSec !== null && preAnchorLagSec > 12);
+    const hasContradictingLag = liveHeadHysteresisBehind
+      ? (cleanPsLag !== null && cleanPsLag > 2.2) ||
+        (uiNegSec !== null && uiNegSec > 2) ||
+        (preAnchorLagSec !== null && preAnchorLagSec > 2.5)
+      : (cleanPsLag !== null && cleanPsLag > 11) ||
+        (uiNegSec !== null && uiNegSec > 11) ||
+        (preAnchorLagSec !== null && preAnchorLagSec > 12);
 
     // Note: while cursor is on Cadence toolbar below #movie_player, .ytp-autohide prevents
     // YouTube from updating .ytp-live-badge DOM attributes after programmatic seeks. Never let
     // a stale badgeAtHead override ps.isAtLiveHead === false or a measured DVR lag.
-    const headSignalActive =
-      now < explicitJumpToLiveUntil
-        ? badgeAtHead || psIsAtHead === true || (cleanPsLag !== null && cleanPsLag <= 10)
-        : psIsAtHead === true || (psIsAtHead === null && badgeAtHead);
+    const headSignalActive = isManualEdgeJump
+      ? badgeAtHead || psIsAtHead === true || (cleanPsLag !== null && cleanPsLag <= 10)
+      : psIsAtHead === true || (psIsAtHead === null && badgeAtHead);
 
     const confirmedAtHead =
       canTrustHeadSignal &&
-      (now < explicitJumpToLiveUntil || !hasContradictingLag) &&
+      (isManualEdgeJump || !hasContradictingLag) &&
       headSignalActive;
 
     if (confirmedAtHead) {
+      const wasBehindOnConfirm = liveHeadHysteresisBehind;
       if (playheadSec !== null) {
         liveAnchorVideoSec = playheadSec;
         liveAnchorWallMs = now;
@@ -1939,6 +1945,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       lastCatchupVideoSec = null;
       liveHeadHysteresisBehind = false;
       dvrRestoreAttempts = 0;
+      if (wasBehindOnConfirm) {
+        syncNativeLiveBadgeOnCatchup(player, video);
+      }
       lastLiveDvrDebug = {
         updatedAt: now,
         isAtLiveHead: true,
@@ -2109,14 +2118,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       !isPaused &&
       catchupActive &&
       rawPsLagUninterpolated !== null &&
-      rawPsLagUninterpolated <= 8.5;
+      rawPsLagUninterpolated <= 2.0;
     const pinnedAtLiveBufferCeiling =
       !isPaused &&
       catchupActive &&
       maxBufferedEnd !== null &&
       rawMediaTimeSec !== null &&
-      maxBufferedEnd - rawMediaTimeSec <= 0.65 &&
-      verifiedLagSec <= 14;
+      maxBufferedEnd - rawMediaTimeSec <= 0.45 &&
+      verifiedLagSec <= 5.0;
 
     if (liveHeadHysteresisBehind) {
       if (
@@ -2124,16 +2133,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         !pendingSeekActive &&
         ((!isPaused &&
           catchupActive &&
-          (verifiedLagSec <= 8.5 || rawNearHead || pinnedAtLiveBufferCeiling)) ||
-          verifiedLagSec <= 2.5)
+          (verifiedLagSec <= 2.0 || rawNearHead || pinnedAtLiveBufferCeiling)) ||
+          verifiedLagSec <= 2.0)
       ) {
         liveHeadHysteresisBehind = false;
       }
     } else {
       if (
         now < recentBackwardSeekUntil ||
-        verifiedLagSec >= 6 ||
-        (isPaused && verifiedLagSec >= 4)
+        (backwardSeeked && verifiedLagSec >= 3.0) ||
+        (isPaused && verifiedLagSec >= 4.0) ||
+        verifiedLagSec >= 8.5
       ) {
         liveHeadHysteresisBehind = true;
       }
