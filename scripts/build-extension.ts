@@ -138,8 +138,11 @@ function insideCapsule(
   return dx * dx + dy * dy <= r * r;
 }
 
-function renderCadenceIconPng(size: number): Buffer {
+function renderCadenceIconPng(size: number, opaqueObsidianBg = false): Buffer {
   const radius = size * 0.22;
+  const rimWidth = Math.max(0.85, size * 0.042);
+  const innerRadius = Math.max(0.5, radius - rimWidth);
+
   const triLeft = size * 0.355;
   const triTop = size * 0.205;
   const triBottom = size * 0.615;
@@ -173,6 +176,12 @@ function renderCadenceIconPng(size: number): Buffer {
           const y = py + (sy + 0.5) / samples;
 
           if (!insideRoundedRect(x, y, size, radius)) {
+            if (opaqueObsidianBg) {
+              rSum += 5;
+              gSum += 8;
+              bSum += 17;
+              aSum += 255;
+            }
             continue;
           }
 
@@ -197,6 +206,14 @@ function renderCadenceIconPng(size: number): Buffer {
             rSum += 239;
             gSum += 68;
             bSum += 68;
+            aSum += 255;
+          } else if (
+            !insideRoundedRect(x - rimWidth, y - rimWidth, size - rimWidth * 2, innerRadius)
+          ) {
+            // Subtle crisp border rim: rgba(255, 255, 255, 0.22) over #0F172A -> rgb(68, 74, 89)
+            rSum += 68;
+            gSum += 74;
+            bSum += 89;
             aSum += 255;
           } else {
             // Rounded badge background: #0F172A (15, 23, 42)
@@ -268,9 +285,14 @@ function renderCadenceEmblemSvg(): string {
   const capEnd = +(trackX + trackR).toFixed(2); // 240.64
   const trackBottom = +(trackY + trackH).toFixed(2); // 849.92
 
+  const strokeW = +(size * 0.042).toFixed(2);
+  const halfStroke = +(strokeW / 2).toFixed(2);
+  const boxDim = +(size - strokeW).toFixed(2);
+  const boxR = +(radius - halfStroke).toFixed(2);
+
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">`,
-    `  <rect x="0" y="0" width="${size}" height="${size}" rx="${radius}" ry="${radius}" fill="#0F172A" />`,
+    `  <rect x="${halfStroke}" y="${halfStroke}" width="${boxDim}" height="${boxDim}" rx="${boxR}" ry="${boxR}" fill="#0F172A" stroke="rgba(255,255,255,0.22)" stroke-width="${strokeW}" />`,
     `  <polygon points="${triLeft},${triTop} ${triTipX},${triMidY} ${triLeft},${triBottom}" fill="#EF4444" />`,
     `  <rect x="${trackX}" y="${trackY}" width="${trackW}" height="${trackH}" rx="${trackR}" fill="#F8FAFC" />`,
     `  <path d="M ${capEnd} ${trackY} H ${fillRight} V ${trackBottom} H ${capEnd} A ${trackR} ${trackR} 0 0 1 ${capEnd} ${trackY} Z" fill="#DC2626" />`,
@@ -337,19 +359,21 @@ async function main() {
     iconBuffers
   );
 
-  // High-resolution 4K-ready brand emblem & promo bookend assets (kept outside extension zips to preserve lean package size)
+  // High-resolution 4K-ready brand emblem, store icon & promo bookend assets (kept outside extension zips to preserve lean package size)
   const emblemSvg = renderCadenceEmblemSvg();
   const emblem1024Png = renderCadenceIconPng(1024);
+  const storeIcon128Png = renderCadenceIconPng(128, false);
   const intro4kSvg = renderIntroFrameSvg(PROMO_PRESETS.polished.intro);
   const outro4kSvg = renderOutroFrameSvg(PROMO_PRESETS.polished.outro);
 
   await fs.writeFile(path.join(PUBLIC_ASSETS_OUT_DIR, 'cadence-emblem.svg'), emblemSvg, 'utf-8');
   await fs.writeFile(path.join(PUBLIC_ASSETS_OUT_DIR, 'cadence-emblem-1024.png'), emblem1024Png);
+  await fs.writeFile(path.join(PUBLIC_ASSETS_OUT_DIR, 'cadence-store-icon-128.png'), storeIcon128Png);
   await fs.writeFile(path.join(PUBLIC_ASSETS_OUT_DIR, 'cadence-intro-4k.svg'), intro4kSvg, 'utf-8');
   await fs.writeFile(path.join(PUBLIC_ASSETS_OUT_DIR, 'cadence-outro-4k.svg'), outro4kSvg, 'utf-8');
 
   console.log(
-    `Generated Cadence v${EXTENSION_VERSION}: Chrome (/extension + CWS.zip ${(chromeZipBytes / 1024).toFixed(1)} KB), Firefox (/extension-firefox + Firefox.zip ${(firefoxZipBytes / 1024).toFixed(1)} KB), and 4K promo assets in /public/assets/.`
+    `Generated Cadence v${EXTENSION_VERSION}: Chrome (/extension + CWS.zip ${(chromeZipBytes / 1024).toFixed(1)} KB), Firefox (/extension-firefox + Firefox.zip ${(firefoxZipBytes / 1024).toFixed(1)} KB), and updated icons/promo assets in /public/assets/.`
   );
 }
 

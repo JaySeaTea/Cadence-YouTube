@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Eye, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { CWS_STORE_SNAPSHOT_VERSION } from '../data/initialData';
+import { EXTENSION_VERSION } from '../data/initialData';
 import {
   ensurePromoFontsReady,
   IntroFrameConfig,
@@ -17,10 +17,13 @@ import {
   SceneOverlayCard,
 } from '../utils/promoFrameRenderer';
 import {
+  buildCadenceIconSvgString,
   CWS_SLIDE_SPECS,
   CwsSlideSpec,
   encodeCanvasTo24BitPngBlob,
   exportAllCwsStoreAssetsZip,
+  exportCadenceIconsPackZip,
+  renderCadenceIconToCanvas,
   renderCwsMarqueePromoTileToCanvas,
   renderCwsSlideToCanvas,
   renderCwsSmallPromoTileToCanvas,
@@ -59,6 +62,7 @@ export const PromoFrameStudio: React.FC = () => {
   const cwsCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
   const promoTileCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const marqueeTileCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const storeIconCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const applyPreset = (nextPreset: PromoPresetId) => {
     setPresetId(nextPreset);
@@ -131,7 +135,7 @@ export const PromoFrameStudio: React.FC = () => {
         }
       }
       if (!cancelled && promoTileCanvasRef.current) {
-        await renderCwsSmallPromoTileToCanvas(promoTileCanvasRef.current);
+        await renderCwsSmallPromoTileToCanvas(promoTileCanvasRef.current, { scale: 2 });
       }
       if (!cancelled && marqueeTileCanvasRef.current) {
         try {
@@ -139,6 +143,9 @@ export const PromoFrameStudio: React.FC = () => {
         } catch {
           // Ignore transient image load cancellation
         }
+      }
+      if (!cancelled && storeIconCanvasRef.current) {
+        renderCadenceIconToCanvas(storeIconCanvasRef.current, 128, true);
       }
     })();
     return () => {
@@ -173,16 +180,19 @@ export const PromoFrameStudio: React.FC = () => {
     }
   };
 
-  const downloadPromoTile = async (format: 'png24' | 'jpeg') => {
-    const key = `tile-${format}`;
+  const downloadPromoTile = async (
+    variant: 'png24' | 'jpeg' | 'hires' | 'intro4k'
+  ) => {
+    const key = `tile-${variant}`;
     setExportingKey(key);
     try {
       const offscreen = document.createElement('canvas');
-      await renderCwsSmallPromoTileToCanvas(offscreen);
-      if (format === 'png24') {
+      if (variant === 'png24') {
+        await renderCwsSmallPromoTileToCanvas(offscreen);
         const blob = await encodeCanvasTo24BitPngBlob(offscreen);
         triggerBlobDownload(blob, '06-cadence-small-promo-tile-440x280.png');
-      } else {
+      } else if (variant === 'jpeg') {
+        await renderCwsSmallPromoTileToCanvas(offscreen);
         await new Promise<void>((resolve) => {
           offscreen.toBlob(
             (blob) => {
@@ -193,6 +203,17 @@ export const PromoFrameStudio: React.FC = () => {
             0.96
           );
         });
+      } else if (variant === 'hires') {
+        await renderCwsSmallPromoTileToCanvas(offscreen, { scale: 6 });
+        const blob = await encodeCanvasTo24BitPngBlob(offscreen);
+        triggerBlobDownload(blob, '06-cadence-small-promo-tile-hires-2640x1680.png');
+      } else {
+        await renderCwsSmallPromoTileToCanvas(offscreen, {
+          widescreen16x9: true,
+          targetWidth: 3840,
+        });
+        const blob = await encodeCanvasTo24BitPngBlob(offscreen);
+        triggerBlobDownload(blob, '06-cadence-small-promo-tile-intro-4k-3840x2160.png');
       }
     } finally {
       setExportingKey(null);
@@ -220,6 +241,44 @@ export const PromoFrameStudio: React.FC = () => {
           );
         });
       }
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const downloadStoreIcon = async (mode: 'rgb24' | 'rgba') => {
+    const key = `store-icon-${mode}`;
+    setExportingKey(key);
+    try {
+      const offscreen = document.createElement('canvas');
+      if (mode === 'rgb24') {
+        renderCadenceIconToCanvas(offscreen, 128, true);
+        const blob = await encodeCanvasTo24BitPngBlob(offscreen);
+        triggerBlobDownload(blob, '08-cadence-store-icon-128x128.png');
+      } else {
+        renderCadenceIconToCanvas(offscreen, 128, false);
+        await new Promise<void>((resolve) => {
+          offscreen.toBlob((blob) => {
+            if (blob) triggerBlobDownload(blob, 'cadence-icon-128x128.png');
+            resolve();
+          }, 'image/png');
+        });
+      }
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const downloadIconSvg = () => {
+    const svg = buildCadenceIconSvgString(1024);
+    triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'cadence-emblem.svg');
+  };
+
+  const downloadAllIconsPack = async () => {
+    setExportingKey('icons-pack-zip');
+    try {
+      const blob = await exportCadenceIconsPackZip();
+      triggerBlobDownload(blob, 'Cadence-Extension-Icons-Pack.zip');
     } finally {
       setExportingKey(null);
     }
@@ -301,7 +360,7 @@ export const PromoFrameStudio: React.FC = () => {
               Chrome Web Store Screenshots, Promo Tile &amp; 4K Video Assets
             </h2>
             <span className="text-xs font-mono tabular-nums text-slate-400">
-              · Locked at v{CWS_STORE_SNAPSHOT_VERSION} for initial CWS listing
+              · Updated v{EXTENSION_VERSION} Branding
             </span>
           </div>
           <p className="text-sm text-slate-400 leading-relaxed">
@@ -313,11 +372,15 @@ export const PromoFrameStudio: React.FC = () => {
             <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded tabular-nums">
               440×280
             </code>{' '}
-            small promo tile, and{' '}
+            small promo tile,{' '}
             <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded tabular-nums">
               1400×560
             </code>{' '}
-            marquee banner encoded as true <strong className="text-slate-200">24-bit RGB PNGs (no alpha)</strong> or JPEG,
+            marquee banner, and{' '}
+            <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded tabular-nums">
+              128×128
+            </code>{' '}
+            store icon encoded as true <strong className="text-slate-200">24-bit RGB PNGs (no alpha)</strong> or JPEG,
             alongside static 4K video bookends and transparent scene overlays.
           </p>
         </div>
@@ -333,7 +396,7 @@ export const PromoFrameStudio: React.FC = () => {
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              CWS Screenshots (5 + 2 Tiles)
+              CWS Store Assets (5 + 3)
             </button>
             <button
               type="button"
@@ -401,8 +464,8 @@ export const PromoFrameStudio: React.FC = () => {
             >
               <Download className="w-3.5 h-3.5" />
               {exportingKey === 'cws-all-zip'
-                ? 'Bundling 7 CWS PNGs...'
-                : 'Download All 7 CWS Images (.zip)'}
+                ? 'Bundling 8 CWS PNGs...'
+                : 'Download All 8 CWS Images (.zip)'}
             </button>
           </div>
 
@@ -456,7 +519,7 @@ export const PromoFrameStudio: React.FC = () => {
               </div>
             ))}
 
-            {/* 6th Card: Small Promo Tile (440x280) */}
+            {/* 6th Card: Small Promo Tile (440x280 + Hi-Res / 4K 16:9 YouTube Intro) */}
             <div className="p-4 rounded-xl bg-[#0B0F19] border border-slate-800/90 flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -464,11 +527,11 @@ export const PromoFrameStudio: React.FC = () => {
                     Bonus · Small Promo Tile (Search &amp; Featured Card)
                   </h3>
                   <p className="text-xs text-slate-400">
-                    06-cadence-small-promo-tile-440x280.png
+                    06-cadence-small-promo-tile-440x280.png · Hi-Res 6× &amp; 4K 16:9 Intro
                   </p>
                 </div>
                 <span className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
-                  440×280 · RGB
+                  440×280 · 6× · 4K
                 </span>
               </div>
 
@@ -482,12 +545,30 @@ export const PromoFrameStudio: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => downloadPromoTile('png24')}
-                  disabled={exportingKey === 'tile-png24'}
+                  onClick={() => downloadPromoTile('hires')}
+                  disabled={exportingKey === 'tile-hires'}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  24-bit .PNG (440×280)
+                  {exportingKey === 'tile-hires' ? 'Rendering...' : 'Hi-Res .PNG (2640×1680 · 6×)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadPromoTile('intro4k')}
+                  disabled={exportingKey === 'tile-intro4k'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-red-500/40 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {exportingKey === 'tile-intro4k' ? 'Rendering 4K...' : '4K 16:9 Intro .PNG (3840×2160)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadPromoTile('png24')}
+                  disabled={exportingKey === 'tile-png24'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CWS 24-bit .PNG (440×280)
                 </button>
                 <button
                   type="button"
@@ -501,7 +582,77 @@ export const PromoFrameStudio: React.FC = () => {
               </div>
             </div>
 
-            {/* 7th Card: Marquee Promo Tile (1400x560) */}
+            {/* 7th Card (in 2-col row next to Small Promo Tile): Store & Extension Icons */}
+            <div className="p-4 rounded-xl bg-[#0B0F19] border border-slate-800/90 flex flex-col justify-between space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-100">
+                    Bonus · Store &amp; Extension Icons (v{EXTENSION_VERSION})
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    08-cadence-store-icon-128x128.png · Full 16px–1024px Pack
+                  </p>
+                </div>
+                <span className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
+                  128×128 · Pack
+                </span>
+              </div>
+
+              <div className="aspect-[16/10] w-full rounded-lg border border-slate-800 bg-[#050811] flex items-center justify-center gap-6 px-4">
+                <div className="flex flex-col items-center gap-1.5">
+                  <canvas
+                    ref={storeIconCanvasRef}
+                    className="w-24 h-24 rounded-xl border border-slate-700/80 shadow-lg block"
+                  />
+                  <span className="text-[11px] font-mono text-slate-400">Store 128×128 (RGB)</span>
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center gap-2.5 rounded-lg bg-[#0F172A] border border-slate-800 px-3 py-2">
+                    <img src="/assets/cadence-emblem.svg" alt="48px icon" className="w-8 h-8" />
+                    <img src="/assets/cadence-emblem.svg" alt="32px icon" className="w-6 h-6" />
+                    <img src="/assets/cadence-emblem.svg" alt="16px icon" className="w-4 h-4" />
+                    <span className="text-[11px] font-mono text-slate-400">Dark bar</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 rounded-lg bg-slate-100 border border-slate-300 px-3 py-2">
+                    <img src="/assets/cadence-emblem.svg" alt="48px icon light" className="w-8 h-8" />
+                    <img src="/assets/cadence-emblem.svg" alt="32px icon light" className="w-6 h-6" />
+                    <img src="/assets/cadence-emblem.svg" alt="16px icon light" className="w-4 h-4" />
+                    <span className="text-[11px] font-mono text-slate-600">Light bar</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => downloadStoreIcon('rgb24')}
+                  disabled={exportingKey === 'store-icon-rgb24'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  24-bit Store .PNG (128)
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadAllIconsPack}
+                  disabled={exportingKey === 'icons-pack-zip'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  All Icons Pack (.zip)
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadIconSvg}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 border border-slate-700 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  .SVG
+                </button>
+              </div>
+            </div>
+
+            {/* Marquee Promo Tile (1400x560) */}
             <div className="lg:col-span-2 p-4 rounded-xl bg-[#0B0F19] border border-slate-800/90 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>

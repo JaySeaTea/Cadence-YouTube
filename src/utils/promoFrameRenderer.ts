@@ -51,7 +51,7 @@ export const PROMO_PRESETS: Record<
       middleBadge: '+30s Skip',
       savedBadge: 'Saves 3m 20s',
       glowIntensity: 1.05,
-      emblemStyle: 'floating',
+      emblemStyle: 'badge',
     },
     outro: {
       title: 'Cadence',
@@ -59,7 +59,7 @@ export const PROMO_PRESETS: Record<
       ctaLabel: 'Get Cadence on the Chrome Web Store',
       trustLine: 'Free for Chrome  ·  Automatic channel pacing  ·  100% local — zero tracking',
       glowIntensity: 1.1,
-      emblemStyle: 'floating',
+      emblemStyle: 'badge',
     },
   },
   'hera-original': {
@@ -73,7 +73,7 @@ export const PROMO_PRESETS: Record<
       middleBadge: '',
       savedBadge: 'Saves 3m 20s',
       glowIntensity: 1.0,
-      emblemStyle: 'floating',
+      emblemStyle: 'badge',
     },
     outro: {
       title: 'Cadence',
@@ -81,7 +81,7 @@ export const PROMO_PRESETS: Record<
       ctaLabel: 'Get Cadence for Chrome',
       trustLine: 'Free to install · Personalized channel pacing · Zero data sharing',
       glowIntensity: 1.0,
-      emblemStyle: 'floating',
+      emblemStyle: 'badge',
     },
   },
 };
@@ -187,19 +187,26 @@ function buildEmblemSvgGroup(
     ].join('\n');
   }
 
-  // Floating optical lockup (matches Hera Outro emblem geometry centered at centerX)
-  const left = centerX - 102;
-  const tipX = centerX + 36;
-  const top = centerY - 102;
-  const bottom = centerY + 102;
-  const barX = centerX + 64;
-  const barW = 38;
-  const barH = 204;
+  // Floating 45%-progress optical lockup centered at (centerX, centerY)
+  const triLeft = centerX - 66;
+  const triTop = centerY - 104;
+  const triBottom = centerY + 34;
+  const triTipX = centerX + 74;
+  const triMidY = centerY - 35;
+  const trackX = centerX - 104;
+  const trackY = centerY + 62;
+  const trackW = 208;
+  const trackH = 38;
+  const trackR = 19;
+  const fillRight = +(trackX + trackW * 0.45).toFixed(1);
+  const capEnd = +(trackX + trackR).toFixed(1);
+  const trackBottom = trackY + trackH;
 
   return [
     `  <g filter="url(#emblemGlow)">`,
-    `    <polygon points="${left},${top} ${tipX},${centerY} ${left},${bottom}" fill="url(#playRedGrad)" />`,
-    `    <rect x="${barX}" y="${top}" width="${barW}" height="${barH}" rx="4" fill="#F8FAFC" />`,
+    `    <polygon points="${triLeft},${triTop} ${triTipX},${triMidY} ${triLeft},${triBottom}" fill="url(#playRedGrad)" />`,
+    `    <rect x="${trackX}" y="${trackY}" width="${trackW}" height="${trackH}" rx="${trackR}" fill="#F8FAFC" />`,
+    `    <path d="M ${capEnd} ${trackY} H ${fillRight} V ${trackBottom} H ${capEnd} A ${trackR} ${trackR} 0 0 1 ${capEnd} ${trackY} Z" fill="#DC2626" />`,
     `  </g>`,
   ].join('\n');
 }
@@ -544,35 +551,45 @@ function drawEmblemOnCanvas(
     return;
   }
 
-  // Floating optical Play + Stop mark
-  const left = cx - 102 * scale;
-  const tipX = cx + 36 * scale;
-  const top = cy - 102 * scale;
-  const bottom = cy + 102 * scale;
-  const barX = cx + 64 * scale;
-  const barW = 38 * scale;
-  const barH = 204 * scale;
+  // Floating 45%-progress optical mark (triangle + horizontal progress bar)
+  const triLeft = cx - 66 * scale;
+  const triTop = cy - 104 * scale;
+  const triBottom = cy + 34 * scale;
+  const triTipX = cx + 74 * scale;
+  const triMidY = cy - 35 * scale;
 
-  // Crimson optical bloom on play triangle
   ctx.shadowColor = `rgba(239, 68, 68, ${Math.min(0.8, 0.52 * glow)})`;
   ctx.shadowBlur = 46 * scale;
-  const triGrad = ctx.createLinearGradient(left, top, tipX, bottom);
+  const triGrad = ctx.createLinearGradient(triLeft, triTop, triTipX, triBottom);
   triGrad.addColorStop(0, '#EF4444');
   triGrad.addColorStop(1, '#DC2626');
   ctx.beginPath();
-  ctx.moveTo(left, top);
-  ctx.lineTo(tipX, cy);
-  ctx.lineTo(left, bottom);
+  ctx.moveTo(triLeft, triTop);
+  ctx.lineTo(triTipX, triMidY);
+  ctx.lineTo(triLeft, triBottom);
   ctx.closePath();
   ctx.fillStyle = triGrad;
   ctx.fill();
 
-  // Subtle cool-white optical bloom on stop bar
-  ctx.shadowColor = `rgba(248, 250, 252, ${Math.min(0.5, 0.28 * glow)})`;
-  ctx.shadowBlur = 32 * scale;
-  drawRoundedRectPath(ctx, barX, top, barW, barH, 4 * scale);
+  const trackX = cx - 104 * scale;
+  const trackY = cy + 62 * scale;
+  const trackW = 208 * scale;
+  const trackH = 38 * scale;
+  const trackR = trackH / 2;
+
+  ctx.shadowColor = `rgba(248, 250, 252, ${Math.min(0.42, 0.24 * glow)})`;
+  ctx.shadowBlur = 28 * scale;
+  drawRoundedRectPath(ctx, trackX, trackY, trackW, trackH, trackR);
   ctx.fillStyle = '#F8FAFC';
   ctx.fill();
+
+  ctx.save();
+  ctx.shadowBlur = 0;
+  drawRoundedRectPath(ctx, trackX, trackY, trackW, trackH, trackR);
+  ctx.clip();
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(trackX, trackY, trackW * 0.45, trackH);
+  ctx.restore();
 
   ctx.restore();
 }
@@ -886,25 +903,43 @@ export function renderSceneOverlayToCanvas(
 
   const contentX = cardX + padX;
 
-  // Mini Cadence Play+Stop icon + Eyebrow
-  const iconCy = cardY + 66 * scale;
+  // Mini Cadence 45%-progress icon badge + Eyebrow
+  const iconSize = 36 * scale;
+  const iconX = contentX;
+  const iconY = cardY + 66 * scale - iconSize / 2;
+  drawRoundedRectPath(ctx, iconX, iconY, iconSize, iconSize, iconSize * 0.22);
+  ctx.fillStyle = '#0F172A';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, iconSize * 0.045);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.stroke();
+
   ctx.beginPath();
-  ctx.moveTo(contentX, iconCy - 14 * scale);
-  ctx.lineTo(contentX + 20 * scale, iconCy);
-  ctx.lineTo(contentX, iconCy + 14 * scale);
+  ctx.moveTo(iconX + iconSize * 0.355, iconY + iconSize * 0.205);
+  ctx.lineTo(iconX + iconSize * 0.715, iconY + iconSize * 0.41);
+  ctx.lineTo(iconX + iconSize * 0.355, iconY + iconSize * 0.615);
   ctx.closePath();
   ctx.fillStyle = '#EF4444';
   ctx.fill();
 
-  drawRoundedRectPath(ctx, contentX + 25 * scale, iconCy - 14 * scale, 6 * scale, 28 * scale, 1.5 * scale);
+  const trX = iconX + iconSize * 0.175;
+  const trY = iconY + iconSize * 0.71;
+  const trW = iconSize * 0.65;
+  const trH = iconSize * 0.12;
+  ctx.save();
+  drawRoundedRectPath(ctx, trX, trY, trW, trH, trH / 2);
   ctx.fillStyle = '#F8FAFC';
   ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(trX, trY, trW * 0.45, trH);
+  ctx.restore();
 
   ctx.font = `700 ${Math.round(27 * scale)}px "JetBrains Mono", ui-monospace, monospace`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#94A3B8';
-  ctx.fillText(card.eyebrow, contentX + 48 * scale, iconCy + 1 * scale);
+  ctx.fillText(card.eyebrow, contentX + iconSize + 18 * scale, cardY + 67 * scale);
 
   // Headline
   ctx.font = `700 ${Math.round(46 * scale)}px "Plus Jakarta Sans", -apple-system, sans-serif`;

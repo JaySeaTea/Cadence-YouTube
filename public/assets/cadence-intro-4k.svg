@@ -39,8 +39,10 @@
   <rect width="3840" height="2160" fill="url(#crimsonHalo)" />
   <rect width="3840" height="2160" fill="url(#crimsonCore)" />
   <g filter="url(#emblemGlow)">
-    <polygon points="1818,703 1956,805 1818,907" fill="url(#playRedGrad)" />
-    <rect x="1984" y="703" width="38" height="204" rx="4" fill="#F8FAFC" />
+    <rect x="1796" y="681" width="248" height="248" rx="54.6" fill="#0F172A" stroke="#334155" stroke-width="3" />
+    <polygon points="1884,731.8 1973.3,782.7 1884,833.5" fill="url(#playRedGrad)" />
+    <rect x="1839.4" y="857.1" width="161.2" height="29.8" rx="14.9" fill="#F8FAFC" />
+    <path d="M 1854.3 857.1 H 1911.9 V 886.9 H 1854.3 A 14.9 14.9 0 0 1 1854.3 857.1 Z" fill="#DC2626" />
   </g>
   <text x="1920" y="1092" text-anchor="middle" fill="#F8FAFC" class="title">Cadence</text>
   <text x="1920" y="1194" text-anchor="middle" fill="#94A3B8" class="subtitle">Every YouTube channel, automatically at your speed.</text>

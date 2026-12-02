@@ -707,14 +707,22 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       playSubtleCadenceTick(playbackSpeed);
 
       if (playbackSpeed > 1.005) {
-        const delta = (tickMs / 1000) * (playbackSpeed - 1.0);
-        bankedSavedSecRef.current += delta;
-        setBankedSavedSec(bankedSavedSecRef.current);
-        unflushedSavedDeltaRef.current += delta;
-        if (unflushedSavedDeltaRef.current >= 1.0) {
-          const toFlush = Math.floor(unflushedSavedDeltaRef.current);
-          onAddTimeSaved?.(toFlush);
-          unflushedSavedDeltaRef.current -= toFlush;
+        const dtWall = tickMs / 1000;
+        const dtVideo = Math.min(
+          Math.max(0, currentVideo.durationSec - currentTimeRef.current),
+          dtWall * playbackSpeed
+        );
+        const cappedDtVideo = Math.min(dtVideo, dtWall * playbackSpeed);
+        const delta = (cappedDtVideo * (playbackSpeed - 1.0)) / playbackSpeed;
+        if (delta > 0) {
+          bankedSavedSecRef.current += delta;
+          setBankedSavedSec(bankedSavedSecRef.current);
+          unflushedSavedDeltaRef.current += delta;
+          if (unflushedSavedDeltaRef.current >= 1.0) {
+            const toFlush = Math.floor(unflushedSavedDeltaRef.current);
+            onAddTimeSaved?.(toFlush);
+            unflushedSavedDeltaRef.current -= toFlush;
+          }
         }
       }
 
@@ -1479,7 +1487,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       prev.lastDisplayedSec !== null &&
       nextTotal < prev.lastDisplayedSec
     ) {
-      nextTotal = prev.lastDisplayedSec;
+      const dropFromDisplayed = prev.lastDisplayedSec - rawVodSavedTotal;
+      if (dropFromDisplayed < 1.5) {
+        nextTotal = prev.lastDisplayedSec;
+      }
     }
 
     savedStabilityRef.current = {

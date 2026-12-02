@@ -361,6 +361,82 @@ function drawCwsCanvasBackdrop(
   ctx.fillRect(0, 0, width, height);
 }
 
+function drawTopRedAccentLine(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  thickness: number = 3
+) {
+  ctx.save();
+  const grad = ctx.createLinearGradient(0, 0, width, 0);
+  grad.addColorStop(0, '#DC2626');
+  grad.addColorStop(0.45, 'rgba(220, 38, 38, 0.72)');
+  grad.addColorStop(0.8, 'rgba(220, 38, 38, 0.18)');
+  grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, thickness);
+  ctx.restore();
+}
+
+function drawCadenceProgressBadgeEmblem(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  options: { glow?: boolean; borderStroke?: string } = {}
+) {
+  const { glow = true, borderStroke = 'rgba(255, 255, 255, 0.22)' } = options;
+  const rx = size * 0.22;
+
+  ctx.save();
+  if (glow) {
+    ctx.shadowColor = 'rgba(239, 68, 68, 0.42)';
+    ctx.shadowBlur = Math.max(8, size * 0.26);
+  }
+  roundedRect(ctx, x, y, size, size, rx);
+  ctx.fillStyle = '#0F172A';
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = Math.max(1, size * 0.042);
+  ctx.strokeStyle = borderStroke;
+  ctx.stroke();
+
+  const triLeft = x + size * 0.355;
+  const triTop = y + size * 0.205;
+  const triBottom = y + size * 0.615;
+  const triTipX = x + size * 0.715;
+  const triMidY = y + size * 0.41;
+
+  const triGrad = ctx.createLinearGradient(triLeft, triTop, triTipX, triBottom);
+  triGrad.addColorStop(0, '#EF4444');
+  triGrad.addColorStop(1, '#DC2626');
+
+  ctx.beginPath();
+  ctx.moveTo(triLeft, triTop);
+  ctx.lineTo(triTipX, triMidY);
+  ctx.lineTo(triLeft, triBottom);
+  ctx.closePath();
+  ctx.fillStyle = triGrad;
+  ctx.fill();
+
+  const trackX = x + size * 0.175;
+  const trackY = y + size * 0.71;
+  const trackW = size * 0.65;
+  const trackH = size * 0.12;
+  const trackR = trackH / 2;
+
+  ctx.save();
+  roundedRect(ctx, trackX, trackY, trackW, trackH, trackR);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(trackX, trackY, trackW * 0.45, trackH);
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function drawMiniEmblemAndEyebrow(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -371,29 +447,17 @@ function drawMiniEmblemAndEyebrow(
   ctx.save();
   ctx.font = '700 13px "JetBrains Mono", ui-monospace, monospace';
   const textW = ctx.measureText(eyebrow).width;
-  const iconW = 18;
+  const iconSize = 20;
   const gap = 10;
-  const totalW = iconW + gap + textW;
+  const totalW = iconSize + gap + textW;
   const startX = centered ? x - totalW / 2 : x;
 
-  // Mini Play triangle
-  ctx.beginPath();
-  ctx.moveTo(startX, cy - 7);
-  ctx.lineTo(startX + 11, cy);
-  ctx.lineTo(startX, cy + 7);
-  ctx.closePath();
-  ctx.fillStyle = '#EF4444';
-  ctx.fill();
-
-  // Mini Stop bar
-  roundedRect(ctx, startX + 14, cy - 7, 3.5, 14, 1);
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fill();
+  drawCadenceProgressBadgeEmblem(ctx, startX, cy - iconSize / 2, iconSize, { glow: false });
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FCA5A5';
-  ctx.fillText(eyebrow, startX + iconW + gap, cy + 0.5);
+  ctx.fillText(eyebrow, startX + iconSize + gap, cy + 0.5);
   ctx.restore();
 }
 
@@ -731,14 +795,35 @@ export async function renderCwsSlideToCanvas(
   }
 }
 
+export interface SmallPromoTileRenderOptions {
+  /** Multiplier for the native 440×280 promo card (e.g. 1 = CWS 440×280, 6 = 2640×1680 Hi-Res). */
+  scale?: number;
+  /** When true, expands seamlessly onto a full 16:9 widescreen canvas (default 3840×2160 4K) for YouTube video intros. */
+  widescreen16x9?: boolean;
+  /** Target pixel width when `widescreen16x9` is true (defaults to 3840). */
+  targetWidth?: number;
+}
+
 /**
- * Renders the Chrome Web Store Small Promo Tile (440x280, 24-bit RGB compatible).
+ * Renders the Chrome Web Store Small Promo Tile (440×280 base, or crisp Hi-Res / 4K 16:9 intro) with v1.7+ branding.
  */
 export async function renderCwsSmallPromoTileToCanvas(
-  canvas: HTMLCanvasElement
+  canvas: HTMLCanvasElement,
+  options: SmallPromoTileRenderOptions = {}
 ): Promise<void> {
-  const width = 440;
-  const height = 280;
+  const { widescreen16x9 = false, targetWidth = 3840 } = options;
+  const logicalW = 440;
+  const logicalH = 280;
+
+  const scale = widescreen16x9
+    ? Math.round((targetWidth * 9) / 16) / logicalH
+    : Math.max(1, options.scale ?? 1);
+
+  const width = widescreen16x9 ? targetWidth : Math.round(logicalW * scale);
+  const height = widescreen16x9
+    ? Math.round((targetWidth * 9) / 16)
+    : Math.round(logicalH * scale);
+
   canvas.width = width;
   canvas.height = height;
 
@@ -746,56 +831,62 @@ export async function renderCwsSmallPromoTileToCanvas(
   if (!ctx) return;
 
   await ensurePromoFontsReady();
-  drawCwsCanvasBackdrop(ctx, width, height, width / 2, 92);
 
-  // Extra concentrated crimson bloom behind floating Play+Stop emblem
-  const core = ctx.createRadialGradient(width / 2, 82, 0, width / 2, 82, 96);
+  // Draw full-bleed backdrop at native pixel dimensions so 16:9 widescreen has zero seams
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawCwsCanvasBackdrop(ctx, width, height, width / 2, (64 / logicalH) * height);
+  drawTopRedAccentLine(ctx, width, 2.5 * scale);
+
+  // Extra concentrated crimson bloom behind 45%-progress Cadence emblem badge
+  const bloomY = (64 / logicalH) * height;
+  const bloomR = 98 * scale;
+  const core = ctx.createRadialGradient(width / 2, bloomY, 0, width / 2, bloomY, bloomR);
   core.addColorStop(0, 'rgba(239, 68, 68, 0.42)');
   core.addColorStop(0.55, 'rgba(220, 38, 38, 0.14)');
   core.addColorStop(1, 'rgba(220, 38, 38, 0)');
   ctx.fillStyle = core;
   ctx.fillRect(0, 0, width, height);
 
-  // Floating Play + Stop Mark centered at x=220, y=76
-  const cx = width / 2;
-  const cy = 76;
+  // Render centered foreground card artwork in crisp scaled logical 440×280 coordinate space
+  const offsetX = (width - logicalW * scale) / 2;
   ctx.save();
-  ctx.shadowColor = 'rgba(239, 68, 68, 0.55)';
-  ctx.shadowBlur = 16;
-  ctx.beginPath();
-  ctx.moveTo(cx - 26, cy - 26);
-  ctx.lineTo(cx + 9, cy);
-  ctx.lineTo(cx - 26, cy + 26);
-  ctx.closePath();
-  ctx.fillStyle = '#EF4444';
-  ctx.fill();
+  ctx.setTransform(scale, 0, 0, scale, offsetX, 0);
 
-  ctx.shadowColor = 'rgba(248, 250, 252, 0.3)';
-  ctx.shadowBlur = 10;
-  roundedRect(ctx, cx + 16, cy - 26, 10, 52, 2);
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fill();
-  ctx.restore();
+  const cx = logicalW / 2;
 
-  // Brand Title & Tagline
-  ctx.save();
+  // Updated 45%-progress Cadence badge emblem centered at top
+  const emblemSize = 60;
+  drawCadenceProgressBadgeEmblem(ctx, cx - emblemSize / 2, 26, emblemSize, { glow: true });
+
+  // Brand Title -> Full CWS Title -> Italic Uppercase Tagline
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
+
   ctx.fillStyle = '#F8FAFC';
-  ctx.font = '800 44px "Plus Jakarta Sans", -apple-system, sans-serif';
-  ctx.fillText('Cadence', cx, 152);
+  ctx.font = '800 36px "Plus Jakarta Sans", -apple-system, sans-serif';
+  ctx.fillText('Cadence', cx, 128);
+
+  ctx.fillStyle = '#E2E8F0';
+  ctx.font = '600 13.5px "Public Sans", -apple-system, sans-serif';
+  ctx.fillText('YouTube Speed Controller & Autoplay Stop', cx, 153, 408);
 
   ctx.fillStyle = '#94A3B8';
-  ctx.font = '500 15.5px "Public Sans", -apple-system, sans-serif';
-  ctx.fillText('YouTube at your speed — set once per channel.', cx, 182);
+  ctx.font = 'italic 700 11px "Public Sans", -apple-system, sans-serif';
+  if ('letterSpacing' in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '2px';
+  }
+  ctx.fillText('YOUTUBE AT YOUR SPEED', cx, 180);
+  if ('letterSpacing' in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
+  }
 
   // Bottom Telemetry Pill
-  const pillText = 'Channel Speeds  ·  Skip Bar  ·  Playlist Stop';
-  ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
-  const pw = ctx.measureText(pillText).width + 32;
+  const pillText = 'Channel Speeds  ·  Time Saved  ·  Autoplay Stop';
+  ctx.font = '600 11.5px "JetBrains Mono", ui-monospace, monospace';
+  const pw = ctx.measureText(pillText).width + 28;
   const ph = 30;
   const px = cx - pw / 2;
-  const py = 208;
+  const py = 212;
 
   roundedRect(ctx, px, py, pw, ph, 8);
   ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
@@ -811,7 +902,7 @@ export async function renderCwsSmallPromoTileToCanvas(
 }
 
 /**
- * Renders the Chrome Web Store Marquee Promo Tile (1400x560, 24-bit RGB compatible).
+ * Renders the Chrome Web Store Marquee Promo Tile (1400x560, 24-bit RGB compatible) with v1.7+ branding.
  */
 export async function renderCwsMarqueePromoTileToCanvas(
   canvas: HTMLCanvasElement,
@@ -829,9 +920,10 @@ export async function renderCwsMarqueePromoTileToCanvas(
   const img = await loadPromoImage('/assets/aistudio/Zoomed_Channel_Rule_Active_03536fe2.png');
 
   drawCwsCanvasBackdrop(ctx, width, height, 980, 280);
+  drawTopRedAccentLine(ctx, width, 3);
 
   // Subtle left-side crimson accent behind brand mark
-  const leftBloom = ctx.createRadialGradient(132, 130, 0, 132, 130, 220);
+  const leftBloom = ctx.createRadialGradient(112, 134, 0, 112, 134, 230);
   leftBloom.addColorStop(0, 'rgba(239, 68, 68, 0.24)');
   leftBloom.addColorStop(0.55, 'rgba(220, 38, 38, 0.08)');
   leftBloom.addColorStop(1, 'rgba(220, 38, 38, 0)');
@@ -841,41 +933,37 @@ export async function renderCwsMarqueePromoTileToCanvas(
   const leftX = 64;
   const leftMaxW = 500;
 
-  // Brand lockup + eyebrow
+  // Eyebrow with updated 45%-progress mini emblem
   drawMiniEmblemAndEyebrow(
     ctx,
     leftX,
-    78,
-    'YOUTUBE SPEED CONTROLLER & AUTOPLAY STOP',
+    68,
+    'CHANNEL SPEED MEMORY & SAVED TIME ANALYTICS',
     false
   );
 
-  // Large Floating Mark + Brand Name
+  // Large v1.7+ 45%-Progress Badge + Cadence Title + Italic Uppercase Tagline
   ctx.save();
-  const markX = leftX;
-  const markCy = 148;
-  ctx.shadowColor = 'rgba(239, 68, 68, 0.55)';
-  ctx.shadowBlur = 14;
-  ctx.beginPath();
-  ctx.moveTo(markX, markCy - 22);
-  ctx.lineTo(markX + 30, markCy);
-  ctx.lineTo(markX, markCy + 22);
-  ctx.closePath();
-  ctx.fillStyle = '#EF4444';
-  ctx.fill();
+  const badgeSize = 68;
+  const badgeY = 104;
+  drawCadenceProgressBadgeEmblem(ctx, leftX, badgeY, badgeSize, { glow: true });
 
-  ctx.shadowColor = 'rgba(248, 250, 252, 0.28)';
-  ctx.shadowBlur = 8;
-  roundedRect(ctx, markX + 36, markCy - 22, 8.5, 44, 2);
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
+  const lockupX = leftX + badgeSize + 18;
   ctx.fillStyle = '#F8FAFC';
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 54px "Plus Jakarta Sans", -apple-system, sans-serif';
-  ctx.fillText('Cadence', markX + 62, markCy + 2);
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = '800 50px "Plus Jakarta Sans", -apple-system, sans-serif';
+  ctx.fillText('Cadence', lockupX, badgeY + 42);
+
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = 'italic 700 13px "Public Sans", -apple-system, sans-serif';
+  if ('letterSpacing' in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '2px';
+  }
+  ctx.fillText('YOUTUBE AT YOUR SPEED', lockupX + 2, badgeY + 64);
+  if ('letterSpacing' in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
+  }
   ctx.restore();
 
   // Value proposition copy
@@ -883,27 +971,27 @@ export async function renderCwsMarqueePromoTileToCanvas(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#CBD5E1';
-  ctx.font = '500 19px "Public Sans", -apple-system, sans-serif';
+  ctx.font = '500 18.5px "Public Sans", -apple-system, sans-serif';
   const subLines = wrapTextLines(
     ctx,
-    'Automatically save playback speeds per channel, stop playlist autoplay, and watch Shorts in the standard video player.',
+    'Save playback speeds per channel, track daily & lifetime time saved, and stop Watch Later autoplay.',
     leftMaxW
   );
-  let subY = 224;
+  let subY = 216;
   for (const line of subLines) {
     ctx.fillText(line, leftX, subY);
-    subY += 29;
+    subY += 28;
   }
   ctx.restore();
 
-  // Three feature rows
+  // Three feature rows reflecting current feature set
   const features: Array<{ label: string; tag: string; dot: string }> = [
-    { label: 'Per-Channel Speed Memory', tag: '0.25× – 4.0×', dot: '#EF4444' },
-    { label: 'Shorts → Standard Player', tag: 'Back-Safe', dot: '#34D399' },
-    { label: 'Playlist & Watch Later Stop', tag: 'list=WL Guard', dot: '#F59E0B' },
+    { label: 'Per-Channel Speed Rules', tag: '0.25× – 4.0×', dot: '#EF4444' },
+    { label: 'Saved Time & Daily Analytics', tag: 'Total & Daily', dot: '#34D399' },
+    { label: 'Playlist Stop & Shorts Player', tag: 'list=WL Guard', dot: '#F59E0B' },
   ];
 
-  let rowY = 334;
+  let rowY = 326;
   for (const feat of features) {
     const rowW = leftMaxW;
     const rowH = 44;
@@ -990,6 +1078,103 @@ export async function renderCwsMarqueePromoTileToCanvas(
   }
 }
 
+/**
+ * Renders the standalone v1.7+ 45%-progress Cadence Store / Toolbar Icon to a canvas.
+ * Use `opaqueObsidianBg = true` before encoding 24-bit RGB CWS Store Icons, or `false` for transparent-corner RGBA icons.
+ */
+export function renderCadenceIconToCanvas(
+  canvas: HTMLCanvasElement,
+  size: number,
+  opaqueObsidianBg: boolean = false
+): void {
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, size, size);
+  if (opaqueObsidianBg) {
+    ctx.fillStyle = '#050811';
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const pad = opaqueObsidianBg ? Math.round(size * 0.08) : 0;
+  const badgeSize = size - pad * 2;
+  drawCadenceProgressBadgeEmblem(ctx, pad, pad, badgeSize, {
+    glow: opaqueObsidianBg && size >= 64,
+    borderStroke: 'rgba(255, 255, 255, 0.22)',
+  });
+}
+
+export function buildCadenceIconSvgString(size: number = 1024): string {
+  const radius = +(size * 0.22).toFixed(2);
+  const strokeW = +(size * 0.042).toFixed(2);
+  const halfStroke = +(strokeW / 2).toFixed(2);
+  const boxDim = +(size - strokeW).toFixed(2);
+  const boxR = +(radius - halfStroke).toFixed(2);
+
+  const triLeft = +(size * 0.355).toFixed(2);
+  const triTop = +(size * 0.205).toFixed(2);
+  const triBottom = +(size * 0.615).toFixed(2);
+  const triTipX = +(size * 0.715).toFixed(2);
+  const triMidY = +(size * 0.41).toFixed(2);
+
+  const trackX = +(size * 0.175).toFixed(2);
+  const trackY = +(size * 0.71).toFixed(2);
+  const trackW = +(size * 0.65).toFixed(2);
+  const trackH = +(size * 0.12).toFixed(2);
+  const trackR = +(trackH / 2).toFixed(2);
+  const fillRight = +(trackX + trackW * 0.45).toFixed(2);
+  const capEnd = +(trackX + trackR).toFixed(2);
+  const trackBottom = +(trackY + trackH).toFixed(2);
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">`,
+    `  <rect x="${halfStroke}" y="${halfStroke}" width="${boxDim}" height="${boxDim}" rx="${boxR}" ry="${boxR}" fill="#0F172A" stroke="rgba(255,255,255,0.22)" stroke-width="${strokeW}" />`,
+    `  <polygon points="${triLeft},${triTop} ${triTipX},${triMidY} ${triLeft},${triBottom}" fill="#EF4444" />`,
+    `  <rect x="${trackX}" y="${trackY}" width="${trackW}" height="${trackH}" rx="${trackR}" fill="#F8FAFC" />`,
+    `  <path d="M ${capEnd} ${trackY} H ${fillRight} V ${trackBottom} H ${capEnd} A ${trackR} ${trackR} 0 0 1 ${capEnd} ${trackY} Z" fill="#DC2626" />`,
+    `</svg>`,
+    '',
+  ].join('\n');
+}
+
+function canvasToRgbaPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Failed to encode RGBA icon PNG'));
+      },
+      'image/png'
+    );
+  });
+}
+
+export async function exportCadenceIconsPackZip(): Promise<Blob> {
+  const zip = new JSZip();
+  const canvas = document.createElement('canvas');
+
+  for (const size of [16, 32, 48, 128, 1024]) {
+    renderCadenceIconToCanvas(canvas, size, false);
+    const pngBlob = await canvasToRgbaPngBlob(canvas);
+    const name = size === 1024 ? 'cadence-emblem-1024.png' : `icon${size}.png`;
+    zip.file(name, pngBlob);
+  }
+
+  renderCadenceIconToCanvas(canvas, 128, true);
+  const cwsStoreIcon24 = await encodeCanvasTo24BitPngBlob(canvas);
+  zip.file('cadence-cws-store-icon-128x128-rgb24.png', cwsStoreIcon24);
+
+  zip.file('cadence-emblem.svg', buildCadenceIconSvgString(1024));
+
+  return zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 9 },
+  });
+}
+
 export async function exportAllCwsStoreAssetsZip(
   showAnnotations: boolean
 ): Promise<Blob> {
@@ -1009,6 +1194,10 @@ export async function exportAllCwsStoreAssetsZip(
   await renderCwsMarqueePromoTileToCanvas(canvas, showAnnotations);
   const marqueeBlob = await encodeCanvasTo24BitPngBlob(canvas);
   zip.file('07-cadence-marquee-promo-tile-1400x560.png', marqueeBlob);
+
+  renderCadenceIconToCanvas(canvas, 128, true);
+  const storeIcon24Blob = await encodeCanvasTo24BitPngBlob(canvas);
+  zip.file('08-cadence-store-icon-128x128.png', storeIcon24Blob);
 
   return zip.generateAsync({
     type: 'blob',

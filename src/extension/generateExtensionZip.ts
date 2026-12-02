@@ -479,6 +479,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let unflushedTimeSavedDeltaSec = 0;
   let lastSavedTickWallMs = 0;
   let lastSavedTickVideoSec = null;
+  let lastSavedTickRate = 1.0;
   let lastTimeSavedFlushAt = 0;
   let currentSavedTrackingVideoId = '';
   let savedModelStability = {
@@ -501,12 +502,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     };
   }
 
+  function resetSavedTickBaseline(video, rateOverride = null) {
+    lastSavedTickWallMs = Date.now();
+    lastSavedTickVideoSec =
+      video && Number.isFinite(video.currentTime) ? video.currentTime : null;
+    lastSavedTickRate =
+      typeof rateOverride === 'number' && Number.isFinite(rateOverride) && rateOverride > 0
+        ? rateOverride
+        : video
+          ? Number(video.playbackRate) || 1.0
+          : 1.0;
+  }
+
   function resetCurrentVideoTimeSaved() {
     flushTimeSavedDelta();
     currentVideoTimeSavedSec = 0;
     unflushedTimeSavedDeltaSec = 0;
     lastSavedTickWallMs = 0;
     lastSavedTickVideoSec = null;
+    lastSavedTickRate = 1.0;
     resetSavedModelStability();
   }
 
@@ -518,27 +532,50 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     currentSavedTrackingVideoId = videoId;
   }
 
-  function trackTimeSavedTick() {
+  function trackTimeSavedTick(rateOverride = null) {
     const player = getMoviePlayer();
     const video = getMainVideo();
     const vid = getCurrentVideoId(player);
     if (vid) {
       ensurePerVideoSavedTimeBoundary(vid);
     }
-    if (!video || video.paused || isAdPlaying(player) || isLiveBroadcast(player, video)) {
-      lastSavedTickWallMs = Date.now();
-      lastSavedTickVideoSec = video ? video.currentTime : null;
+    const now = Date.now();
+    const curVideoTime =
+      video && Number.isFinite(video.currentTime) ? video.currentTime : null;
+    const currentVideoRate = video ? Number(video.playbackRate) || 1.0 : 1.0;
+    const effectiveRate =
+      typeof rateOverride === 'number' && Number.isFinite(rateOverride) && rateOverride > 0
+        ? rateOverride
+        : lastSavedTickRate > 0 && lastSavedTickWallMs > 0
+          ? lastSavedTickRate
+          : currentVideoRate;
+
+    if (
+      !video ||
+      video.paused ||
+      video.seeking ||
+      isAdPlaying(player) ||
+      isLiveBroadcast(player, video)
+    ) {
+      lastSavedTickWallMs = now;
+      lastSavedTickVideoSec = curVideoTime;
+      lastSavedTickRate = currentVideoRate;
       return;
     }
-    const now = Date.now();
-    if (lastSavedTickWallMs > 0) {
+
+    if (lastSavedTickWallMs > 0 && lastSavedTickVideoSec !== null && curVideoTime !== null) {
       const dtWall = (now - lastSavedTickWallMs) / 1000;
-      const cur = video.currentTime;
-      const dtVideo = lastSavedTickVideoSec !== null ? Math.max(0, cur - lastSavedTickVideoSec) : 0;
-      if (dtWall > 0.05 && dtWall <= 1.5 && dtVideo > 0.02 && dtVideo <= 3.0) {
-        const rate = Number(video.playbackRate) || 1.0;
-        if (rate > 1.005) {
-          const delta = dtWall * (rate - 1.0);
+      const dtVideo = Math.max(0, curVideoTime - lastSavedTickVideoSec);
+      const maxExpectedStepSec = Math.max(3.0, dtWall * Math.max(1.0, effectiveRate) + 0.5);
+      // Protect both bounds:
+      // - Lower bound: use actual decoded dtVideo (ignoring stalls <= 0.02s) so partial micro-stutters
+      //   don't bank phantom wall-clock seconds.
+      // - Upper bound: clamp dtVideo <= dtWall * effectiveRate so micro-scrubs or MSE jumps
+      //   can never bank more time saved than wall clock permits.
+      if (dtWall > 0.05 && dtWall <= 1.5 && dtVideo > 0.02 && dtVideo <= maxExpectedStepSec) {
+        if (effectiveRate > 1.005) {
+          const cappedDtVideo = Math.min(dtVideo, dtWall * effectiveRate);
+          const delta = (cappedDtVideo * (effectiveRate - 1.0)) / effectiveRate;
           if (delta > 0) {
             currentVideoTimeSavedSec += delta;
             unflushedTimeSavedDeltaSec += delta;
@@ -547,7 +584,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     }
     lastSavedTickWallMs = now;
-    lastSavedTickVideoSec = video.currentTime;
+    lastSavedTickVideoSec = curVideoTime;
+    lastSavedTickRate = currentVideoRate;
 
     if (now - lastTimeSavedFlushAt > 5000) {
       flushTimeSavedDelta();
@@ -2126,6 +2164,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     }
 
+    // Hysteresis deadband: suppress +/-1s rounding ping-pong while still allowing real >=1.5s drops
     if (
       rate > 1.005 &&
       sameVideo &&
@@ -2135,7 +2174,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       savedModelStability.lastDisplayedSec !== null &&
       totalSaved < savedModelStability.lastDisplayedSec
     ) {
-      totalSaved = savedModelStability.lastDisplayedSec;
+      const dropFromDisplayed = savedModelStability.lastDisplayedSec - rawTotal;
+      if (dropFromDisplayed < 1.5) {
+        totalSaved = savedModelStability.lastDisplayedSec;
+      }
     }
 
     savedModelStability = {
@@ -2499,6 +2541,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (!fromDvrRestore) {
       dvrRestoreAttempts = 0;
+    }
+
+    const prevTickRate = video ? Number(video.playbackRate) || 1.0 : null;
+    if (
+      !forceResetOnBrowse &&
+      !isAdPlaying(player) &&
+      prevTickRate !== null &&
+      Math.abs(prevTickRate - numericSpeed) > 0.01
+    ) {
+      trackTimeSavedTick(prevTickRate);
     }
 
     isApplyingProgrammatically = true;
@@ -3195,9 +3247,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!player) return;
     const adNow = isAdPlaying(player);
     if (adNow && !wasAdPlaying) {
+      trackTimeSavedTick();
+      flushTimeSavedDelta();
       wasAdPlaying = true;
       lastDetectedKey = '';
       const video = getMainVideo();
+      resetSavedTickBaseline(video, 1.0);
       if (video && Math.abs(video.playbackRate - 1.0) > 0.02) {
         applyLiveHeadRateClamp(player, video);
       }
@@ -3210,6 +3265,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       wasAdPlaying = false;
       lastDetectedKey = '';
       dvrRestoreAttempts = 0;
+      resetSavedTickBaseline(getMainVideo());
       postToContent('AD_STATE_CHANGE', {
         videoId: getCurrentVideoId(player) || '',
         isAd: false,
@@ -3271,6 +3327,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     video.addEventListener(
       'seeking',
       () => {
+        flushTimeSavedDelta();
+        resetSavedTickBaseline(video);
         checkNearVideoEnd(true);
       },
       { signal: bridgeSignal }
@@ -3279,6 +3337,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     video.addEventListener(
       'seeked',
       () => {
+        resetSavedTickBaseline(video);
         const pNow = getMoviePlayer();
         const streamNow = readPlayerStreamTimeSec(pNow);
         if (
