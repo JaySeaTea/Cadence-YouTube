@@ -431,6 +431,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let wasOnWatchPage = false;
   let pendingCardHint = null;
   let heldAtEndVideoId = window.__CADENCE_HELD_VIDEO_ID__ || null;
+  const endedPostLiveVideoIds = new Set();
+  const replayedPostLiveVideoIds = new Set();
   let userInitiatedNavUntil = 0;
   let replayGraceUntil = 0;
   let recentNativeSpeedGestureUntil = 0;
@@ -1336,48 +1338,83 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     const p = player || getMoviePlayer();
     const v = video || getMainVideo();
+    const vid = getCurrentVideoId(p) || getUrlVideoId() || '';
+
+    const hasSettledFiniteDuration = Boolean(
+      v && Number.isFinite(v.duration) && v.duration > 2.5 && v.duration !== Infinity
+    );
+    if (vid && replayedPostLiveVideoIds.has(vid) && hasSettledFiniteDuration) {
+      return false;
+    }
+
+    let vdIsLive = null;
+    let respIsLive = null;
+    let isLiveNow = null;
 
     // 1. YouTube Player API authoritative metadata check
     if (p) {
       try {
         if (typeof p.getVideoData === 'function') {
           const vd = p.getVideoData();
-          if (vd && typeof vd.isLive === 'boolean') {
-            return vd.isLive;
+          if (vd && (!vd.video_id || !vid || vd.video_id === vid) && typeof vd.isLive === 'boolean') {
+            vdIsLive = vd.isLive;
           }
         }
         if (typeof p.getPlayerResponse === 'function') {
           const resp = p.getPlayerResponse();
           const details = resp && resp.videoDetails;
-          if (details && typeof details.isLive === 'boolean') {
+          if (details && (!details.videoId || !vid || details.videoId === vid)) {
+            if (typeof details.isLive === 'boolean') {
+              respIsLive = details.isLive;
+            }
             const liveMicro =
               resp.microformat &&
               resp.microformat.playerMicroformatRenderer &&
               resp.microformat.playerMicroformatRenderer.liveBroadcastDetails;
-            if (liveMicro && liveMicro.isLiveNow === false) {
-              return false;
+            if (liveMicro && typeof liveMicro.isLiveNow === 'boolean') {
+              isLiveNow = liveMicro.isLiveNow;
             }
-            return details.isLive;
           }
         }
       } catch (_) {}
 
       // 2. Canonical Player classes and DOM indicators
-      if (
+      const hasLivePlayerClass = Boolean(
         p.classList &&
         (p.classList.contains('ytp-live') || p.classList.contains('ytp-live-mode'))
-      ) {
-        return true;
-      }
-
+      );
       const root = p || document;
       const liveTimeDisplay = root.querySelector(
         '.ytp-chrome-bottom .ytp-time-display.ytp-live, .ytp-time-display.ytp-live'
       );
-      if (liveTimeDisplay) return true;
-
       const badge = root.querySelector('.ytp-chrome-bottom .ytp-live-badge, .ytp-live-badge');
-      if (badge instanceof HTMLElement && !badge.hasAttribute('hidden') && badge.offsetParent !== null) {
+      const hasVisibleBadge = Boolean(
+        badge instanceof HTMLElement && !badge.hasAttribute('hidden') && badge.offsetParent !== null
+      );
+
+      if (hasSettledFiniteDuration) {
+        if (vid && endedPostLiveVideoIds.has(vid) && v && !v.ended && !hasVisibleBadge && !hasLivePlayerClass) {
+          return false;
+        }
+        if (isLiveNow === false && !hasVisibleBadge && !hasLivePlayerClass && !liveTimeDisplay) {
+          return false;
+        }
+      }
+
+      if (vdIsLive !== null) {
+        if (vdIsLive === true && isLiveNow === false && hasSettledFiniteDuration && !hasVisibleBadge) {
+          return false;
+        }
+        return vdIsLive;
+      }
+      if (respIsLive !== null) {
+        if (isLiveNow === false) {
+          return false;
+        }
+        return respIsLive;
+      }
+
+      if (hasLivePlayerClass || liveTimeDisplay || hasVisibleBadge) {
         return true;
       }
     }
@@ -1732,6 +1769,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } else if (pausedAtWallMs > 0) {
       resumedAtWallMs = now;
       pausedAtWallMs = 0;
+    }
+
+    if (
+      (video && video.ended) ||
+      (currentVid && heldAtEndVideoId === currentVid && endedPostLiveVideoIds.has(currentVid))
+    ) {
+      catchupMaxLagSec = null;
+      catchupActive = false;
+      lastCatchupVideoSec = null;
+      liveHeadHysteresisBehind = false;
+      dvrRestoreAttempts = 0;
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: dvrSupported,
+        badgeAtHead: null,
+        psIsAtHead: null,
+        cleanPsLag: null,
+        uiNegSec: null,
+        verifiedLagSec: 0,
+        psHasMseCeiling,
+        catchupActive: false,
+        pinnedCeiling: false,
+      };
+      return {
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isPaused: true,
+        isDvrSupported: dvrSupported,
+      };
     }
 
     if (!dvrSupported) {
@@ -3081,6 +3149,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     currentSavedTrackingVideoId = '';
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
+    endedPostLiveVideoIds.clear();
+    replayedPostLiveVideoIds.clear();
     lastRemainingEmitAt = 0;
     lastRemainingSignature = '';
     wasAdPlaying = false;
@@ -3117,8 +3187,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }, 40);
   }
 
-  function resolveEffectiveVodDurationSec(player, video) {
-    if (!video || isLiveBroadcast(player, video)) return null;
+  function resolveEffectiveVodDurationSec(player, video, allowEndedPostLive = false) {
+    if (!video) return null;
+    if (!allowEndedPostLive && isLiveBroadcast(player, video)) return null;
     if (!Number.isFinite(video.duration) || video.duration === Infinity) return null;
     const candidates = [];
     if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -3486,7 +3557,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       toggleBtn.click();
     }
 
-    const cancelEndscreenBtn = document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button');
+    const cancelEndscreenBtn = document.querySelector(
+      '.ytp-autonav-endscreen-upnext-cancel-button, .ytp-upnext-cancel-button'
+    );
     if (cancelEndscreenBtn instanceof HTMLElement && cancelEndscreenBtn.offsetParent !== null) {
       cancelEndscreenBtn.click();
     }
@@ -3498,10 +3571,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
   }
 
-  function triggerEndOfVideoStop(player, video, seekNearEndTarget = null, forceBanner = false) {
+  function triggerEndOfVideoStop(
+    player,
+    video,
+    seekNearEndTarget = null,
+    forceBanner = false,
+    options = {}
+  ) {
+    const allowUnsettledEnded = Boolean(options && options.allowUnsettledEnded);
+    const isEndedLiveOrPremiere = Boolean(options && options.isEndedLiveOrPremiere);
     if (!config.enabled || !config.stopAfterVideoEnds || !isSupportedWatchPage()) return false;
-    if (!video || isAdPlaying(player) || video.loop || isLiveBroadcast(player, video)) return false;
-    if (!Number.isFinite(video.duration) || video.duration === Infinity) return false;
+    if (!video || isAdPlaying(player) || video.loop) return false;
+    if (!allowUnsettledEnded) {
+      if (isLiveBroadcast(player, video)) return false;
+      if (!Number.isFinite(video.duration) || video.duration === Infinity) return false;
+    }
     if (Date.now() <= userInitiatedNavUntil || Date.now() <= replayGraceUntil) return false;
 
     const currentVideoId = getCurrentVideoId(player) || 'active';
@@ -3544,28 +3628,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         video.pause();
       } catch (_) {}
-      setTimeout(() => {
-        if (
-          heldAtEndVideoId === currentVideoId &&
-          Date.now() > userInitiatedNavUntil &&
-          Date.now() > replayGraceUntil
-        ) {
-          suppressNativeAutoplayAndPlaylist();
-          const pLater = getMoviePlayer();
-          const vLater = getMainVideo();
-          try {
-            if (pLater && typeof pLater.pauseVideo === 'function') {
-              pLater.pauseVideo();
-            }
-          } catch (_) {}
-          if (vLater && !vLater.paused) {
-            try {
-              vLater.pause();
-            } catch (_) {}
+    }
+
+    const enforceHoldSweep = () => {
+      if (
+        heldAtEndVideoId === currentVideoId &&
+        Date.now() > userInitiatedNavUntil &&
+        Date.now() > replayGraceUntil
+      ) {
+        suppressNativeAutoplayAndPlaylist();
+        const pLater = getMoviePlayer();
+        const vLater = getMainVideo();
+        try {
+          if (pLater && typeof pLater.pauseVideo === 'function') {
+            pLater.pauseVideo();
           }
-          emitTimeRemaining(true);
+        } catch (_) {}
+        if (vLater && !vLater.paused) {
+          try {
+            vLater.pause();
+          } catch (_) {}
         }
-      }, 60);
+        emitTimeRemaining(true);
+      }
+    };
+
+    if (
+      (typeof seekNearEndTarget === 'number' &&
+        Number.isFinite(seekNearEndTarget) &&
+        seekNearEndTarget >= 0) ||
+      allowUnsettledEnded ||
+      isEndedLiveOrPremiere
+    ) {
+      setTimeout(enforceHoldSweep, 60);
+      setTimeout(enforceHoldSweep, 240);
+      setTimeout(enforceHoldSweep, 650);
     }
 
     flushTimeSavedDelta();
@@ -3582,6 +3679,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         videoId: currentVideoId,
         hasPlaylist: hasActivePlaylistContext(),
         bankedSavedSec: Math.floor(currentVideoTimeSavedSec),
+        isLiveEnded: isEndedLiveOrPremiere,
         inWatchLater: immediateInWl,
         watchLaterRemoved: wlRemoved,
       });
@@ -3786,6 +3884,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       () => {
         resetSavedTickBaseline(video);
         const pNow = getMoviePlayer();
+        const seekVid = getCurrentVideoId(pNow) || getUrlVideoId() || '';
+        const hasFinitePostLive = Boolean(
+          Number.isFinite(video.duration) && video.duration > 2.5 && video.duration !== Infinity
+        );
+        if (
+          seekVid &&
+          endedPostLiveVideoIds.has(seekVid) &&
+          hasFinitePostLive &&
+          video.duration - (Number.isFinite(video.currentTime) ? video.currentTime : 0) > 2.5
+        ) {
+          replayedPostLiveVideoIds.add(seekVid);
+          if (heldAtEndVideoId === seekVid) {
+            heldAtEndVideoId = null;
+            window.__CADENCE_HELD_VIDEO_ID__ = null;
+          }
+          resetLiveTrackingState('');
+          enforceConfiguredSpeedNow();
+        }
         const streamNow = readPlayerStreamTimeSec(pNow);
         if (
           pendingSeekTargetPlayheadSec !== null &&
@@ -3808,10 +3924,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       'ended',
       () => {
         const pNow = getMoviePlayer();
-        const effectiveDur = resolveEffectiveVodDurationSec(pNow, video);
-        if (effectiveDur !== null && effectiveDur > 2.5) {
-          triggerEndOfVideoStop(pNow, video, Math.max(0, effectiveDur - 0.55), true);
+        if (!video || isAdPlaying(pNow) || video.loop) return;
+        const vid = getCurrentVideoId(pNow) || getUrlVideoId() || 'active';
+        const wasLiveOrPremiere =
+          isLiveBroadcast(pNow, video) || Boolean(liveStateVideoId && liveStateVideoId === vid);
+        if (wasLiveOrPremiere) {
+          const prevRate = Number(video.playbackRate) || 1.0;
+          trackTimeSavedTick(prevRate, true);
+          flushTimeSavedDelta();
+          if (vid && vid !== 'active') {
+            endedPostLiveVideoIds.add(vid);
+          }
+          suppressNativeAutoplayAndPlaylist();
         }
+        const effectiveDur = resolveEffectiveVodDurationSec(pNow, video, true);
+        const hasFiniteDur =
+          effectiveDur !== null &&
+          effectiveDur > 2.5 &&
+          Number.isFinite(video.duration) &&
+          video.duration !== Infinity;
+        triggerEndOfVideoStop(
+          pNow,
+          video,
+          hasFiniteDur ? Math.max(0, effectiveDur - 0.55) : null,
+          true,
+          {
+            allowUnsettledEnded: true,
+            isEndedLiveOrPremiere: wasLiveOrPremiere,
+          }
+        );
       },
       { signal: bridgeSignal }
     );
@@ -3829,6 +3970,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     video.addEventListener(
       'durationchange',
       () => {
+        const pNow = getMoviePlayer();
+        const vid = getCurrentVideoId(pNow) || getUrlVideoId() || '';
+        const hasFiniteDur = Boolean(
+          Number.isFinite(video.duration) && video.duration > 2.5 && video.duration !== Infinity
+        );
+        if (hasFiniteDur && vid && endedPostLiveVideoIds.has(vid)) {
+          if (heldAtEndVideoId === vid) {
+            suppressNativeAutoplayAndPlaylist();
+          } else if (!video.ended && video.duration - (Number(video.currentTime) || 0) > 2.5) {
+            replayedPostLiveVideoIds.add(vid);
+            resetLiveTrackingState('');
+            enforceConfiguredSpeedNow();
+          }
+        }
         emitTimeRemaining(true);
       },
       { signal: bridgeSignal }
@@ -3845,6 +4000,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         const urlVid = getUrlVideoId();
+        if (urlVid) {
+          for (const id of endedPostLiveVideoIds) {
+            if (id !== urlVid) endedPostLiveVideoIds.delete(id);
+          }
+          for (const id of replayedPostLiveVideoIds) {
+            if (id !== urlVid) replayedPostLiveVideoIds.delete(id);
+          }
+        }
         if (urlVid && urlVid !== liveStateVideoId) {
           resetLiveTrackingState(urlVid);
         }
@@ -3887,6 +4050,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       'play',
       () => {
         dvrRestoreAttempts = 0;
+        const pNow = getMoviePlayer();
+        const vid = getCurrentVideoId(pNow) || getUrlVideoId() || '';
+        const hasFinitePostLive = Boolean(
+          Number.isFinite(video.duration) && video.duration > 2.5 && video.duration !== Infinity
+        );
+        if (
+          vid &&
+          endedPostLiveVideoIds.has(vid) &&
+          hasFinitePostLive &&
+          video.duration - (Number.isFinite(video.currentTime) ? video.currentTime : 0) > 2.5
+        ) {
+          replayedPostLiveVideoIds.add(vid);
+          if (heldAtEndVideoId === vid) {
+            heldAtEndVideoId = null;
+            window.__CADENCE_HELD_VIDEO_ID__ = null;
+          }
+          resetLiveTrackingState('');
+        }
         suppressNativeAutoplayAndPlaylist();
         enforceConfiguredSpeedNow();
         maybeRestoreDvrCatchupSpeed();
@@ -4111,6 +4292,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
             return;
           }
+          const hasFinitePostLiveDur = Boolean(
+            video && Number.isFinite(video.duration) && video.duration > 2.5 && video.duration !== Infinity
+          );
+          if (
+            deltaSec < 0 &&
+            vid &&
+            hasFinitePostLiveDur &&
+            (endedPostLiveVideoIds.has(vid) || heldAtEndVideoId === vid)
+          ) {
+            endedPostLiveVideoIds.add(vid);
+            replayedPostLiveVideoIds.add(vid);
+            heldAtEndVideoId = null;
+            window.__CADENCE_HELD_VIDEO_ID__ = null;
+            resetLiveTrackingState('');
+            enforceConfiguredSpeedNow();
+          }
           if (isLiveBroadcast(player, video)) {
             const dvr = measureLiveDvrState(player, video, vid);
             if (dvr.isDvrSupported === false) {
@@ -4282,23 +4479,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else if (payload.action === 'REPLAY_VIDEO') {
           const video = getMainVideo();
           const player = getMoviePlayer();
-          const replayVid = getCurrentVideoId(player);
+          const replayVid = getCurrentVideoId(player) || getUrlVideoId();
           if (replayVid && !removedWatchLaterVideoIds.has(replayVid)) {
             watchLaterStatusByVideo.delete(replayVid);
+          }
+          if (
+            replayVid &&
+            (endedPostLiveVideoIds.has(replayVid) ||
+              liveStateVideoId === replayVid ||
+              isLiveBroadcast(player, video))
+          ) {
+            endedPostLiveVideoIds.add(replayVid);
+            replayedPostLiveVideoIds.add(replayVid);
+            resetLiveTrackingState('');
           }
           resetCurrentVideoTimeSaved();
           replayGraceUntil = Date.now() + 1400;
           heldAtEndVideoId = null;
           window.__CADENCE_HELD_VIDEO_ID__ = null;
           lastRemainingSignature = '';
+          let replayStartSec = 0;
+          try {
+            if (
+              video &&
+              !Number.isFinite(video.duration) &&
+              player &&
+              typeof player.getProgressState === 'function'
+            ) {
+              const ps = player.getProgressState();
+              if (ps && Number.isFinite(ps.seekableStart) && ps.seekableStart > 2) {
+                replayStartSec = ps.seekableStart;
+              }
+            }
+          } catch (_) {}
           try {
             if (player && typeof player.seekTo === 'function') {
-              player.seekTo(0, true);
+              player.seekTo(replayStartSec, true);
             }
           } catch (_) {}
           if (video) {
             try {
-              video.currentTime = 0;
+              video.currentTime = replayStartSec;
             } catch (_) {}
             video.play().catch(() => {});
           }
@@ -4312,14 +4533,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           setTimeout(() => {
             const pLater = getMoviePlayer();
             const vLater = getMainVideo();
-            if (vLater && vLater.currentTime > 3) {
+            if (vLater && vLater.currentTime > replayStartSec + 3) {
               try {
                 if (pLater && typeof pLater.seekTo === 'function') {
-                  pLater.seekTo(0, true);
+                  pLater.seekTo(replayStartSec, true);
                 }
               } catch (_) {}
               try {
-                vLater.currentTime = 0;
+                vLater.currentTime = replayStartSec;
               } catch (_) {}
             }
             if (vLater && vLater.paused) {
@@ -4333,6 +4554,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             enforceConfiguredSpeedNow();
             emitTimeRemaining(true);
           }, 90);
+          setTimeout(() => {
+            enforceConfiguredSpeedNow();
+            emitTimeRemaining(true);
+          }, 320);
         } else if (payload.action === 'PLAY_NEXT_MANUAL') {
           markUserNavigationIntent();
           const player = getMoviePlayer();

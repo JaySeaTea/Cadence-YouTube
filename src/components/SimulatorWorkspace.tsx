@@ -274,6 +274,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const [unconvertedShortsActive, setUnconvertedShortsActive] = useState<boolean>(false);
   const [liveDvrEnabled, setLiveDvrEnabled] = useState<boolean>(true);
   const [nonDvrRuleClamped, setNonDvrRuleClamped] = useState<boolean>(false);
+  const [liveStreamEndedAsVod, setLiveStreamEndedAsVod] = useState<boolean>(false);
+  const [finishedLiveDurationSec, setFinishedLiveDurationSec] = useState<number>(3600);
   const [watchLaterRemoved, setWatchLaterRemoved] = useState<boolean>(false);
 
   const currentTimeRef = useRef<number>(1440);
@@ -330,7 +332,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
   const isHomeBrowseMode = playlistMode === 'youtube_home';
   const currentVideo = SIMULATED_VIDEOS[currentVideoIndex];
-  const isLiveStream = Boolean(currentVideo.isLiveStream);
+  const isLiveStream = Boolean(currentVideo.isLiveStream) && !liveStreamEndedAsVod;
+  const activeDurationSec =
+    currentVideo.isLiveStream && liveStreamEndedAsVod
+      ? finishedLiveDurationSec
+      : currentVideo.durationSec;
   const isAdPlaying = !isHomeBrowseMode && adRemainingSec > 0;
   const shortsConvertEnabled = settings.enabled && settings.convertShortsToWatch !== false;
 
@@ -484,6 +490,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     }
     setNonDvrRuleClamped(false);
     nonDvrRuleClampedRef.current = false;
+    setLiveStreamEndedAsVod(false);
+    setFinishedLiveDurationSec(nextVid.initialLiveEdgeSec || 3600);
 
     if (unflushedSavedDeltaRef.current >= 0.5) {
       const toFlush = Math.round(unflushedSavedDeltaRef.current);
@@ -780,7 +788,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       if (playbackSpeed > 1.005) {
         const dtWall = tickMs / 1000;
         const dtVideo = Math.min(
-          Math.max(0, currentVideo.durationSec - currentTimeRef.current),
+          Math.max(0, activeDurationSec - currentTimeRef.current),
           dtWall * playbackSpeed
         );
         const cappedDtVideo = Math.min(dtVideo, dtWall * playbackSpeed);
@@ -798,8 +806,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       }
 
       const nextTime = currentTimeRef.current + (tickMs / 1000) * playbackSpeed;
-      if (nextTime >= currentVideo.durationSec) {
-        syncTime(currentVideo.durationSec);
+      if (nextTime >= activeDurationSec) {
+        syncTime(activeDurationSec);
         setIsPlaying(false);
 
         if (unflushedSavedDeltaRef.current >= 0.5) {
@@ -837,7 +845,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     isLiveStream,
     adRemainingSec > 0,
     playbackSpeed,
-    currentVideo.durationSec,
+    activeDurationSec,
     currentVideo.title,
     currentVideo.channelName,
     matchedRule,
@@ -1137,10 +1145,43 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   };
 
   const handleSkipNearEnd = () => {
-    if (isHomeBrowseMode || isLiveStream) return;
+    if (isHomeBrowseMode || isAdPlaying) return;
+    if (isLiveStream) {
+      clearBarToast();
+      if (unflushedSavedDeltaRef.current >= 0.5) {
+        const toFlush = Math.round(unflushedSavedDeltaRef.current);
+        if (toFlush >= 1) {
+          onAddTimeSaved?.(toFlush);
+          unflushedSavedDeltaRef.current = 0;
+        }
+      }
+      const endSec = Math.max(10, Math.round(liveEdgeRef.current));
+      setFinishedLiveDurationSec(endSec);
+      setLiveStreamEndedAsVod(true);
+      wasBehindLiveRef.current = false;
+      syncTime(endSec);
+      setIsPlaying(false);
+      if (settings.enabled && settings.stopAfterVideoEnds) {
+        setAutoAdvancingCountdown(false);
+        setStoppedByCadence(true);
+        triggerToast('Stream ended · Autoplay blocked');
+        onAddLog(
+          'Live stream / Premiere ended — blocked autonav',
+          `Held "${currentVideo.title}" at end (${formatTime(endSec)}) and showed End-of-Video popup`
+        );
+      } else {
+        setStoppedByCadence(false);
+        setAutoAdvancingCountdown(true);
+        onAddLog(
+          'Live stream / Premiere ended — auto-advance active',
+          `Finished "${currentVideo.title}" with Stop After Video Ends disabled`
+        );
+      }
+      return;
+    }
     setStoppedByCadence(false);
     setAutoAdvancingCountdown(false);
-    const targetTime = Math.max(0, currentVideo.durationSec - 3);
+    const targetTime = Math.max(0, activeDurationSec - 3);
     syncTime(targetTime);
     setIsPlaying(true);
   };
@@ -1287,6 +1328,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     unflushedSavedDeltaRef.current = 0;
     syncTime(0);
     setIsPlaying(true);
+    if (currentVideo.isLiveStream && liveStreamEndedAsVod) {
+      onAddLog(
+        'Replaying ended stream as VOD',
+        `Treating "${currentVideo.title}" as normal VOD (${formatSpeed(effectiveSpeed)}×)`
+      );
+    }
   };
 
   const handlePlayNextManual = () => {
@@ -1371,15 +1418,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
     clearBarToast();
     const target = Math.min(
-      currentVideo.durationSec,
+      activeDurationSec,
       Math.max(0, currentTimeRef.current + deltaSec)
     );
     const label = deltaSec < 0 ? `Replay ${Math.abs(deltaSec)}s` : `Skip +${deltaSec}s`;
 
-    if (deltaSec > 0 && target >= currentVideo.durationSec - 0.65) {
-      syncTime(currentVideo.durationSec);
+    if (deltaSec > 0 && target >= activeDurationSec - 0.65) {
+      syncTime(activeDurationSec);
       setIsPlaying(false);
-      triggerToast(`${label} · ${formatTime(currentVideo.durationSec)}`);
+      triggerToast(`${label} · ${formatTime(activeDurationSec)}`);
       if (settings.enabled && settings.stopAfterVideoEnds) {
         setAutoAdvancingCountdown(false);
         setStoppedByCadence(true);
@@ -1402,7 +1449,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     }
 
     syncTime(target);
-    if (target < currentVideo.durationSec - 0.65) {
+    if (target < activeDurationSec - 0.65) {
       setStoppedByCadence(false);
       setAutoAdvancingCountdown(false);
     }
@@ -1459,13 +1506,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     );
   };
 
-  const timelineHorizon = isLiveStream ? Math.max(1, liveEdgeTime) : currentVideo.durationSec;
+  const timelineHorizon = isLiveStream ? Math.max(1, liveEdgeTime) : activeDurationSec;
   const progressPercent = isAdPlaying
     ? Math.min(100, Math.max(0, ((5 - adRemainingSec) / 5) * 100))
     : Math.min(100, (currentTime / timelineHorizon) * 100);
   const actualPlayerRate = effectiveSpeed;
 
-  const rawRemainingSec = isLiveStream ? 0 : Math.max(0, currentVideo.durationSec - currentTime);
+  const rawRemainingSec = isLiveStream ? 0 : Math.max(0, activeDurationSec - currentTime);
   const durationSlotModel = (() => {
     if (isAdPlaying) {
       return {
@@ -1529,7 +1576,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     sessionOverrideSpeed !== null ? sessionOverrideSpeed : effectiveSpeed
   );
   const rawVodSavedTotal = computeRawSavedTimeTotal(
-    currentVideo.durationSec,
+    activeDurationSec,
     rawRemainingSec,
     bankedSavedSec,
     effectiveSpeed
@@ -1554,7 +1601,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     const nowMs = Date.now();
     const sameVideo = prev.videoId === currentVideo.id;
     const sameRate = Math.abs(effectiveSpeed - prev.rate) <= 0.01;
-    const sameDuration = Math.abs(currentVideo.durationSec - prev.durationSec) <= 1.5;
+    const sameDuration = Math.abs(activeDurationSec - prev.durationSec) <= 1.5;
 
     let seeked = false;
     if (prev.lastVideoSec !== null) {
@@ -1588,7 +1635,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     savedStabilityRef.current = {
       videoId: currentVideo.id,
       rate: effectiveSpeed,
-      durationSec: currentVideo.durationSec,
+      durationSec: activeDurationSec,
       lastVideoSec: currentTime,
       lastWallMs: nowMs,
       lastDisplayedSec: nextTotal,
@@ -1598,7 +1645,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     isAdPlaying,
     isLiveStream,
     currentVideo.id,
-    currentVideo.durationSec,
+    activeDurationSec,
     currentTime,
     effectiveSpeed,
     rawVodSavedTotal,
@@ -1607,7 +1654,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const vodSavedTimeModel = !isAdPlaying
     ? isLiveStream
       ? formatLiveDvrSavedDetail(liveDvrEnabled, bankedSavedSec)
-      : formatTimeSavedDetail(currentVideo.durationSec, effectiveSpeed, stabilizedVodSavedSec)
+      : formatTimeSavedDetail(activeDurationSec, effectiveSpeed, stabilizedVodSavedSec)
     : null;
 
   useEffect(() => {
@@ -1813,16 +1860,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
           <button
             type="button"
             onClick={handleSkipNearEnd}
-            disabled={isHomeBrowseMode || isLiveStream || isAdPlaying}
+            disabled={isHomeBrowseMode || isAdPlaying}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-200 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 disabled:opacity-45 disabled:cursor-default transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={
               isLiveStream
-                ? 'Active live broadcasts have no end time — Stop After Video Ends is bypassed'
+                ? 'Simulate the Live stream / Premiere ending to test End-of-Video popup & Replay-as-VOD'
                 : 'Jump to 3 seconds before the video ends to test playlist hard-stop'
             }
           >
             <FastForward className="w-3.5 h-3.5 text-red-500" />
-            Test Last 3 Seconds
+            {isLiveStream ? 'End Live / Premiere' : 'Test Last 3 Seconds'}
           </button>
 
           {onNavigateToLayoutLab && (
@@ -2297,8 +2344,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           return;
                         }
 
-                        if (targetTime >= currentVideo.durationSec - 0.85) {
-                          syncTime(currentVideo.durationSec);
+                        if (targetTime >= activeDurationSec - 0.85) {
+                          syncTime(activeDurationSec);
                           setIsPlaying(false);
                           if (settings.enabled && settings.stopAfterVideoEnds) {
                             setAutoAdvancingCountdown(false);
@@ -2370,7 +2417,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          if (!isLiveStream && currentTime >= currentVideo.durationSec) {
+                          if (!isLiveStream && currentTime >= activeDurationSec) {
                             handleReplay();
                           } else {
                             setIsPlaying((p) => !p);
@@ -2481,7 +2528,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         </div>
                       ) : (
                         <span className="text-xs font-mono tabular-nums text-white/90">
-                          {formatTime(currentTime)} / {formatTime(currentVideo.durationSec)}
+                          {formatTime(currentTime)} / {formatTime(activeDurationSec)}
                         </span>
                       )}
                     </div>
