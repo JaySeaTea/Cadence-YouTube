@@ -20,6 +20,7 @@
     showWatchLaterRemoveAction: true,
     defaultSpeed: 1.0,
     targetSpeed: 1.0,
+    debugHudEnabled: false,
   };
 
   let isApplyingProgrammatically = false;
@@ -92,6 +93,24 @@
     lastWallMs: 0,
     lastDisplayedSec: null,
   };
+  let lastTickDebugState = {
+    updatedAt: 0,
+    dtWallSec: 0,
+    dtVideoSec: 0,
+    cappedDtVideoSec: 0,
+    effectiveRate: 1.0,
+    deltaSec: 0,
+    status: 'INIT',
+  };
+  let lastSavedModelDebug = {
+    mode: 'hidden',
+    projectedSec: 0,
+    rawTotalSec: 0,
+    displayedSec: 0,
+    deadbandHold: false,
+    seeked: false,
+  };
+  let lastLiveDvrDebug = null;
 
   function resetSavedModelStability() {
     savedModelStability = {
@@ -123,6 +142,23 @@
     lastSavedTickWallMs = 0;
     lastSavedTickVideoSec = null;
     lastSavedTickRate = 1.0;
+    lastTickDebugState = {
+      updatedAt: Date.now(),
+      dtWallSec: 0,
+      dtVideoSec: 0,
+      cappedDtVideoSec: 0,
+      effectiveRate: 1.0,
+      deltaSec: 0,
+      status: 'INIT',
+    };
+    lastSavedModelDebug = {
+      mode: 'hidden',
+      projectedSec: 0,
+      rawTotalSec: 0,
+      displayedSec: 0,
+      deadbandHold: false,
+      seeked: false,
+    };
     resetSavedModelStability();
   }
 
@@ -159,6 +195,24 @@
       isAdPlaying(player) ||
       isLiveBroadcast(player, video)
     ) {
+      const skipStatus = !video
+        ? 'NO_VIDEO'
+        : isAdPlaying(player)
+          ? 'AD'
+          : isLiveBroadcast(player, video)
+            ? 'LIVE'
+            : video.seeking
+              ? 'SEEKING'
+              : 'PAUSED';
+      lastTickDebugState = {
+        updatedAt: now,
+        dtWallSec: 0,
+        dtVideoSec: 0,
+        cappedDtVideoSec: 0,
+        effectiveRate,
+        deltaSec: 0,
+        status: skipStatus,
+      };
       lastSavedTickWallMs = now;
       lastSavedTickVideoSec = curVideoTime;
       lastSavedTickRate = currentVideoRate;
@@ -174,16 +228,47 @@
       //   don't bank phantom wall-clock seconds.
       // - Upper bound: clamp dtVideo <= dtWall * effectiveRate so micro-scrubs or MSE jumps
       //   can never bank more time saved than wall clock permits.
-      if (dtWall > 0.05 && dtWall <= 1.5 && dtVideo > 0.02 && dtVideo <= maxExpectedStepSec) {
+      let nextStatus = 'NOOP';
+      let nextCappedDt = 0;
+      let nextDelta = 0;
+
+      if (dtWall > 1.5) {
+        nextStatus = 'THROTTLE';
+      } else if (dtWall > 0.05 && dtVideo <= 0.02) {
+        nextStatus = 'STALL';
+      } else if (dtWall > 0.05 && dtVideo > maxExpectedStepSec) {
+        nextStatus = 'JUMP_SKIP';
+      } else if (dtWall > 0.05 && dtWall <= 1.5 && dtVideo > 0.02 && dtVideo <= maxExpectedStepSec) {
         if (effectiveRate > 1.005) {
-          const cappedDtVideo = Math.min(dtVideo, dtWall * effectiveRate);
-          const delta = (cappedDtVideo * (effectiveRate - 1.0)) / effectiveRate;
-          if (delta > 0) {
-            currentVideoTimeSavedSec += delta;
-            unflushedTimeSavedDeltaSec += delta;
+          const wallMaxDt = dtWall * effectiveRate;
+          nextCappedDt = Math.min(dtVideo, wallMaxDt);
+          nextDelta = (nextCappedDt * (effectiveRate - 1.0)) / effectiveRate;
+          if (nextDelta > 0) {
+            currentVideoTimeSavedSec += nextDelta;
+            unflushedTimeSavedDeltaSec += nextDelta;
+            nextStatus = dtVideo > wallMaxDt + 0.015 ? 'CAPPED' : 'OK';
           }
         }
       }
+      lastTickDebugState = {
+        updatedAt: now,
+        dtWallSec: dtWall,
+        dtVideoSec: dtVideo,
+        cappedDtVideoSec: nextCappedDt,
+        effectiveRate,
+        deltaSec: nextDelta,
+        status: nextStatus,
+      };
+    } else {
+      lastTickDebugState = {
+        updatedAt: now,
+        dtWallSec: 0,
+        dtVideoSec: 0,
+        cappedDtVideoSec: 0,
+        effectiveRate,
+        deltaSec: 0,
+        status: 'INIT',
+      };
     }
     lastSavedTickWallMs = now;
     lastSavedTickVideoSec = curVideoTime;
@@ -1244,6 +1329,20 @@
       lastCatchupVideoSec = null;
       liveHeadHysteresisBehind = false;
       dvrRestoreAttempts = 0;
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: false,
+        badgeAtHead: null,
+        psIsAtHead: null,
+        cleanPsLag: null,
+        uiNegSec: null,
+        verifiedLagSec: 0,
+        psHasMseCeiling,
+        catchupActive: false,
+        pinnedCeiling: false,
+      };
       return {
         isAtLiveHead: true,
         dvrLagSec: 0,
@@ -1442,6 +1541,20 @@
       lastCatchupVideoSec = null;
       liveHeadHysteresisBehind = false;
       dvrRestoreAttempts = 0;
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: dvrSupported,
+        badgeAtHead,
+        psIsAtHead,
+        cleanPsLag,
+        uiNegSec,
+        verifiedLagSec: 0,
+        psHasMseCeiling,
+        catchupActive: false,
+        pinnedCeiling: false,
+      };
       return {
         isAtLiveHead: true,
         dvrLagSec: 0,
@@ -1630,6 +1743,20 @@
 
     if (wasBehindBeforeTick && !liveHeadHysteresisBehind && !isPaused) {
       syncNativeLiveBadgeOnCatchup(player, video);
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: dvrSupported,
+        badgeAtHead,
+        psIsAtHead,
+        cleanPsLag,
+        uiNegSec,
+        verifiedLagSec,
+        psHasMseCeiling,
+        catchupActive,
+        pinnedCeiling: pinnedAtLiveBufferCeiling,
+      };
       return {
         isAtLiveHead: true,
         dvrLagSec: 0,
@@ -1637,6 +1764,21 @@
         isDvrSupported: dvrSupported,
       };
     }
+
+    lastLiveDvrDebug = {
+      updatedAt: now,
+      isAtLiveHead: !liveHeadHysteresisBehind,
+      dvrLagSec: Math.round(verifiedLagSec),
+      isDvrSupported: dvrSupported,
+      badgeAtHead,
+      psIsAtHead,
+      cleanPsLag,
+      uiNegSec,
+      verifiedLagSec,
+      psHasMseCeiling,
+      catchupActive,
+      pinnedCeiling: pinnedAtLiveBufferCeiling,
+    };
 
     return {
       isAtLiveHead: !liveHeadHysteresisBehind,
@@ -1716,6 +1858,14 @@
       rawDurationSec < 5
     ) {
       resetSavedModelStability();
+      lastSavedModelDebug = {
+        mode: isAdPlaying(player) ? 'ad' : isLiveBroadcast(player, video) ? 'live' : 'hidden',
+        projectedSec: 0,
+        rawTotalSec: Math.max(0, currentVideoTimeSavedSec),
+        displayedSec: 0,
+        deadbandHold: false,
+        seeked: false,
+      };
       return { visible: false, tone: 'neutral', text: '', title: '' };
     }
 
@@ -1723,6 +1873,14 @@
       resetSavedModelStability();
       const realTotalSec = Math.round(rawDurationSec / rate);
       const diffSec = realTotalSec - rawDurationSec;
+      lastSavedModelDebug = {
+        mode: 'slower',
+        projectedSec: -diffSec,
+        rawTotalSec: -diffSec,
+        displayedSec: -diffSec,
+        deadbandHold: false,
+        seeked: false,
+      };
       return {
         visible: true,
         tone: 'slower',
@@ -1767,6 +1925,7 @@
     }
 
     // Hysteresis deadband: suppress +/-1s rounding ping-pong while still allowing real >=1.5s drops
+    let deadbandHold = false;
     if (
       rate > 1.005 &&
       sameVideo &&
@@ -1779,8 +1938,18 @@
       const dropFromDisplayed = savedModelStability.lastDisplayedSec - rawTotal;
       if (dropFromDisplayed < 1.5) {
         totalSaved = savedModelStability.lastDisplayedSec;
+        deadbandHold = true;
       }
     }
+
+    lastSavedModelDebug = {
+      mode: totalSaved < 3 ? 'neutral' : 'saved',
+      projectedSec: remainingProjectedFloat,
+      rawTotalSec: rawTotal,
+      displayedSec: totalSaved,
+      deadbandHold,
+      seeked,
+    };
 
     savedModelStability = {
       videoId: vid,
@@ -1996,6 +2165,191 @@
       isPaused: Boolean(video.paused),
       hidden: invalidDuration,
     });
+  }
+
+  function buildDebugHudSnapshot() {
+    const now = Date.now();
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const vid = getCurrentVideoId(player) || getUrlVideoId() || '';
+    const adActive = isAdPlaying(player);
+    const liveActive = !adActive && Boolean(isLiveBroadcast(player, video));
+
+    let vdIsLive = null;
+    let isPremiere = false;
+    let isLiveNow = null;
+    let playerRate = null;
+    let ps = null;
+    try {
+      if (player && typeof player.getPlaybackRate === 'function') {
+        const pr = Number(player.getPlaybackRate());
+        if (Number.isFinite(pr)) playerRate = pr;
+      }
+    } catch (_) {}
+    try {
+      if (player && typeof player.getVideoData === 'function') {
+        const vd = player.getVideoData();
+        if (vd) {
+          if (typeof vd.isLive === 'boolean') vdIsLive = vd.isLive;
+          if (vd.isPremiere === true) isPremiere = true;
+        }
+      }
+    } catch (_) {}
+    try {
+      if (player && typeof player.getPlayerResponse === 'function') {
+        const resp = player.getPlayerResponse();
+        const details = resp && resp.videoDetails;
+        const liveMicro =
+          resp &&
+          resp.microformat &&
+          resp.microformat.playerMicroformatRenderer &&
+          resp.microformat.playerMicroformatRenderer.liveBroadcastDetails;
+        if (liveMicro && typeof liveMicro.isLiveNow === 'boolean') {
+          isLiveNow = liveMicro.isLiveNow;
+        }
+        if (details && details.isLiveContent && !details.isLive && !isPremiere) {
+          // Live-content replay or upcoming/post-premiere VOD state
+          if (isLiveNow === true) isPremiere = true;
+        }
+      }
+    } catch (_) {}
+    try {
+      if (player && typeof player.getProgressState === 'function') {
+        ps = player.getProgressState();
+      }
+    } catch (_) {}
+
+    const badge = getLiveBadgeElement(player);
+    const badgeAtHeadNow = isLiveBadgeAtHead(badge);
+    if (badge) {
+      const badgeText = (badge.textContent || '').trim().toLowerCase();
+      if (badgeText.includes('premiere')) isPremiere = true;
+    }
+
+    const curMediaSec =
+      video && Number.isFinite(video.currentTime) ? Math.round(video.currentTime * 1000) / 1000 : null;
+    const curStreamRaw = readPlayerStreamTimeSec(player, ps);
+    const curStreamSec = curStreamRaw !== null ? Math.round(curStreamRaw * 1000) / 1000 : null;
+    const mediaDurRaw =
+      video && Number.isFinite(video.duration) ? Math.round(video.duration * 1000) / 1000 : video ? String(video.duration) : null;
+    const effectiveDur = liveActive ? null : resolveEffectiveVodDurationSec(player, video);
+    const durationSec = effectiveDur !== null ? Math.round(effectiveDur * 1000) / 1000 : null;
+
+    let bufferedAheadSec = null;
+    if (video && curMediaSec !== null && video.buffered && video.buffered.length > 0) {
+      try {
+        for (let i = 0; i < video.buffered.length; i++) {
+          const bStart = video.buffered.start(i);
+          const bEnd = video.buffered.end(i);
+          if (curMediaSec >= bStart - 0.1 && curMediaSec <= bEnd + 0.1) {
+            bufferedAheadSec = Math.max(0, Math.round((bEnd - curMediaSec) * 1000) / 1000);
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+
+    const mediaRate = video && Number.isFinite(video.playbackRate) ? Math.round(video.playbackRate * 1000) / 1000 : null;
+    const liveDbg =
+      lastLiveDvrDebug && now - lastLiveDvrDebug.updatedAt < 4000 ? lastLiveDvrDebug : null;
+    const dvrSupportedNow = liveActive
+      ? liveDbg
+        ? liveDbg.isDvrSupported
+        : isLiveDvrSupported(player, video, vid)
+      : null;
+
+    let mode = 'VOD';
+    if (adActive) {
+      mode = 'AD';
+    } else if (isPremiere && liveActive) {
+      mode = 'PREMIERE';
+    } else if (liveActive) {
+      if (dvrSupportedNow === false) mode = 'LIVE-NODVR';
+      else if (liveDbg && liveDbg.isAtLiveHead) mode = 'LIVE-HEAD';
+      else mode = 'LIVE-DVR';
+    }
+
+    let projectedLiveSec = lastSavedModelDebug.projectedSec;
+    let rawTotalLiveSec = lastSavedModelDebug.rawTotalSec;
+    if (!adActive && !liveActive && durationSec !== null && mediaRate !== null) {
+      const vodCur = curStreamSec !== null && curStreamSec > (curMediaSec || 0) ? curStreamSec : curMediaSec || 0;
+      const heldNow = Boolean(vid && heldAtEndVideoId === vid);
+      const remSec = heldNow ? 0 : Math.max(0, durationSec - vodCur);
+      if (mediaRate > 1.005) {
+        projectedLiveSec = (remSec * (mediaRate - 1.0)) / mediaRate;
+        rawTotalLiveSec = Math.max(0, currentVideoTimeSavedSec) + projectedLiveSec;
+      } else if (mediaRate < 0.99) {
+        const diffSlow = Math.round(durationSec / mediaRate) - durationSec;
+        projectedLiveSec = -diffSlow;
+        rawTotalLiveSec = -diffSlow;
+      } else {
+        projectedLiveSec = 0;
+        rawTotalLiveSec = Math.max(0, currentVideoTimeSavedSec);
+      }
+    }
+
+    return {
+      ts: now,
+      videoId: vid,
+      mode,
+      paused: Boolean(video && video.paused),
+      seeking: Boolean(video && video.seeking),
+      ended: Boolean(video && video.ended),
+      readyState: video ? video.readyState : null,
+      heldAtEnd: Boolean(vid && heldAtEndVideoId === vid),
+      mediaRate,
+      playerRate,
+      targetSpeed: Number(config.targetSpeed) || 1.0,
+      lastAppliedSpeed,
+      curMediaSec,
+      curStreamSec,
+      durationSec,
+      mediaDurRaw,
+      bufferedAheadSec,
+      saved: {
+        bankedSec: Math.round(currentVideoTimeSavedSec * 1000) / 1000,
+        unflushedSec: Math.round(unflushedTimeSavedDeltaSec * 1000) / 1000,
+        projectedSec: Math.round(projectedLiveSec * 1000) / 1000,
+        rawTotalSec: Math.round(rawTotalLiveSec * 1000) / 1000,
+        displayedSec: lastSavedModelDebug.displayedSec,
+        deadbandHold: lastSavedModelDebug.deadbandHold,
+        modelMode: lastSavedModelDebug.mode,
+      },
+      tick: {
+        status: lastTickDebugState.status,
+        dtWallSec: Math.round(lastTickDebugState.dtWallSec * 1000) / 1000,
+        dtVideoSec: Math.round(lastTickDebugState.dtVideoSec * 1000) / 1000,
+        cappedDtVideoSec: Math.round(lastTickDebugState.cappedDtVideoSec * 1000) / 1000,
+        effectiveRate: Math.round(lastTickDebugState.effectiveRate * 1000) / 1000,
+        deltaSec: Math.round(lastTickDebugState.deltaSec * 10000) / 10000,
+      },
+      live: {
+        isLive: liveActive,
+        isPremiere,
+        vdIsLive,
+        isLiveNow,
+        dvrSupported: dvrSupportedNow,
+        isAtLiveHead: liveDbg ? liveDbg.isAtLiveHead : null,
+        dvrLagSec: liveDbg ? liveDbg.dvrLagSec : null,
+        verifiedLagSec: liveDbg && typeof liveDbg.verifiedLagSec === 'number' ? Math.round(liveDbg.verifiedLagSec * 100) / 100 : null,
+        cleanPsLag: liveDbg && typeof liveDbg.cleanPsLag === 'number' ? Math.round(liveDbg.cleanPsLag * 100) / 100 : null,
+        uiNegSec: liveDbg ? liveDbg.uiNegSec : null,
+        badgeAtHead: Boolean(badge && badgeAtHeadNow),
+        psIsAtHead: ps && typeof ps.isAtLiveHead === 'boolean' ? ps.isAtLiveHead : null,
+        psCurrent: ps && Number.isFinite(ps.current) ? Math.round(ps.current * 100) / 100 : null,
+        psSeekableEnd: ps && Number.isFinite(ps.seekableEnd) ? Math.round(ps.seekableEnd * 100) / 100 : null,
+        psHasMseCeiling,
+        catchupActive,
+        pinnedCeiling: Boolean(liveDbg && liveDbg.pinnedCeiling),
+      },
+    };
+  }
+
+  function emitDebugHudTick() {
+    if (!config.debugHudEnabled || !isSupportedWatchPage()) return;
+    try {
+      postToContent('DEBUG_HUD_TICK', buildDebugHudSnapshot());
+    } catch (_) {}
   }
 
   function extractChannelMetadata() {
@@ -3541,6 +3895,15 @@
         } else if (payload.action === 'FORCE_DETECT') {
           broadcastChannelMetadata(true);
           emitTimeRemaining(true);
+          if (config.debugHudEnabled) {
+            emitDebugHudTick();
+          }
+        } else if (payload.action === 'SET_DEBUG_HUD') {
+          config.debugHudEnabled = Boolean(payload.enabled);
+          window.__CADENCE_LAST_CONFIG__ = config;
+          if (config.debugHudEnabled) {
+            emitDebugHudTick();
+          }
         }
       }
     },
@@ -3690,6 +4053,9 @@
     checkNonDvrSlowForcedCatchup(getMoviePlayer(), getMainVideo());
     maybeRestoreDvrCatchupSpeed();
     emitTimeRemaining(false);
+    if (config.debugHudEnabled) {
+      emitDebugHudTick();
+    }
   }, 250);
 
   document.addEventListener(

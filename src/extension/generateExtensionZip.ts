@@ -418,6 +418,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     showWatchLaterRemoveAction: true,
     defaultSpeed: 1.0,
     targetSpeed: 1.0,
+    debugHudEnabled: false,
   };
 
   let isApplyingProgrammatically = false;
@@ -490,6 +491,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     lastWallMs: 0,
     lastDisplayedSec: null,
   };
+  let lastTickDebugState = {
+    updatedAt: 0,
+    dtWallSec: 0,
+    dtVideoSec: 0,
+    cappedDtVideoSec: 0,
+    effectiveRate: 1.0,
+    deltaSec: 0,
+    status: 'INIT',
+  };
+  let lastSavedModelDebug = {
+    mode: 'hidden',
+    projectedSec: 0,
+    rawTotalSec: 0,
+    displayedSec: 0,
+    deadbandHold: false,
+    seeked: false,
+  };
+  let lastLiveDvrDebug = null;
 
   function resetSavedModelStability() {
     savedModelStability = {
@@ -521,6 +540,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     lastSavedTickWallMs = 0;
     lastSavedTickVideoSec = null;
     lastSavedTickRate = 1.0;
+    lastTickDebugState = {
+      updatedAt: Date.now(),
+      dtWallSec: 0,
+      dtVideoSec: 0,
+      cappedDtVideoSec: 0,
+      effectiveRate: 1.0,
+      deltaSec: 0,
+      status: 'INIT',
+    };
+    lastSavedModelDebug = {
+      mode: 'hidden',
+      projectedSec: 0,
+      rawTotalSec: 0,
+      displayedSec: 0,
+      deadbandHold: false,
+      seeked: false,
+    };
     resetSavedModelStability();
   }
 
@@ -557,6 +593,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       isAdPlaying(player) ||
       isLiveBroadcast(player, video)
     ) {
+      const skipStatus = !video
+        ? 'NO_VIDEO'
+        : isAdPlaying(player)
+          ? 'AD'
+          : isLiveBroadcast(player, video)
+            ? 'LIVE'
+            : video.seeking
+              ? 'SEEKING'
+              : 'PAUSED';
+      lastTickDebugState = {
+        updatedAt: now,
+        dtWallSec: 0,
+        dtVideoSec: 0,
+        cappedDtVideoSec: 0,
+        effectiveRate,
+        deltaSec: 0,
+        status: skipStatus,
+      };
       lastSavedTickWallMs = now;
       lastSavedTickVideoSec = curVideoTime;
       lastSavedTickRate = currentVideoRate;
@@ -572,16 +626,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       //   don't bank phantom wall-clock seconds.
       // - Upper bound: clamp dtVideo <= dtWall * effectiveRate so micro-scrubs or MSE jumps
       //   can never bank more time saved than wall clock permits.
-      if (dtWall > 0.05 && dtWall <= 1.5 && dtVideo > 0.02 && dtVideo <= maxExpectedStepSec) {
+      let nextStatus = 'NOOP';
+      let nextCappedDt = 0;
+      let nextDelta = 0;
+
+      if (dtWall > 1.5) {
+        nextStatus = 'THROTTLE';
+      } else if (dtWall > 0.05 && dtVideo <= 0.02) {
+        nextStatus = 'STALL';
+      } else if (dtWall > 0.05 && dtVideo > maxExpectedStepSec) {
+        nextStatus = 'JUMP_SKIP';
+      } else if (dtWall > 0.05 && dtWall <= 1.5 && dtVideo > 0.02 && dtVideo <= maxExpectedStepSec) {
         if (effectiveRate > 1.005) {
-          const cappedDtVideo = Math.min(dtVideo, dtWall * effectiveRate);
-          const delta = (cappedDtVideo * (effectiveRate - 1.0)) / effectiveRate;
-          if (delta > 0) {
-            currentVideoTimeSavedSec += delta;
-            unflushedTimeSavedDeltaSec += delta;
+          const wallMaxDt = dtWall * effectiveRate;
+          nextCappedDt = Math.min(dtVideo, wallMaxDt);
+          nextDelta = (nextCappedDt * (effectiveRate - 1.0)) / effectiveRate;
+          if (nextDelta > 0) {
+            currentVideoTimeSavedSec += nextDelta;
+            unflushedTimeSavedDeltaSec += nextDelta;
+            nextStatus = dtVideo > wallMaxDt + 0.015 ? 'CAPPED' : 'OK';
           }
         }
       }
+      lastTickDebugState = {
+        updatedAt: now,
+        dtWallSec: dtWall,
+        dtVideoSec: dtVideo,
+        cappedDtVideoSec: nextCappedDt,
+        effectiveRate,
+        deltaSec: nextDelta,
+        status: nextStatus,
+      };
+    } else {
+      lastTickDebugState = {
+        updatedAt: now,
+        dtWallSec: 0,
+        dtVideoSec: 0,
+        cappedDtVideoSec: 0,
+        effectiveRate,
+        deltaSec: 0,
+        status: 'INIT',
+      };
     }
     lastSavedTickWallMs = now;
     lastSavedTickVideoSec = curVideoTime;
@@ -1642,6 +1727,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       lastCatchupVideoSec = null;
       liveHeadHysteresisBehind = false;
       dvrRestoreAttempts = 0;
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: false,
+        badgeAtHead: null,
+        psIsAtHead: null,
+        cleanPsLag: null,
+        uiNegSec: null,
+        verifiedLagSec: 0,
+        psHasMseCeiling,
+        catchupActive: false,
+        pinnedCeiling: false,
+      };
       return {
         isAtLiveHead: true,
         dvrLagSec: 0,
@@ -1840,6 +1939,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       lastCatchupVideoSec = null;
       liveHeadHysteresisBehind = false;
       dvrRestoreAttempts = 0;
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: dvrSupported,
+        badgeAtHead,
+        psIsAtHead,
+        cleanPsLag,
+        uiNegSec,
+        verifiedLagSec: 0,
+        psHasMseCeiling,
+        catchupActive: false,
+        pinnedCeiling: false,
+      };
       return {
         isAtLiveHead: true,
         dvrLagSec: 0,
@@ -2028,6 +2141,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (wasBehindBeforeTick && !liveHeadHysteresisBehind && !isPaused) {
       syncNativeLiveBadgeOnCatchup(player, video);
+      lastLiveDvrDebug = {
+        updatedAt: now,
+        isAtLiveHead: true,
+        dvrLagSec: 0,
+        isDvrSupported: dvrSupported,
+        badgeAtHead,
+        psIsAtHead,
+        cleanPsLag,
+        uiNegSec,
+        verifiedLagSec,
+        psHasMseCeiling,
+        catchupActive,
+        pinnedCeiling: pinnedAtLiveBufferCeiling,
+      };
       return {
         isAtLiveHead: true,
         dvrLagSec: 0,
@@ -2035,6 +2162,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         isDvrSupported: dvrSupported,
       };
     }
+
+    lastLiveDvrDebug = {
+      updatedAt: now,
+      isAtLiveHead: !liveHeadHysteresisBehind,
+      dvrLagSec: Math.round(verifiedLagSec),
+      isDvrSupported: dvrSupported,
+      badgeAtHead,
+      psIsAtHead,
+      cleanPsLag,
+      uiNegSec,
+      verifiedLagSec,
+      psHasMseCeiling,
+      catchupActive,
+      pinnedCeiling: pinnedAtLiveBufferCeiling,
+    };
 
     return {
       isAtLiveHead: !liveHeadHysteresisBehind,
@@ -2114,6 +2256,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       rawDurationSec < 5
     ) {
       resetSavedModelStability();
+      lastSavedModelDebug = {
+        mode: isAdPlaying(player) ? 'ad' : isLiveBroadcast(player, video) ? 'live' : 'hidden',
+        projectedSec: 0,
+        rawTotalSec: Math.max(0, currentVideoTimeSavedSec),
+        displayedSec: 0,
+        deadbandHold: false,
+        seeked: false,
+      };
       return { visible: false, tone: 'neutral', text: '', title: '' };
     }
 
@@ -2121,6 +2271,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       resetSavedModelStability();
       const realTotalSec = Math.round(rawDurationSec / rate);
       const diffSec = realTotalSec - rawDurationSec;
+      lastSavedModelDebug = {
+        mode: 'slower',
+        projectedSec: -diffSec,
+        rawTotalSec: -diffSec,
+        displayedSec: -diffSec,
+        deadbandHold: false,
+        seeked: false,
+      };
       return {
         visible: true,
         tone: 'slower',
@@ -2165,6 +2323,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     // Hysteresis deadband: suppress +/-1s rounding ping-pong while still allowing real >=1.5s drops
+    let deadbandHold = false;
     if (
       rate > 1.005 &&
       sameVideo &&
@@ -2177,8 +2336,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const dropFromDisplayed = savedModelStability.lastDisplayedSec - rawTotal;
       if (dropFromDisplayed < 1.5) {
         totalSaved = savedModelStability.lastDisplayedSec;
+        deadbandHold = true;
       }
     }
+
+    lastSavedModelDebug = {
+      mode: totalSaved < 3 ? 'neutral' : 'saved',
+      projectedSec: remainingProjectedFloat,
+      rawTotalSec: rawTotal,
+      displayedSec: totalSaved,
+      deadbandHold,
+      seeked,
+    };
 
     savedModelStability = {
       videoId: vid,
@@ -2394,6 +2563,191 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       isPaused: Boolean(video.paused),
       hidden: invalidDuration,
     });
+  }
+
+  function buildDebugHudSnapshot() {
+    const now = Date.now();
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const vid = getCurrentVideoId(player) || getUrlVideoId() || '';
+    const adActive = isAdPlaying(player);
+    const liveActive = !adActive && Boolean(isLiveBroadcast(player, video));
+
+    let vdIsLive = null;
+    let isPremiere = false;
+    let isLiveNow = null;
+    let playerRate = null;
+    let ps = null;
+    try {
+      if (player && typeof player.getPlaybackRate === 'function') {
+        const pr = Number(player.getPlaybackRate());
+        if (Number.isFinite(pr)) playerRate = pr;
+      }
+    } catch (_) {}
+    try {
+      if (player && typeof player.getVideoData === 'function') {
+        const vd = player.getVideoData();
+        if (vd) {
+          if (typeof vd.isLive === 'boolean') vdIsLive = vd.isLive;
+          if (vd.isPremiere === true) isPremiere = true;
+        }
+      }
+    } catch (_) {}
+    try {
+      if (player && typeof player.getPlayerResponse === 'function') {
+        const resp = player.getPlayerResponse();
+        const details = resp && resp.videoDetails;
+        const liveMicro =
+          resp &&
+          resp.microformat &&
+          resp.microformat.playerMicroformatRenderer &&
+          resp.microformat.playerMicroformatRenderer.liveBroadcastDetails;
+        if (liveMicro && typeof liveMicro.isLiveNow === 'boolean') {
+          isLiveNow = liveMicro.isLiveNow;
+        }
+        if (details && details.isLiveContent && !details.isLive && !isPremiere) {
+          // Live-content replay or upcoming/post-premiere VOD state
+          if (isLiveNow === true) isPremiere = true;
+        }
+      }
+    } catch (_) {}
+    try {
+      if (player && typeof player.getProgressState === 'function') {
+        ps = player.getProgressState();
+      }
+    } catch (_) {}
+
+    const badge = getLiveBadgeElement(player);
+    const badgeAtHeadNow = isLiveBadgeAtHead(badge);
+    if (badge) {
+      const badgeText = (badge.textContent || '').trim().toLowerCase();
+      if (badgeText.includes('premiere')) isPremiere = true;
+    }
+
+    const curMediaSec =
+      video && Number.isFinite(video.currentTime) ? Math.round(video.currentTime * 1000) / 1000 : null;
+    const curStreamRaw = readPlayerStreamTimeSec(player, ps);
+    const curStreamSec = curStreamRaw !== null ? Math.round(curStreamRaw * 1000) / 1000 : null;
+    const mediaDurRaw =
+      video && Number.isFinite(video.duration) ? Math.round(video.duration * 1000) / 1000 : video ? String(video.duration) : null;
+    const effectiveDur = liveActive ? null : resolveEffectiveVodDurationSec(player, video);
+    const durationSec = effectiveDur !== null ? Math.round(effectiveDur * 1000) / 1000 : null;
+
+    let bufferedAheadSec = null;
+    if (video && curMediaSec !== null && video.buffered && video.buffered.length > 0) {
+      try {
+        for (let i = 0; i < video.buffered.length; i++) {
+          const bStart = video.buffered.start(i);
+          const bEnd = video.buffered.end(i);
+          if (curMediaSec >= bStart - 0.1 && curMediaSec <= bEnd + 0.1) {
+            bufferedAheadSec = Math.max(0, Math.round((bEnd - curMediaSec) * 1000) / 1000);
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+
+    const mediaRate = video && Number.isFinite(video.playbackRate) ? Math.round(video.playbackRate * 1000) / 1000 : null;
+    const liveDbg =
+      lastLiveDvrDebug && now - lastLiveDvrDebug.updatedAt < 4000 ? lastLiveDvrDebug : null;
+    const dvrSupportedNow = liveActive
+      ? liveDbg
+        ? liveDbg.isDvrSupported
+        : isLiveDvrSupported(player, video, vid)
+      : null;
+
+    let mode = 'VOD';
+    if (adActive) {
+      mode = 'AD';
+    } else if (isPremiere && liveActive) {
+      mode = 'PREMIERE';
+    } else if (liveActive) {
+      if (dvrSupportedNow === false) mode = 'LIVE-NODVR';
+      else if (liveDbg && liveDbg.isAtLiveHead) mode = 'LIVE-HEAD';
+      else mode = 'LIVE-DVR';
+    }
+
+    let projectedLiveSec = lastSavedModelDebug.projectedSec;
+    let rawTotalLiveSec = lastSavedModelDebug.rawTotalSec;
+    if (!adActive && !liveActive && durationSec !== null && mediaRate !== null) {
+      const vodCur = curStreamSec !== null && curStreamSec > (curMediaSec || 0) ? curStreamSec : curMediaSec || 0;
+      const heldNow = Boolean(vid && heldAtEndVideoId === vid);
+      const remSec = heldNow ? 0 : Math.max(0, durationSec - vodCur);
+      if (mediaRate > 1.005) {
+        projectedLiveSec = (remSec * (mediaRate - 1.0)) / mediaRate;
+        rawTotalLiveSec = Math.max(0, currentVideoTimeSavedSec) + projectedLiveSec;
+      } else if (mediaRate < 0.99) {
+        const diffSlow = Math.round(durationSec / mediaRate) - durationSec;
+        projectedLiveSec = -diffSlow;
+        rawTotalLiveSec = -diffSlow;
+      } else {
+        projectedLiveSec = 0;
+        rawTotalLiveSec = Math.max(0, currentVideoTimeSavedSec);
+      }
+    }
+
+    return {
+      ts: now,
+      videoId: vid,
+      mode,
+      paused: Boolean(video && video.paused),
+      seeking: Boolean(video && video.seeking),
+      ended: Boolean(video && video.ended),
+      readyState: video ? video.readyState : null,
+      heldAtEnd: Boolean(vid && heldAtEndVideoId === vid),
+      mediaRate,
+      playerRate,
+      targetSpeed: Number(config.targetSpeed) || 1.0,
+      lastAppliedSpeed,
+      curMediaSec,
+      curStreamSec,
+      durationSec,
+      mediaDurRaw,
+      bufferedAheadSec,
+      saved: {
+        bankedSec: Math.round(currentVideoTimeSavedSec * 1000) / 1000,
+        unflushedSec: Math.round(unflushedTimeSavedDeltaSec * 1000) / 1000,
+        projectedSec: Math.round(projectedLiveSec * 1000) / 1000,
+        rawTotalSec: Math.round(rawTotalLiveSec * 1000) / 1000,
+        displayedSec: lastSavedModelDebug.displayedSec,
+        deadbandHold: lastSavedModelDebug.deadbandHold,
+        modelMode: lastSavedModelDebug.mode,
+      },
+      tick: {
+        status: lastTickDebugState.status,
+        dtWallSec: Math.round(lastTickDebugState.dtWallSec * 1000) / 1000,
+        dtVideoSec: Math.round(lastTickDebugState.dtVideoSec * 1000) / 1000,
+        cappedDtVideoSec: Math.round(lastTickDebugState.cappedDtVideoSec * 1000) / 1000,
+        effectiveRate: Math.round(lastTickDebugState.effectiveRate * 1000) / 1000,
+        deltaSec: Math.round(lastTickDebugState.deltaSec * 10000) / 10000,
+      },
+      live: {
+        isLive: liveActive,
+        isPremiere,
+        vdIsLive,
+        isLiveNow,
+        dvrSupported: dvrSupportedNow,
+        isAtLiveHead: liveDbg ? liveDbg.isAtLiveHead : null,
+        dvrLagSec: liveDbg ? liveDbg.dvrLagSec : null,
+        verifiedLagSec: liveDbg && typeof liveDbg.verifiedLagSec === 'number' ? Math.round(liveDbg.verifiedLagSec * 100) / 100 : null,
+        cleanPsLag: liveDbg && typeof liveDbg.cleanPsLag === 'number' ? Math.round(liveDbg.cleanPsLag * 100) / 100 : null,
+        uiNegSec: liveDbg ? liveDbg.uiNegSec : null,
+        badgeAtHead: Boolean(badge && badgeAtHeadNow),
+        psIsAtHead: ps && typeof ps.isAtLiveHead === 'boolean' ? ps.isAtLiveHead : null,
+        psCurrent: ps && Number.isFinite(ps.current) ? Math.round(ps.current * 100) / 100 : null,
+        psSeekableEnd: ps && Number.isFinite(ps.seekableEnd) ? Math.round(ps.seekableEnd * 100) / 100 : null,
+        psHasMseCeiling,
+        catchupActive,
+        pinnedCeiling: Boolean(liveDbg && liveDbg.pinnedCeiling),
+      },
+    };
+  }
+
+  function emitDebugHudTick() {
+    if (!config.debugHudEnabled || !isSupportedWatchPage()) return;
+    try {
+      postToContent('DEBUG_HUD_TICK', buildDebugHudSnapshot());
+    } catch (_) {}
   }
 
   function extractChannelMetadata() {
@@ -3939,6 +4293,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else if (payload.action === 'FORCE_DETECT') {
           broadcastChannelMetadata(true);
           emitTimeRemaining(true);
+          if (config.debugHudEnabled) {
+            emitDebugHudTick();
+          }
+        } else if (payload.action === 'SET_DEBUG_HUD') {
+          config.debugHudEnabled = Boolean(payload.enabled);
+          window.__CADENCE_LAST_CONFIG__ = config;
+          if (config.debugHudEnabled) {
+            emitDebugHudTick();
+          }
         }
       }
     },
@@ -4088,6 +4451,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     checkNonDvrSlowForcedCatchup(getMoviePlayer(), getMainVideo());
     maybeRestoreDvrCatchupSpeed();
     emitTimeRemaining(false);
+    if (config.debugHudEnabled) {
+      emitDebugHudTick();
+    }
   }, 250);
 
   document.addEventListener(
@@ -4220,6 +4586,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     videoId: null,
     status: 'idle',
   };
+  const CADENCE_EXT_VERSION = ${JSON.stringify(EXTENSION_VERSION)};
+  let debugHudEnabled = false;
+  try {
+    debugHudEnabled = sessionStorage.getItem('cadence_debug_hud') === '1';
+  } catch (_) {}
+  let latestBridgeDebugSnapshot = null;
+  let debugHudCopyResetTimer = null;
 
   function syncPreviewBlockerStyle() {
     const block = Boolean(state.settings && state.settings.enabled && state.settings.disableVideoPreviews !== false);
@@ -4351,11 +4724,348 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
   }
 
+  function removeDebugHud(clearPreference = false) {
+    if (clearPreference) {
+      debugHudEnabled = false;
+      try {
+        sessionStorage.removeItem('cadence_debug_hud');
+      } catch (_) {}
+    }
+    clearTimeout(debugHudCopyResetTimer);
+    debugHudCopyResetTimer = null;
+    const existingHud = document.getElementById('cadence-debug-hud');
+    if (existingHud) existingHud.remove();
+  }
+
+  function formatHudSec(val, decimals = 2) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+    return val.toFixed(decimals) + 's';
+  }
+
+  function formatHudFlag(val, trueLabel = 'T', falseLabel = 'F') {
+    if (val === null || val === undefined) return '—';
+    return val ? trueLabel : falseLabel;
+  }
+
+  function copyTextToClipboardWithFallback(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(() => copyTextViaTextarea(text));
+    }
+    return copyTextViaTextarea(text);
+  }
+
+  function copyTextViaTextarea(text) {
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) resolve();
+        else reject(new Error('copy_failed'));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  function buildFullDebugSnapshotPayload() {
+    const ch = currentChannel;
+    const matchedRule = ch ? findMatchingRule(ch) : null;
+    const effectiveSpeed = ch ? getEffectiveSpeedForChannel(ch) : null;
+    const todayKey = getLocalDateKey();
+    const byDay =
+      state.savedTimeByDay && typeof state.savedTimeByDay === 'object' ? state.savedTimeByDay : {};
+    return {
+      capturedAt: new Date().toISOString(),
+      extensionVersion: CADENCE_EXT_VERSION,
+      url: location.href,
+      videoId: (latestBridgeDebugSnapshot && latestBridgeDebugSnapshot.videoId) || (ch && ch.videoId) || '',
+      bridge: latestBridgeDebugSnapshot || null,
+      content: {
+        activeSpeed,
+        effectiveSpeed,
+        baselineSpeed: ch ? getBaselineSpeedForChannel(ch) : null,
+        sessionOverride:
+          ch && hasActiveSessionOverride(ch.videoId) ? sessionOverride.speed : null,
+        ruleSpeed: matchedRule ? resolveSpeedForRule(matchedRule) : null,
+        todaySavedSec: Math.max(0, Math.floor(Number(byDay[todayKey]) || 0)),
+        totalSavedSec: Math.max(0, Math.floor(Number(state.totalTimeSavedSec) || 0)),
+        barSavedText:
+          (remainingState.savedTimeModel && remainingState.savedTimeModel.text) || '',
+        barSlotMode: computeDurationSlotModel().mode,
+      },
+    };
+  }
+
+  function ensureDebugHudDom() {
+    if (!debugHudEnabled || !isWatchLocation() || isDestroyed || !isExtensionContextValid()) {
+      return null;
+    }
+    const player = getWatchPlayerElement();
+    if (!player) return null;
+
+    let hud = document.getElementById('cadence-debug-hud');
+    if (hud && (hud.getAttribute('data-cadence-instance') !== INSTANCE_TOKEN || hud.parentElement !== player)) {
+      hud.remove();
+      hud = null;
+    }
+    if (!hud) {
+      hud = document.createElement('div');
+      hud.id = 'cadence-debug-hud';
+      hud.className = 'cadence-debug-hud';
+      hud.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
+
+      const blockPlayerEvent = (e) => {
+        e.stopPropagation();
+      };
+      ['pointerdown', 'mousedown', 'mouseup', 'dblclick'].forEach((evt) => {
+        hud.addEventListener(evt, blockPlayerEvent, { signal: lifecycleSignal });
+      });
+      hud.addEventListener(
+        'click',
+        (e) => {
+          e.stopPropagation();
+        },
+        { signal: lifecycleSignal }
+      );
+
+      hud.innerHTML = \`
+        <div class="cadence-hud-header">
+          <div class="cadence-hud-title">
+            <span class="cadence-hud-dot" aria-hidden="true"></span>
+            <span>CADENCE // STATS FOR NERDS</span>
+          </div>
+          <div class="cadence-hud-actions">
+            <button type="button" class="cadence-hud-btn cadence-hud-copy" title="Copy full telemetry snapshot JSON">Copy Snapshot</button>
+            <button type="button" class="cadence-hud-btn cadence-hud-close" title="Close Stats for Nerds (or Shift+Click brand)" aria-label="Close">×</button>
+          </div>
+        </div>
+        <div class="cadence-hud-body">
+          <div class="cadence-hud-sec">VIDEO &amp; PLAYBACK</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Video / Mode</span><span class="cadence-hud-v" data-hud="videoMode">—</span>
+            <span class="cadence-hud-k">Speeds (M/P/T)</span><span class="cadence-hud-v" data-hud="speeds">—</span>
+            <span class="cadence-hud-k">Playhead / Dur</span><span class="cadence-hud-v" data-hud="playhead">—</span>
+            <span class="cadence-hud-k">Buf Ahead / State</span><span class="cadence-hud-v" data-hud="buffer">—</span>
+          </div>
+          <div class="cadence-hud-sec">SAVED TIME ENGINE (#32)</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Banked / Unflush</span><span class="cadence-hud-v" data-hud="banked">—</span>
+            <span class="cadence-hud-k">Projected / Raw</span><span class="cadence-hud-v" data-hud="projected">—</span>
+            <span class="cadence-hud-k">Displayed / Band</span><span class="cadence-hud-v" data-hud="displayed">—</span>
+            <span class="cadence-hud-k">Day / Total Saved</span><span class="cadence-hud-v" data-hud="totals">—</span>
+          </div>
+          <div class="cadence-hud-sec">TICK &amp; STALL GUARD</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Tick Status</span><span class="cadence-hud-v" data-hud="tickStatus">—</span>
+            <span class="cadence-hud-k">dtWall / dtVideo</span><span class="cadence-hud-v" data-hud="tickDt">—</span>
+            <span class="cadence-hud-k">CapVid / +Bank</span><span class="cadence-hud-v" data-hud="tickCap">—</span>
+          </div>
+          <div class="cadence-hud-sec">LIVE &amp; PREMIERE (#35 / #39)</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Live / Prem / DVR</span><span class="cadence-hud-v" data-hud="liveFlags">—</span>
+            <span class="cadence-hud-k">Head / Badge / PS</span><span class="cadence-hud-v" data-hud="liveHead">—</span>
+            <span class="cadence-hud-k">Lag (DVR/PS/UI)</span><span class="cadence-hud-v" data-hud="liveLag">—</span>
+            <span class="cadence-hud-k">HeldEnd / MSECap</span><span class="cadence-hud-v" data-hud="liveEnd">—</span>
+          </div>
+        </div>
+      \`;
+
+      const copyBtn = hud.querySelector('.cadence-hud-copy');
+      if (copyBtn) {
+        copyBtn.addEventListener(
+          'click',
+          (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const json = JSON.stringify(buildFullDebugSnapshotPayload(), null, 2);
+            copyTextToClipboardWithFallback(json)
+              .then(() => {
+                copyBtn.textContent = 'Copied!';
+                copyBtn.classList.add('is-copied');
+                clearTimeout(debugHudCopyResetTimer);
+                debugHudCopyResetTimer = setTimeout(() => {
+                  copyBtn.textContent = 'Copy Snapshot';
+                  copyBtn.classList.remove('is-copied');
+                }, 1600);
+              })
+              .catch(() => {
+                copyBtn.textContent = 'Copy Failed';
+                clearTimeout(debugHudCopyResetTimer);
+                debugHudCopyResetTimer = setTimeout(() => {
+                  copyBtn.textContent = 'Copy Snapshot';
+                }, 1600);
+              });
+          },
+          { signal: lifecycleSignal }
+        );
+      }
+
+      const closeBtn = hud.querySelector('.cadence-hud-close');
+      if (closeBtn) {
+        closeBtn.addEventListener(
+          'click',
+          (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDebugHudEnabled(false);
+          },
+          { signal: lifecycleSignal }
+        );
+      }
+
+      player.appendChild(hud);
+    }
+    return hud;
+  }
+
+  function setHudField(hud, key, text, tone = '') {
+    const el = hud.querySelector(\`[data-hud="\${key}"]\`);
+    if (!el) return;
+    if (el.textContent !== text) el.textContent = text;
+    if (tone) {
+      el.className = 'cadence-hud-v is-' + tone;
+    } else if (el.className !== 'cadence-hud-v') {
+      el.className = 'cadence-hud-v';
+    }
+  }
+
+  function updateDebugHud() {
+    if (!debugHudEnabled || !isWatchLocation()) return;
+    const hud = ensureDebugHudDom();
+    if (!hud) return;
+
+    const b = latestBridgeDebugSnapshot;
+    const ch = currentChannel;
+    const todayKey = getLocalDateKey();
+    const byDay =
+      state.savedTimeByDay && typeof state.savedTimeByDay === 'object' ? state.savedTimeByDay : {};
+    const todaySec = Math.max(0, Math.floor(Number(byDay[todayKey]) || 0));
+    const totalSec = Math.max(0, Math.floor(Number(state.totalTimeSavedSec) || 0));
+
+    if (!b) {
+      setHudField(hud, 'videoMode', ((ch && ch.videoId) || '—') + ' · waiting bridge...');
+      setHudField(hud, 'totals', formatCompactDuration(todaySec) + ' / ' + formatCompactDuration(totalSec));
+      return;
+    }
+
+    const playState = b.paused ? 'PAUSED' : b.seeking ? 'SEEK' : b.ended ? 'ENDED' : 'PLAY';
+    const modeTone = b.mode === 'AD' ? 'warn' : b.mode.startsWith('LIVE') || b.mode === 'PREMIERE' ? 'alert' : 'ok';
+    setHudField(hud, 'videoMode', \`\${b.videoId || '—'} · \${b.mode} (\${playState})\`, modeTone);
+
+    const mRate = typeof b.mediaRate === 'number' ? b.mediaRate.toFixed(2) + 'x' : '—';
+    const pRate = typeof b.playerRate === 'number' ? b.playerRate.toFixed(2) + 'x' : '—';
+    const tRate = typeof b.targetSpeed === 'number' ? b.targetSpeed.toFixed(2) + 'x' : '—';
+    setHudField(hud, 'speeds', \`\${mRate} / \${pRate} / \${tRate}\`);
+
+    const headText =
+      b.curStreamSec !== null && b.curStreamSec !== b.curMediaSec
+        ? \`\${formatHudSec(b.curMediaSec, 1)} (str \${formatHudSec(b.curStreamSec, 1)})\`
+        : formatHudSec(b.curMediaSec, 2);
+    const durText = b.durationSec !== null ? formatHudSec(b.durationSec, 1) : String(b.mediaDurRaw ?? '—');
+    setHudField(hud, 'playhead', \`\${headText} / \${durText}\`);
+
+    const bufText = b.bufferedAheadSec !== null ? formatHudSec(b.bufferedAheadSec, 2) : '—';
+    setHudField(
+      hud,
+      'buffer',
+      \`\${bufText} · rdy=\${b.readyState ?? '—'} · \${playState}\`,
+      b.bufferedAheadSec !== null && b.bufferedAheadSec < 1.0 && !b.paused ? 'warn' : ''
+    );
+
+    const sv = b.saved || {};
+    setHudField(hud, 'banked', \`\${formatHudSec(sv.bankedSec, 2)} / \${formatHudSec(sv.unflushedSec, 2)}\`);
+    setHudField(hud, 'projected', \`\${formatHudSec(sv.projectedSec, 2)} / \${formatHudSec(sv.rawTotalSec, 2)}\`);
+    const barSavedLabel =
+      (remainingState.savedTimeModel && remainingState.savedTimeModel.text) || sv.modelMode || '—';
+    setHudField(
+      hud,
+      'displayed',
+      \`\${typeof sv.displayedSec === 'number' ? sv.displayedSec + 's' : '—'} · db=\${sv.deadbandHold ? 'HOLD' : 'off'} (\${barSavedLabel})\`,
+      sv.deadbandHold ? 'warn' : ''
+    );
+    setHudField(hud, 'totals', \`\${formatCompactDuration(todaySec)} / \${formatCompactDuration(totalSec)}\`);
+
+    const tk = b.tick || {};
+    const tickTone =
+      tk.status === 'OK'
+        ? 'ok'
+        : tk.status === 'CAPPED' || tk.status === 'STALL' || tk.status === 'THROTTLE' || tk.status === 'JUMP_SKIP'
+          ? 'warn'
+          : 'dim';
+    setHudField(
+      hud,
+      'tickStatus',
+      \`[\${tk.status || '—'}] @ \${typeof tk.effectiveRate === 'number' ? tk.effectiveRate.toFixed(2) + 'x' : '—'}\`,
+      tickTone
+    );
+    setHudField(hud, 'tickDt', \`\${formatHudSec(tk.dtWallSec, 3)} / \${formatHudSec(tk.dtVideoSec, 3)}\`);
+    setHudField(
+      hud,
+      'tickCap',
+      \`\${formatHudSec(tk.cappedDtVideoSec, 3)} / +\${typeof tk.deltaSec === 'number' ? tk.deltaSec.toFixed(3) + 's' : '—'}\`
+    );
+
+    const lv = b.live || {};
+    setHudField(
+      hud,
+      'liveFlags',
+      \`isLive=\${formatHudFlag(lv.vdIsLive)} now=\${formatHudFlag(lv.isLiveNow)} prem=\${formatHudFlag(lv.isPremiere)} dvr=\${formatHudFlag(lv.dvrSupported)}\`
+    );
+    setHudField(
+      hud,
+      'liveHead',
+      \`atHead=\${formatHudFlag(lv.isAtLiveHead)} bdg=\${formatHudFlag(lv.badgeAtHead)} ps=\${formatHudFlag(lv.psIsAtHead)}\`
+    );
+    setHudField(
+      hud,
+      'liveLag',
+      \`dvr=\${formatHudSec(lv.verifiedLagSec, 1)} ps=\${formatHudSec(lv.cleanPsLag, 1)} ui=\${formatHudSec(lv.uiNegSec, 0)}\`
+    );
+    setHudField(
+      hud,
+      'liveEnd',
+      \`heldEnd=\${b.heldAtEnd ? 'YES' : 'no'} · mseCap=\${lv.psHasMseCeiling ? 'YES' : 'no'} · pin=\${lv.pinnedCeiling ? 'YES' : 'no'}\`,
+      b.heldAtEnd ? 'alert' : ''
+    );
+  }
+
+  function setDebugHudEnabled(nextEnabled) {
+    debugHudEnabled = Boolean(nextEnabled);
+    try {
+      if (debugHudEnabled) {
+        sessionStorage.setItem('cadence_debug_hud', '1');
+      } else {
+        sessionStorage.removeItem('cadence_debug_hud');
+      }
+    } catch (_) {}
+    postToBridge('COMMAND', { action: 'SET_DEBUG_HUD', enabled: debugHudEnabled });
+    if (debugHudEnabled) {
+      ensureDebugHudDom();
+      updateDebugHud();
+    } else {
+      removeDebugHud(false);
+    }
+  }
+
+  function toggleDebugHud() {
+    setDebugHudEnabled(!debugHudEnabled);
+  }
+
   function teardownInstance() {
     if (isDestroyed) return;
     isDestroyed = true;
     clearTimeout(toastTimeout);
     hideBarToast(true);
+    removeDebugHud(false);
     clearBarMountRetry();
     disconnectBarResizeObserver();
     try {
@@ -5207,6 +5917,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
       defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
       targetSpeed: activeSpeed,
+      debugHudEnabled: Boolean(debugHudEnabled),
     });
     safeSendMessage({
       type: 'CADENCE_UPDATE_BADGE',
@@ -6056,7 +6767,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (brandBtn) {
       brandBtn.addEventListener(
         'click',
-        () => {
+        (e) => {
+          if (e && e.shiftKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleDebugHud();
+            return;
+          }
           safeSendMessage({ type: 'CADENCE_OPEN_OPTIONS' });
         },
         { signal: lifecycleSignal }
@@ -6220,6 +6937,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (barToastVisible) {
       positionBarToast();
     }
+    if (debugHudEnabled) {
+      ensureDebugHudDom();
+      updateDebugHud();
+    }
   } catch (err) {
     const orphan = document.getElementById('cadence-watch-bar');
     if (orphan && orphan.children.length === 0) {
@@ -6250,6 +6971,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     lastToastedVideoId = null;
     clearBarMountRetry();
     hideBarToast(true);
+    removeDebugHud(false);
     disconnectBarResizeObserver();
 
     const existingBar = document.getElementById('cadence-watch-bar');
@@ -6650,6 +7372,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
             defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
             targetSpeed: activeSpeed,
+            debugHudEnabled: Boolean(debugHudEnabled),
           });
           if (isWatchLocation()) {
             safeSendMessage({
@@ -6760,6 +7483,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             showPlayerToast(
               \`Session \${formatDisplaySpeed(sessionOverride.speed)}× · \${suffix}\`
             );
+          }
+        } else if (type === 'DEBUG_HUD_TICK' && payload) {
+          latestBridgeDebugSnapshot = payload;
+          if (debugHudEnabled) {
+            updateDebugHud();
           }
         } else if (type === 'TIME_SAVED_DELTA' && payload && payload.deltaSec) {
           safeSendMessage({
@@ -7011,12 +7739,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
           defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
           targetSpeed: activeSpeed,
+          debugHudEnabled: Boolean(debugHudEnabled),
         });
         applyForCurrentChannel(false);
       } else if (shouldUpdateBarOnly) {
         const bar = document.getElementById('cadence-watch-bar');
         if (bar) {
           applyGlobalSavedTimeToBar(bar);
+        }
+        if (debugHudEnabled) {
+          updateDebugHud();
         }
       }
     });
@@ -7050,6 +7782,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
       defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
       targetSpeed: activeSpeed,
+      debugHudEnabled: Boolean(debugHudEnabled),
     });
 
     if (!isWatchLocation()) {
@@ -7859,6 +8592,161 @@ html[dark] .cadence-rule-plus {
   .cadence-player-toast {
     transition: none;
   }
+}
+
+.cadence-debug-hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1205;
+  width: min(392px, calc(100% - 28px));
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(10, 14, 23, 0.91);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.38;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.cadence-debug-hud::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    #dc2626 0%,
+    rgba(220, 38, 38, 0.65) 50%,
+    rgba(220, 38, 38, 0.1) 85%,
+    rgba(220, 38, 38, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.cadence-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cadence-hud-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.cadence-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #ef4444;
+  flex-shrink: 0;
+}
+
+.cadence-hud-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cadence-hud-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.cadence-hud-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.cadence-hud-btn.is-copied {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+}
+
+.cadence-hud-close {
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.cadence-hud-body {
+  padding: 7px 10px 8px;
+}
+
+.cadence-hud-sec {
+  margin-top: 6px;
+  margin-bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.cadence-hud-sec:first-child {
+  margin-top: 0;
+}
+
+.cadence-hud-grid {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 1.5px 8px;
+}
+
+.cadence-hud-k {
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cadence-hud-v {
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadence-hud-v.is-ok {
+  color: #34d399;
+}
+
+.cadence-hud-v.is-warn {
+  color: #fbbf24;
+}
+
+.cadence-hud-v.is-alert {
+  color: #f87171;
+}
+
+.cadence-hud-v.is-dim {
+  color: #94a3b8;
 }
 
 .cadence-stopped-banner {

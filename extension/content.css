@@ -792,6 +792,161 @@ html[dark] .cadence-rule-plus {
   }
 }
 
+.cadence-debug-hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1205;
+  width: min(392px, calc(100% - 28px));
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(10, 14, 23, 0.91);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.38;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.cadence-debug-hud::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    #dc2626 0%,
+    rgba(220, 38, 38, 0.65) 50%,
+    rgba(220, 38, 38, 0.1) 85%,
+    rgba(220, 38, 38, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.cadence-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cadence-hud-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.cadence-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #ef4444;
+  flex-shrink: 0;
+}
+
+.cadence-hud-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cadence-hud-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.cadence-hud-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.cadence-hud-btn.is-copied {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+}
+
+.cadence-hud-close {
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.cadence-hud-body {
+  padding: 7px 10px 8px;
+}
+
+.cadence-hud-sec {
+  margin-top: 6px;
+  margin-bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.cadence-hud-sec:first-child {
+  margin-top: 0;
+}
+
+.cadence-hud-grid {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 1.5px 8px;
+}
+
+.cadence-hud-k {
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cadence-hud-v {
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadence-hud-v.is-ok {
+  color: #34d399;
+}
+
+.cadence-hud-v.is-warn {
+  color: #fbbf24;
+}
+
+.cadence-hud-v.is-alert {
+  color: #f87171;
+}
+
+.cadence-hud-v.is-dim {
+  color: #94a3b8;
+}
+
 .cadence-stopped-banner {
   position: absolute;
   left: 20px;
