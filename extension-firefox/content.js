@@ -681,6 +681,26 @@
     };
   }
 
+  function formatSteppedLiveDvrSaved(rawSec) {
+    const safeSec = Math.max(0, Number(rawSec) || 0);
+    if (safeSec < 3) {
+      return '';
+    }
+    if (safeSec < 5) {
+      return '3s';
+    }
+    if (safeSec < 60) {
+      return `${Math.floor(safeSec / 5) * 5}s`;
+    }
+    const mins = Math.floor(safeSec / 60);
+    if (mins < 60) {
+      return `${mins}m`;
+    }
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+  }
+
   function formatExactMinutesSeconds(rawSec) {
     const safeSec = Math.max(0, Math.round(Number(rawSec) || 0));
     if (safeSec < 60) {
@@ -1067,14 +1087,7 @@
   }
 
   function computeSavedTimeModel() {
-    // Strictly VOD-only: never show on any Live Stream (neither Live End nor Live DVR) or during Ads
-    if (
-      !currentChannel ||
-      isCurrentAdActive() ||
-      remainingState.hidden ||
-      remainingState.isLive ||
-      isAnyLiveStreamActive()
-    ) {
+    if (!currentChannel || isCurrentAdActive() || remainingState.hidden) {
       return { visible: false, tone: 'neutral', text: '', title: '' };
     }
     if (
@@ -1083,6 +1096,29 @@
       remainingState.videoId !== currentChannel.videoId
     ) {
       return { visible: false, tone: 'neutral', text: '', title: '' };
+    }
+
+    if (remainingState.isLive || isAnyLiveStreamActive()) {
+      if (remainingState.isDvrSupported === false) {
+        return { visible: false, tone: 'neutral', text: '', title: '' };
+      }
+      if (
+        remainingState.savedTimeModel &&
+        remainingState.savedTimeModel.visible !== undefined
+      ) {
+        return remainingState.savedTimeModel;
+      }
+      const banked = Math.max(0, Number(remainingState.bankedSavedSec) || 0);
+      const durLabel = formatSteppedLiveDvrSaved(banked);
+      if (!durLabel) {
+        return { visible: false, tone: 'neutral', text: '', title: '' };
+      }
+      return {
+        visible: true,
+        tone: 'saved',
+        text: `Saved ${durLabel} (DVR)`,
+        title: 'Time saved so far catching up during Live DVR playback on this stream',
+      };
     }
 
     const effectiveSpeed = Math.max(0.25, getEffectiveSpeedForChannel(currentChannel) || 1.0);

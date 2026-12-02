@@ -568,7 +568,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     currentSavedTrackingVideoId = videoId;
   }
 
-  function trackTimeSavedTick(rateOverride = null) {
+  function trackTimeSavedTick(rateOverride = null, allowLiveTail = false) {
     const player = getMoviePlayer();
     const video = getMainVideo();
     const vid = getCurrentVideoId(player);
@@ -586,19 +586,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ? lastSavedTickRate
           : currentVideoRate;
 
+    const adActive = isAdPlaying(player);
+    const liveActive = !adActive && Boolean(video && isLiveBroadcast(player, video));
+    const liveDvrSupported = liveActive ? isLiveDvrSupported(player, video, vid) : true;
+    const liveHeadBlocked =
+      liveActive && liveDvrSupported && !liveHeadHysteresisBehind && !allowLiveTail;
+
     if (
       !video ||
       video.paused ||
       video.seeking ||
-      isAdPlaying(player) ||
-      isLiveBroadcast(player, video)
+      adActive ||
+      (liveActive && (!liveDvrSupported || liveHeadBlocked))
     ) {
       const skipStatus = !video
         ? 'NO_VIDEO'
-        : isAdPlaying(player)
+        : adActive
           ? 'AD'
-          : isLiveBroadcast(player, video)
-            ? 'LIVE'
+          : liveActive
+            ? !liveDvrSupported
+              ? 'LIVE_NODVR'
+              : 'LIVE_HEAD'
             : video.seeking
               ? 'SEEKING'
               : 'PAUSED';
@@ -1079,13 +1087,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         recentNativeSpeedGestureUntil = Date.now() + 4500;
       }
       if (rawTarget && rawTarget.closest('.ytp-live-badge')) {
+        const p = getMoviePlayer();
+        const v = getMainVideo();
+        if (v && isLiveBroadcast(p, v)) {
+          const prevLiveRate = Number(v.playbackRate) || 1.0;
+          trackTimeSavedTick(prevLiveRate, true);
+          flushTimeSavedDelta();
+        }
         explicitJumpToLiveUntil = Date.now() + 2800;
         recentBackwardSeekUntil = 0;
         pendingSeekTargetPlayheadSec = null;
         pendingSeekUntil = 0;
         liveHeadHysteresisBehind = false;
-        const p = getMoviePlayer();
-        const v = getMainVideo();
         if (v && v.playbackRate > 1.01) {
           applyLiveHeadRateClamp(p, v);
         }
@@ -1660,6 +1673,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   function syncNativeLiveBadgeOnCatchup(player, video) {
     const now = Date.now();
+    const prevRate = video ? Number(video.playbackRate) || 1.0 : 1.0;
+    trackTimeSavedTick(prevRate, true);
+    flushTimeSavedDelta();
     if (now < explicitJumpToLiveUntil || now - lastAutoLiveSyncAt < 3500) {
       applyLiveHeadRateClamp(player, video);
       return;
@@ -2251,6 +2267,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return secs > 0 ? mins + 'm ' + String(secs).padStart(2, '0') + 's' : mins + 'm';
   }
 
+  function formatSteppedLiveDvrSavedBridge(rawSec) {
+    const safeSec = Math.max(0, Number(rawSec) || 0);
+    if (safeSec < 3) {
+      return '';
+    }
+    if (safeSec < 5) {
+      return '3s';
+    }
+    if (safeSec < 60) {
+      return Math.floor(safeSec / 5) * 5 + 's';
+    }
+    const mins = Math.floor(safeSec / 60);
+    if (mins < 60) {
+      return mins + 'm';
+    }
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? hrs + 'h ' + remMins + 'm' : hrs + 'h';
+  }
+
+  function computeBridgeLiveDvrSavedTimeModel(dvrSupported) {
+    if (dvrSupported === false) {
+      return { visible: false, tone: 'neutral', text: '', title: '' };
+    }
+    const banked = Math.max(0, currentVideoTimeSavedSec);
+    const durLabel = formatSteppedLiveDvrSavedBridge(banked);
+    if (!durLabel) {
+      return { visible: false, tone: 'neutral', text: '', title: '' };
+    }
+    return {
+      visible: true,
+      tone: 'saved',
+      text: 'Saved ' + durLabel + ' (DVR)',
+      title: 'Time saved so far catching up during Live DVR playback on this stream',
+    };
+  }
+
   function formatDisplaySpeedBridge(speed) {
     const num = Number(speed);
     if (!Number.isFinite(num)) return '1.0';
@@ -2481,6 +2534,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? 's' + catchUpSec
             : 'm' + Math.round(catchUpSec / 60);
 
+      const liveSavedTimeModel = computeBridgeLiveDvrSavedTimeModel(dvr.isDvrSupported);
       const liveSig = [
         videoId,
         'live',
@@ -2490,6 +2544,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         catchUpBucket,
         dvr.isPaused ? 'p' : 'r',
         liveRate.toFixed(2),
+        liveSavedTimeModel.visible ? liveSavedTimeModel.text : 'hidden',
       ].join('|');
 
       if (!force && liveSig === lastRemainingSignature) return;
@@ -2500,8 +2555,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         videoId,
         rawRemainingSec: null,
         rawDurationSec: null,
-        bankedSavedSec: 0,
-        savedTimeModel: { visible: false, tone: 'neutral', text: '', title: '' },
+        bankedSavedSec: Math.round(currentVideoTimeSavedSec * 1000) / 1000,
+        savedTimeModel: liveSavedTimeModel,
         playbackRate: Math.round(liveRate * 100) / 100,
         isAd: false,
         isLive: true,
@@ -2679,7 +2734,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     let projectedLiveSec = lastSavedModelDebug.projectedSec;
     let rawTotalLiveSec = lastSavedModelDebug.rawTotalSec;
-    if (!adActive && !liveActive && durationSec !== null && mediaRate !== null) {
+    let displayedLiveSec = lastSavedModelDebug.displayedSec;
+    let modelModeLive = lastSavedModelDebug.mode;
+    if (adActive) {
+      projectedLiveSec = 0;
+      rawTotalLiveSec = Math.max(0, currentVideoTimeSavedSec);
+      displayedLiveSec = 0;
+      modelModeLive = 'ad';
+    } else if (liveActive) {
+      const bankedNow = Math.max(0, currentVideoTimeSavedSec);
+      projectedLiveSec = 0;
+      rawTotalLiveSec = bankedNow;
+      if (dvrSupportedNow === false) {
+        displayedLiveSec = 0;
+        modelModeLive = 'live-nodvr';
+      } else {
+        const steppedLabel = formatSteppedLiveDvrSavedBridge(bankedNow);
+        displayedLiveSec =
+          bankedNow < 3
+            ? 0
+            : bankedNow < 5
+              ? 3
+              : bankedNow < 60
+                ? Math.floor(bankedNow / 5) * 5
+                : Math.floor(bankedNow / 60) * 60;
+        modelModeLive = steppedLabel ? 'live-dvr-saved' : 'live';
+      }
+    } else if (durationSec !== null && mediaRate !== null) {
       const vodCur = curStreamSec !== null && curStreamSec > (curMediaSec || 0) ? curStreamSec : curMediaSec || 0;
       const heldNow = Boolean(vid && heldAtEndVideoId === vid);
       const remSec = heldNow ? 0 : Math.max(0, durationSec - vodCur);
@@ -2719,9 +2800,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         unflushedSec: Math.round(unflushedTimeSavedDeltaSec * 1000) / 1000,
         projectedSec: Math.round(projectedLiveSec * 1000) / 1000,
         rawTotalSec: Math.round(rawTotalLiveSec * 1000) / 1000,
-        displayedSec: lastSavedModelDebug.displayedSec,
-        deadbandHold: lastSavedModelDebug.deadbandHold,
-        modelMode: lastSavedModelDebug.mode,
+        displayedSec: displayedLiveSec,
+        deadbandHold: liveActive ? false : lastSavedModelDebug.deadbandHold,
+        modelMode: modelModeLive,
       },
       tick: {
         status: lastTickDebugState.status,
@@ -2871,6 +2952,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const video = getMainVideo();
     if (!forceResetOnBrowse && isAdPlaying(player)) return;
 
+    const prevTickRate = video ? Number(video.playbackRate) || 1.0 : null;
     const liveActive = !forceResetOnBrowse && Boolean(video && isLiveBroadcast(player, video));
     let liveDvrState = null;
     if (liveActive) {
@@ -2907,7 +2989,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       dvrRestoreAttempts = 0;
     }
 
-    const prevTickRate = video ? Number(video.playbackRate) || 1.0 : null;
     if (
       !forceResetOnBrowse &&
       !isAdPlaying(player) &&
@@ -2996,6 +3077,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   function handleNonWatchRoute() {
     stopFastDetectionBurst();
+    resetCurrentVideoTimeSaved();
+    currentSavedTrackingVideoId = '';
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
     lastRemainingEmitAt = 0;
@@ -4041,6 +4124,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               return;
             }
             if (!dvr.isAtLiveHead && deltaSec > 0 && dvr.dvrLagSec - deltaSec <= 2) {
+              const prevLiveRate = video ? Number(video.playbackRate) || 1.0 : 1.0;
+              trackTimeSavedTick(prevLiveRate, true);
+              flushTimeSavedDelta();
               const nowJump = Date.now();
               explicitJumpToLiveUntil = nowJump + 2800;
               recentBackwardSeekUntil = 0;
@@ -4260,6 +4346,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const player = getMoviePlayer();
           const video = getMainVideo();
           const vid = getCurrentVideoId(player) || '';
+          if (video && isLiveBroadcast(player, video)) {
+            const prevLiveRate = Number(video.playbackRate) || 1.0;
+            trackTimeSavedTick(prevLiveRate, true);
+            flushTimeSavedDelta();
+          }
           const shouldClampSubOne =
             Boolean(payload.clampSubOne) || isLiveDvrSupported(player, video, vid) === false;
           explicitJumpToLiveUntil = Date.now() + 2800;
@@ -5197,6 +5288,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     };
   }
 
+  function formatSteppedLiveDvrSaved(rawSec) {
+    const safeSec = Math.max(0, Number(rawSec) || 0);
+    if (safeSec < 3) {
+      return '';
+    }
+    if (safeSec < 5) {
+      return '3s';
+    }
+    if (safeSec < 60) {
+      return \`\${Math.floor(safeSec / 5) * 5}s\`;
+    }
+    const mins = Math.floor(safeSec / 60);
+    if (mins < 60) {
+      return \`\${mins}m\`;
+    }
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? \`\${hrs}h \${remMins}m\` : \`\${hrs}h\`;
+  }
+
   function formatExactMinutesSeconds(rawSec) {
     const safeSec = Math.max(0, Math.round(Number(rawSec) || 0));
     if (safeSec < 60) {
@@ -5583,14 +5694,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   function computeSavedTimeModel() {
-    // Strictly VOD-only: never show on any Live Stream (neither Live End nor Live DVR) or during Ads
-    if (
-      !currentChannel ||
-      isCurrentAdActive() ||
-      remainingState.hidden ||
-      remainingState.isLive ||
-      isAnyLiveStreamActive()
-    ) {
+    if (!currentChannel || isCurrentAdActive() || remainingState.hidden) {
       return { visible: false, tone: 'neutral', text: '', title: '' };
     }
     if (
@@ -5599,6 +5703,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       remainingState.videoId !== currentChannel.videoId
     ) {
       return { visible: false, tone: 'neutral', text: '', title: '' };
+    }
+
+    if (remainingState.isLive || isAnyLiveStreamActive()) {
+      if (remainingState.isDvrSupported === false) {
+        return { visible: false, tone: 'neutral', text: '', title: '' };
+      }
+      if (
+        remainingState.savedTimeModel &&
+        remainingState.savedTimeModel.visible !== undefined
+      ) {
+        return remainingState.savedTimeModel;
+      }
+      const banked = Math.max(0, Number(remainingState.bankedSavedSec) || 0);
+      const durLabel = formatSteppedLiveDvrSaved(banked);
+      if (!durLabel) {
+        return { visible: false, tone: 'neutral', text: '', title: '' };
+      }
+      return {
+        visible: true,
+        tone: 'saved',
+        text: \`Saved \${durLabel} (DVR)\`,
+        title: 'Time saved so far catching up during Live DVR playback on this stream',
+      };
     }
 
     const effectiveSpeed = Math.max(0.25, getEffectiveSpeedForChannel(currentChannel) || 1.0);

@@ -173,17 +173,63 @@ function formatTimeSavedDetail(
   rawDurationSec: number,
   speed: number,
   stabilizedTotalSec: number
-): { text: string; tone: 'positive' | 'neutral' | 'slower' } {
+): { text: string; tone: 'positive' | 'neutral' | 'slower'; title?: string } {
   const safeRate = Math.max(0.25, speed || 1.0);
   if (safeRate < 0.99) {
     const diffSec = Math.round(rawDurationSec / safeRate - rawDurationSec);
-    return { text: `+${formatCompactDuration(diffSec)}`, tone: 'slower' };
+    return {
+      text: `+${formatCompactDuration(diffSec)}`,
+      tone: 'slower',
+      title: `Adds ${formatCompactDuration(diffSec)} to total video duration at ${formatSpeed(safeRate)}×`,
+    };
   }
   const totalSaved = Math.max(0, Math.round(stabilizedTotalSec));
   if (totalSaved < 3) {
-    return { text: '0s saved', tone: 'neutral' };
+    return {
+      text: '0s saved',
+      tone: 'neutral',
+      title: 'Increase playback speed to unlock Cadence time savings',
+    };
   }
-  return { text: `Saves ${formatCompactDuration(totalSaved)}`, tone: 'positive' };
+  return {
+    text: `Saves ${formatCompactDuration(totalSaved)}`,
+    tone: 'positive',
+    title: 'Wall-clock time saved across the full video at your active playback speed',
+  };
+}
+
+function formatSteppedLiveDvrSaved(rawSec: number): string {
+  const safeSec = Math.max(0, Number(rawSec) || 0);
+  if (safeSec < 3) {
+    return '';
+  }
+  if (safeSec < 5) {
+    return '3s';
+  }
+  if (safeSec < 60) {
+    return `${Math.floor(safeSec / 5) * 5}s`;
+  }
+  const mins = Math.floor(safeSec / 60);
+  if (mins < 60) {
+    return `${mins}m`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+}
+
+function formatLiveDvrSavedDetail(
+  dvrEnabled: boolean,
+  bankedSec: number
+): { text: string; tone: 'positive' | 'neutral' | 'slower'; title: string } | null {
+  if (!dvrEnabled) return null;
+  const durLabel = formatSteppedLiveDvrSaved(bankedSec);
+  if (!durLabel) return null;
+  return {
+    text: `Saved ${durLabel} (DVR)`,
+    tone: 'positive',
+    title: 'Time saved so far catching up during Live DVR playback on this stream',
+  };
 }
 
 export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
@@ -675,12 +721,37 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
           const effectiveLiveRate =
             currentlyAtHead && playbackSpeed > 1.01 ? 1.0 : playbackSpeed;
           playSubtleCadenceTick(effectiveLiveRate);
-          const candidateTime =
-            currentTimeRef.current + (tickMs / 1000) * effectiveLiveRate;
+
+          const dtWall = tickMs / 1000;
+          const rawAdvance = dtWall * effectiveLiveRate;
+          if (!currentlyAtHead && effectiveLiveRate > 1.005) {
+            const dtVideo = Math.min(Math.max(0, nextEdge - currentTimeRef.current), rawAdvance);
+            const cappedDtVideo = Math.min(dtVideo, dtWall * effectiveLiveRate);
+            const delta = (cappedDtVideo * (effectiveLiveRate - 1.0)) / effectiveLiveRate;
+            if (delta > 0) {
+              bankedSavedSecRef.current += delta;
+              setBankedSavedSec(bankedSavedSecRef.current);
+              unflushedSavedDeltaRef.current += delta;
+              if (unflushedSavedDeltaRef.current >= 1.0) {
+                const toFlush = Math.floor(unflushedSavedDeltaRef.current);
+                onAddTimeSaved?.(toFlush);
+                unflushedSavedDeltaRef.current -= toFlush;
+              }
+            }
+          }
+
+          const candidateTime = currentTimeRef.current + rawAdvance;
           if (candidateTime >= nextEdge - 0.15) {
             const wasCatchingUp = wasBehindLiveRef.current;
             wasBehindLiveRef.current = false;
             syncTime(nextEdge);
+            if (unflushedSavedDeltaRef.current >= 0.5) {
+              const toFlush = Math.round(unflushedSavedDeltaRef.current);
+              if (toFlush >= 1) {
+                onAddTimeSaved?.(toFlush);
+                unflushedSavedDeltaRef.current = 0;
+              }
+            }
             if (wasCatchingUp) {
               const activeSession = sessionOverrideRef.current;
               const hadFastRate =
@@ -1109,6 +1180,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const handleJumpToLive = () => {
     if (!isLiveStream) return;
     clearBarToast();
+    if (unflushedSavedDeltaRef.current >= 0.5) {
+      const toFlush = Math.round(unflushedSavedDeltaRef.current);
+      if (toFlush >= 1) {
+        onAddTimeSaved?.(toFlush);
+        unflushedSavedDeltaRef.current = 0;
+      }
+    }
     wasBehindLiveRef.current = false;
     syncTime(liveEdgeRef.current);
     setIsPlaying(true);
@@ -1174,6 +1252,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     nonDvrRuleClampedRef.current = false;
     clearBarToast();
     if (!nextDvr) {
+      if (unflushedSavedDeltaRef.current >= 0.5) {
+        const toFlush = Math.round(unflushedSavedDeltaRef.current);
+        if (toFlush >= 1) {
+          onAddTimeSaved?.(toFlush);
+          unflushedSavedDeltaRef.current = 0;
+        }
+      }
       wasBehindLiveRef.current = false;
       syncTime(liveEdgeRef.current);
       if (sessionOverrideSpeed !== null && sessionOverrideSpeed > 1.01) {
@@ -1250,6 +1335,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         Math.max(0, currentTimeRef.current + deltaSec)
       );
       if (deltaSec > 0 && liveEdgeRef.current - target <= 2) {
+        if (unflushedSavedDeltaRef.current >= 0.5) {
+          const toFlush = Math.round(unflushedSavedDeltaRef.current);
+          if (toFlush >= 1) {
+            onAddTimeSaved?.(toFlush);
+            unflushedSavedDeltaRef.current = 0;
+          }
+        }
         wasBehindLiveRef.current = false;
         syncTime(liveEdgeRef.current);
         if (sessionOverrideSpeed !== null && sessionOverrideSpeed > 1.01) {
@@ -1512,10 +1604,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     rawVodSavedTotal,
   ]);
 
-  const vodSavedTimeModel =
-    !isAdPlaying && !isLiveStream
-      ? formatTimeSavedDetail(currentVideo.durationSec, effectiveSpeed, stabilizedVodSavedSec)
-      : null;
+  const vodSavedTimeModel = !isAdPlaying
+    ? isLiveStream
+      ? formatLiveDvrSavedDetail(liveDvrEnabled, bankedSavedSec)
+      : formatTimeSavedDetail(currentVideo.durationSec, effectiveSpeed, stabilizedVodSavedSec)
+    : null;
 
   useEffect(() => {
     const rowEl = row1Ref.current;
@@ -1600,6 +1693,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     settings.showInPageControlBar,
     isAdPlaying,
     isLiveStream,
+    liveDvrEnabled,
     isSessionActive,
     Boolean(matchedRule),
     effectiveSpeed,
@@ -2819,7 +2913,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   ? 'text-slate-500'
                                   : 'text-slate-400'
                             }`}
-                            title="Wall-clock time saved across the full video at your active playback speed"
+                            title={
+                              vodSavedTimeModel.title ||
+                              'Wall-clock time saved across the full video at your active playback speed'
+                            }
                           >
                             {vodSavedTimeModel.text}
                           </span>
