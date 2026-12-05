@@ -2602,6 +2602,7 @@
     }
 
     const video = getMainVideo();
+    const liveNow = Boolean(!adActive && video && isLiveBroadcast(player, video));
     return {
       videoId,
       channelId,
@@ -2609,6 +2610,7 @@
       handle,
       title,
       isAd: adActive,
+      isLive: liveNow,
       isPreview,
       currentRate: video ? Number(video.playbackRate.toFixed(2)) : 1.0,
       hasPlaylist: new URLSearchParams(location.search).has('list'),
@@ -2627,6 +2629,9 @@
     let liveDvrState = null;
     if (liveActive) {
       liveDvrState = measureLiveDvrState(player, video, getCurrentVideoId(player));
+      if (!config.hasSessionOverride && Math.abs(numericSpeed - 1.0) > 0.01) {
+        numericSpeed = 1.0;
+      }
       if (liveDvrState.isAtLiveHead && numericSpeed > 1.01) {
         numericSpeed = 1.0;
       }
@@ -2721,8 +2726,9 @@
           const nowDvr = nowLive ? measureLiveDvrState(pNow, vNow, getCurrentVideoId(pNow)) : null;
           const allowLiveRateEnforce =
             !nowLive ||
-            (nowDvr && !nowDvr.isAtLiveHead) ||
-            (numericSpeed < 0.99 && !nonDvrSubOneRuleClamped);
+            (config.hasSessionOverride &&
+              ((nowDvr && !nowDvr.isAtLiveHead) ||
+                (numericSpeed < 0.99 && !nonDvrSubOneRuleClamped)));
           if (allowLiveRateEnforce && !vNow.paused) {
             if (Math.abs(vNow.playbackRate - numericSpeed) > 0.025) {
               vNow.playbackRate = numericSpeed;
@@ -3366,6 +3372,14 @@
       const video = getMainVideo();
       if (video && isLiveBroadcast(player, video)) {
         const dvr = measureLiveDvrState(player, video, getCurrentVideoId(player));
+        if (
+          !config.hasSessionOverride &&
+          Math.abs((Number(config.targetSpeed) || 1.0) - 1.0) > 0.01
+        ) {
+          applyLiveHeadRateClamp(player, video, true);
+          emitTimeRemaining(true);
+          return;
+        }
         if (dvr.isAtLiveHead && Number(config.targetSpeed) > 1.01) {
           applyLiveHeadRateClamp(player, video);
           emitTimeRemaining(true);

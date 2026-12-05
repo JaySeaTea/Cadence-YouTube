@@ -3000,6 +3000,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     const video = getMainVideo();
+    const liveNow = Boolean(!adActive && video && isLiveBroadcast(player, video));
     return {
       videoId,
       channelId,
@@ -3007,6 +3008,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       handle,
       title,
       isAd: adActive,
+      isLive: liveNow,
       isPreview,
       currentRate: video ? Number(video.playbackRate.toFixed(2)) : 1.0,
       hasPlaylist: new URLSearchParams(location.search).has('list'),
@@ -3025,6 +3027,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     let liveDvrState = null;
     if (liveActive) {
       liveDvrState = measureLiveDvrState(player, video, getCurrentVideoId(player));
+      if (!config.hasSessionOverride && Math.abs(numericSpeed - 1.0) > 0.01) {
+        numericSpeed = 1.0;
+      }
       if (liveDvrState.isAtLiveHead && numericSpeed > 1.01) {
         numericSpeed = 1.0;
       }
@@ -3119,8 +3124,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const nowDvr = nowLive ? measureLiveDvrState(pNow, vNow, getCurrentVideoId(pNow)) : null;
           const allowLiveRateEnforce =
             !nowLive ||
-            (nowDvr && !nowDvr.isAtLiveHead) ||
-            (numericSpeed < 0.99 && !nonDvrSubOneRuleClamped);
+            (config.hasSessionOverride &&
+              ((nowDvr && !nowDvr.isAtLiveHead) ||
+                (numericSpeed < 0.99 && !nonDvrSubOneRuleClamped)));
           if (allowLiveRateEnforce && !vNow.paused) {
             if (Math.abs(vNow.playbackRate - numericSpeed) > 0.025) {
               vNow.playbackRate = numericSpeed;
@@ -3764,6 +3770,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const video = getMainVideo();
       if (video && isLiveBroadcast(player, video)) {
         const dvr = measureLiveDvrState(player, video, getCurrentVideoId(player));
+        if (
+          !config.hasSessionOverride &&
+          Math.abs((Number(config.targetSpeed) || 1.0) - 1.0) > 0.01
+        ) {
+          applyLiveHeadRateClamp(player, video, true);
+          emitTimeRemaining(true);
+          return;
+        }
         if (dvr.isAtLiveHead && Number(config.targetSpeed) > 1.01) {
           applyLiveHeadRateClamp(player, video);
           emitTimeRemaining(true);
@@ -5713,11 +5727,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     );
   }
 
+  function isLiveStreamForChannel(meta) {
+    if (isCurrentAdActive()) return false;
+    if (remainingState.isLive) {
+      if (!meta || !meta.videoId || !remainingState.videoId || meta.videoId === remainingState.videoId) {
+        return true;
+      }
+    }
+    if (meta && meta.isLive) return true;
+    return isAnyLiveStreamActive();
+  }
+
+  function getActiveBaselineSpeedForChannel(meta) {
+    if (isLiveStreamForChannel(meta)) {
+      return 1.0;
+    }
+    return getBaselineSpeedForChannel(meta);
+  }
+
   function clearSessionOverrideIfMatchesBaseline(meta) {
     if (!meta || meta.isAd || isCurrentAdActive() || !hasActiveSessionOverride(meta.videoId)) {
       return false;
     }
-    const baseline = getBaselineSpeedForChannel(meta);
+    const baseline = getActiveBaselineSpeedForChannel(meta);
     if (Math.abs(sessionOverride.speed - baseline) < 0.015) {
       sessionOverride = { videoId: null, speed: null };
       return true;
@@ -5813,11 +5845,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (meta && hasActiveSessionOverride(meta.videoId)) {
       return sessionOverride.speed;
     }
-    return getBaselineSpeedForChannel(meta);
+    return getActiveBaselineSpeedForChannel(meta);
   }
 
   function getEffectiveSpeedForChannel(meta) {
-    const configured = getConfiguredSpeedForChannel(meta);
+    if (!state.settings.enabled) return 1.0;
+    clearSessionOverrideIfMatchesBaseline(meta);
+    const hasSession = Boolean(meta && hasActiveSessionOverride(meta.videoId));
+    const configured = hasSession ? sessionOverride.speed : getActiveBaselineSpeedForChannel(meta);
     if (isLiveAtHeadForChannel(meta) && configured > 1.01) {
       return 1.0;
     }
@@ -5827,7 +5862,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       configured < 0.99 &&
       meta &&
       nonDvrClampedVideoId === meta.videoId &&
-      !hasActiveSessionOverride(meta.videoId)
+      !hasSession
     ) {
       return 1.0;
     }
@@ -6753,11 +6788,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
+    const liveNow = isLiveStreamForChannel(currentChannel);
     const matchedRule = findMatchingRule(currentChannel);
-    const baselineSpeed = getBaselineSpeedForChannel(currentChannel);
+    const vodBaselineSpeed = getBaselineSpeedForChannel(currentChannel);
+    const activeBaselineSpeed = getActiveBaselineSpeedForChannel(currentChannel);
     const wasOverridden = hasActiveSessionOverride(currentChannel.videoId);
 
-    if (Math.abs(cleanSpeed - baselineSpeed) < 0.015) {
+    if (Math.abs(cleanSpeed - activeBaselineSpeed) < 0.015) {
       sessionOverride = {
         videoId: null,
         speed: null,
@@ -6771,7 +6808,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         fromUserGesture: true,
       });
       renderInPageBar();
-      const baselineLabel = matchedRule ? 'Channel Rule' : 'Default';
+      const baselineLabel = liveNow ? 'Live' : matchedRule ? 'Channel Rule' : 'Default';
       showPlayerToast(
         wasOverridden
           ? \`Restored \${formatDisplaySpeed(effectiveBaseline)}× (\${baselineLabel})\`
@@ -6794,9 +6831,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
     renderInPageBar();
 
-    const suffix = matchedRule
-      ? \`Rule \${formatDisplaySpeed(baselineSpeed)}× unchanged\`
-      : 'This video only';
+    const suffix = liveNow
+      ? matchedRule
+        ? \`Live DVR · Rule \${formatDisplaySpeed(vodBaselineSpeed)}× unchanged\`
+        : 'Live DVR'
+      : matchedRule
+        ? \`Rule \${formatDisplaySpeed(vodBaselineSpeed)}× unchanged\`
+        : 'This video only';
     showPlayerToast(\`Session \${formatDisplaySpeed(cleanSpeed)}× · \${suffix}\`);
   }
 
@@ -6817,6 +6858,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!currentChannel) return;
 
     hideBarToast();
+    const liveNow = isLiveStreamForChannel(currentChannel);
     const matchedRule = findMatchingRule(currentChannel);
     sessionOverride = {
       videoId: null,
@@ -6833,7 +6875,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
     renderInPageBar();
     showPlayerToast(
-      \`Reset to \${formatDisplaySpeed(effectiveResetSpeed)}× (\${matchedRule ? 'Channel Rule' : 'Default'})\`
+      \`Reset to \${formatDisplaySpeed(effectiveResetSpeed)}× (\${liveNow ? 'Live' : matchedRule ? 'Channel Rule' : 'Default'})\`
     );
   }
 
@@ -6926,7 +6968,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const dvrUnsupported =
       !adActive && Boolean(remainingState.isLive && remainingState.isDvrSupported === false);
     const isLiveRuleClamped =
-      !adActive && !isSessionActive && liveAtHead && baselineSpeed > 1.01;
+      !adActive && !isSessionActive && isLiveStream && Math.abs(baselineSpeed - 1.0) > 0.015;
     const isStepUpLiveBlocked = !adActive && liveAtHead && effectiveSpeed + 0.05 > 1.01;
     const liveBlockedTooltip = 'Unavailable while synced at live end — rewind stream to speed up';
     const dvrUnsupportedTooltip = 'Rewind unavailable on this live stream';
@@ -6950,15 +6992,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       : isLiveStream
         ? liveAtHead
           ? matchedRule
-            ? \`Live stream broadcast · Active playback is 1.0× at live edge (Channel Rule \${formatDisplaySpeed(ruleResolvedSpeed)}× is preserved for regular videos)\`
+            ? \`Live stream broadcast · Active playback is 1.0× at live edge (Channel Rule \${formatDisplaySpeed(ruleResolvedSpeed)}× preserved for VODs)\`
             : 'Live stream broadcast · Active playback is 1.0× at live broadcast edge'
-          : \`Live stream DVR playback · Active playback is \${formatDisplaySpeed(effectiveSpeed)}×\${matchedRule ? \` (Channel Rule \${formatDisplaySpeed(ruleResolvedSpeed)}× preserved for regular videos)\` : ''}\`
+          : isSessionActive
+            ? \`Live stream DVR catch-up · Session \${formatDisplaySpeed(effectiveSpeed)}× active\${matchedRule ? \` (Channel Rule \${formatDisplaySpeed(ruleResolvedSpeed)}× preserved for VODs)\` : ''}\`
+            : \`Live stream DVR playback · Locked at 1.0× until accelerated\${matchedRule ? \` (Channel Rule \${formatDisplaySpeed(ruleResolvedSpeed)}× preserved for VODs)\` : ''}\`
         : isSessionActive
           ? matchedRule
             ? \`Session override for this video only · \${currentChannel.channelName || 'Channel'} rule is \${formatDisplaySpeed(ruleResolvedSpeed)}×\`
             : \`Session override for this video only · Default speed is \${formatDisplaySpeed(baselineSpeed)}×\`
           : isLiveRuleClamped
-            ? \`Live stream at live end · Saved \${formatDisplaySpeed(baselineSpeed)}× rule is clamped to 1.0× at live edge\`
+            ? \`Live stream · Saved \${formatDisplaySpeed(baselineSpeed)}× rule preserved for regular videos\`
             : 'Video-specific playback info. Use Cadence controls to change. Use lower-right interactive buttons to set or update Channel Rules.';
 
     const durationModel = computeDurationSlotModel();
@@ -7103,7 +7147,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         <div class="cadence-fine-group">
           <button type="button" data-step="-0.05" class="cadence-step-chip\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
           <button type="button" data-step="0.05" class="cadence-step-chip\${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"\${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
-          <button type="button" data-action="reset" class="cadence-reset-chip \${!adActive && isSessionActive ? 'is-active' : ''}\${adActive ? ' is-ad-blocked' : ''}" \${!adActive && !isSessionActive ? 'disabled' : ''}\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Reset session override to \${matchedRule ? 'Rule' : 'Default'} (\${formatDisplaySpeed(liveAtHead && baselineSpeed > 1.01 ? 1.0 : baselineSpeed)}×)\`}">Reset</button>
+          <button type="button" data-action="reset" class="cadence-reset-chip \${!adActive && isSessionActive ? 'is-active' : ''}\${adActive ? ' is-ad-blocked' : ''}" \${!adActive && !isSessionActive ? 'disabled' : ''}\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : isLiveStream ? 'Reset live stream speed to 1.0×' : \`Reset session override to \${matchedRule ? 'Rule' : 'Default'} (\${formatDisplaySpeed(baselineSpeed)}×)\`}">Reset</button>
           <span class="cadence-saved-time" style="display:none;"></span>
         </div>
 
@@ -7215,7 +7259,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
           if (action === 'save' || action === 'update') {
             const targetRate = clampSpeed(getEffectiveSpeedForChannel(currentChannel));
-            sessionOverride = { videoId: null, speed: null };
+            const keepLiveCatchup =
+              isLiveStreamForChannel(currentChannel) &&
+              currentChannel.videoId &&
+              Math.abs(targetRate - 1.0) > 0.015;
+            sessionOverride = keepLiveCatchup
+              ? { videoId: currentChannel.videoId, speed: targetRate }
+              : { videoId: null, speed: null };
             const ok = await saveChannelSpeed(currentChannel, targetRate, 'custom');
             if (ok) {
               const applied = getEffectiveSpeedForChannel(currentChannel);
@@ -7404,8 +7454,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (hasActiveSessionOverride(currentChannel.videoId)) {
         const suffix = rule
           ? \`Rule \${formatDisplaySpeed(getBaselineSpeedForChannel(currentChannel))}× unchanged\`
-          : 'This video only';
+          : isLiveStreamForChannel(currentChannel)
+            ? 'Live DVR'
+            : 'This video only';
         showPlayerToast(\`Session \${formatDisplaySpeed(speed)}× · \${suffix}\`);
+      } else if (isLiveStreamForChannel(currentChannel)) {
+        const vodBaseline = getBaselineSpeedForChannel(currentChannel);
+        showPlayerToast(
+          rule && Math.abs(vodBaseline - 1.0) > 0.015
+            ? \`1.0× · Live (Rule \${formatDisplaySpeed(vodBaseline)}× for VOD)\`
+            : '1.0× · Live'
+        );
       } else {
         const presetObj =
           rule && rule.presetId !== 'custom'
@@ -7668,7 +7727,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               (state.settings.perChannelSpeedEnabled ||
                 hasActiveSessionOverride(currentChannel.videoId))
             ) {
-              pushConfigToBridge(getEffectiveSpeedForChannel(currentChannel), true);
+              const nextSpeed = getEffectiveSpeedForChannel(currentChannel);
+              remainingState.playbackRate = nextSpeed;
+              pushConfigToBridge(nextSpeed, true);
+              postToBridge('COMMAND', { action: 'SET_SPEED', speed: nextSpeed });
             }
             renderInPageBar();
           } else {
@@ -7765,13 +7827,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 savedTimeModel: { visible: false, tone: 'neutral', text: '', title: '' },
                 playbackRate: null,
                 isAd: Boolean(payload.isAd),
-                isLive: false,
+                isLive: Boolean(!payload.isAd && payload.isLive),
                 isAtLiveHead: false,
                 isDvrSupported: true,
                 dvrLagSec: null,
                 isPaused: false,
                 hidden: true,
               };
+            }
+            if (!payload.isAd && payload.isLive && !remainingState.isLive) {
+              remainingState.isLive = true;
             }
             barMountAttempts = 0;
             const existingBanner = document.querySelector('.cadence-stopped-banner');
@@ -7816,17 +7881,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             nonDvrClampedVideoId = null;
           }
 
+          const liveNow = isLiveStreamForChannel(currentChannel);
           const matchedRule = findMatchingRule(currentChannel);
-          const baselineSpeed = getBaselineSpeedForChannel(currentChannel);
+          const vodBaselineSpeed = getBaselineSpeedForChannel(currentChannel);
+          const activeBaselineSpeed = getActiveBaselineSpeedForChannel(currentChannel);
           const activeVid = currentChannel.videoId || payload.videoId || 'active';
           const wasOverridden = hasActiveSessionOverride(activeVid);
 
-          if (Math.abs(cleanManualSpeed - baselineSpeed) < 0.015) {
+          if (Math.abs(cleanManualSpeed - activeBaselineSpeed) < 0.015) {
             sessionOverride = { videoId: null, speed: null };
             const effectiveBaseline = getEffectiveSpeedForChannel(currentChannel);
             pushConfigToBridge(effectiveBaseline, true);
             renderInPageBar();
-            const baselineLabel = matchedRule ? 'Channel Rule' : 'Default';
+            const baselineLabel = liveNow ? 'Live' : matchedRule ? 'Channel Rule' : 'Default';
             showPlayerToast(
               wasOverridden
                 ? \`Restored \${formatDisplaySpeed(effectiveBaseline)}× (\${baselineLabel})\`
@@ -7839,9 +7906,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             };
             pushConfigToBridge(sessionOverride.speed, true);
             renderInPageBar();
-            const suffix = matchedRule
-              ? \`Rule \${formatDisplaySpeed(baselineSpeed)}× unchanged\`
-              : 'This video only';
+            const suffix = liveNow
+              ? matchedRule
+                ? \`Live DVR · Rule \${formatDisplaySpeed(vodBaselineSpeed)}× unchanged\`
+                : 'Live DVR'
+              : matchedRule
+                ? \`Rule \${formatDisplaySpeed(vodBaselineSpeed)}× unchanged\`
+                : 'This video only';
             showPlayerToast(
               \`Session \${formatDisplaySpeed(sessionOverride.speed)}× · \${suffix}\`
             );
@@ -8022,7 +8093,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
           hideBarToast();
           nonDvrClampedVideoId = null;
-          sessionOverride = { videoId: null, speed: null };
+          const keepLiveCatchup =
+            isLiveStreamForChannel(targetMeta) &&
+            targetMeta.videoId &&
+            Math.abs(requestedSpeed - 1.0) > 0.015;
+          sessionOverride = keepLiveCatchup
+            ? { videoId: targetMeta.videoId, speed: requestedSpeed }
+            : { videoId: null, speed: null };
           remainingState.playbackRate = requestedSpeed;
           pushConfigToBridge(requestedSpeed, true);
           postToBridge('COMMAND', {
@@ -10094,7 +10171,7 @@ html[dark] .cadence-rule-plus {
     return found ? Number(found.speed) : Number(rule.customSpeed) || 1.0;
   }
 
-  const initialBaseline = resolveRuleBaseline(currentRule);
+  const initialBaseline = isLive ? 1.0 : resolveRuleBaseline(currentRule);
   if (
     !isAd &&
     sessionOverrideSpeed !== null &&
@@ -10105,7 +10182,7 @@ html[dark] .cadence-rule-plus {
 
   if (
     !isAd &&
-    !(isLive && isAtLiveHead) &&
+    !isLive &&
     sessionOverrideSpeed === null &&
     currentRule &&
     settings.enabled &&
@@ -10181,7 +10258,8 @@ html[dark] .cadence-rule-plus {
   function renderActiveSpeedUI() {
     currentRule = findRuleForChannel(activeChannel);
     const baseline = resolveRuleBaseline(currentRule);
-    if (!isAd && sessionOverrideSpeed !== null && Math.abs(sessionOverrideSpeed - baseline) < 0.015) {
+    const activeBaseline = isLive ? 1.0 : baseline;
+    if (!isAd && sessionOverrideSpeed !== null && Math.abs(sessionOverrideSpeed - activeBaseline) < 0.015) {
       sessionOverrideSpeed = null;
     }
     if (isAd) {
@@ -10197,11 +10275,24 @@ html[dark] .cadence-rule-plus {
       statusEl.textContent =
         !isDvrSupported && currentSpeed < 0.99
           ? 'Rewind Unavailable · Resets to 1.0× on Catch-Up'
-          : currentRule && baseline > 1.01
-            ? \`Live End (1.0×) · Rule \${formatSpeed(baseline)}×\`
+          : currentRule && Math.abs(baseline - 1.0) > 0.015
+            ? \`Live End (1.0×) · Rule \${formatSpeed(baseline)}× for VOD\`
             : !isDvrSupported
               ? 'Live Broadcast · Rewind Disabled'
               : 'Live Broadcast · At Live End';
+      readoutEl.textContent = \`\${formatSpeed(currentSpeed)}×\`;
+      stepperValEl.textContent = \`\${formatSpeed(currentSpeed)}×\`;
+    } else if (isLive) {
+      if (sessionOverrideSpeed !== null) {
+        statusEl.textContent = currentRule
+          ? \`Live DVR Catch-Up · Rule \${formatSpeed(baseline)}× for VOD\`
+          : 'Live DVR Catch-Up · This Stream Only';
+      } else {
+        statusEl.textContent =
+          currentRule && Math.abs(baseline - 1.0) > 0.015
+            ? \`Live DVR (1.0×) · Rule \${formatSpeed(baseline)}× for VOD\`
+            : 'Live Broadcast · DVR Mode (1.0×)';
+      }
       readoutEl.textContent = \`\${formatSpeed(currentSpeed)}×\`;
       stepperValEl.textContent = \`\${formatSpeed(currentSpeed)}×\`;
     } else if (sessionOverrideSpeed !== null) {
@@ -10221,10 +10312,12 @@ html[dark] .cadence-rule-plus {
       const pspd = Number(btn.getAttribute('data-speed'));
       const isSelected =
         !isAd &&
-        sessionOverrideSpeed === null &&
-        currentRule &&
-        currentRule.presetId === pid &&
-        Math.abs(currentSpeed - pspd) < 0.02;
+        (isLive
+          ? Math.abs(currentSpeed - pspd) < 0.02
+          : sessionOverrideSpeed === null &&
+            currentRule &&
+            currentRule.presetId === pid &&
+            Math.abs(currentSpeed - pspd) < 0.02);
       const blocked = isAd || (isLive && isAtLiveHead && pspd > 1.01);
       btn.classList.toggle('active', Boolean(isSelected));
       btn.classList.toggle('is-blocked', Boolean(blocked));
@@ -10293,7 +10386,7 @@ html[dark] .cadence-rule-plus {
     } catch (_) {}
 
     currentSpeed = clean;
-    sessionOverrideSpeed = null;
+    sessionOverrideSpeed = isLive && Math.abs(clean - 1.0) > 0.015 ? clean : null;
     if (isLive && clean < 0.99 && isDvrSupported) {
       isAtLiveHead = false;
     }

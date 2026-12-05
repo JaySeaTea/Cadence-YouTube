@@ -404,7 +404,7 @@
     return found ? Number(found.speed) : Number(rule.customSpeed) || 1.0;
   }
 
-  const initialBaseline = resolveRuleBaseline(currentRule);
+  const initialBaseline = isLive ? 1.0 : resolveRuleBaseline(currentRule);
   if (
     !isAd &&
     sessionOverrideSpeed !== null &&
@@ -415,7 +415,7 @@
 
   if (
     !isAd &&
-    !(isLive && isAtLiveHead) &&
+    !isLive &&
     sessionOverrideSpeed === null &&
     currentRule &&
     settings.enabled &&
@@ -491,7 +491,8 @@
   function renderActiveSpeedUI() {
     currentRule = findRuleForChannel(activeChannel);
     const baseline = resolveRuleBaseline(currentRule);
-    if (!isAd && sessionOverrideSpeed !== null && Math.abs(sessionOverrideSpeed - baseline) < 0.015) {
+    const activeBaseline = isLive ? 1.0 : baseline;
+    if (!isAd && sessionOverrideSpeed !== null && Math.abs(sessionOverrideSpeed - activeBaseline) < 0.015) {
       sessionOverrideSpeed = null;
     }
     if (isAd) {
@@ -507,11 +508,24 @@
       statusEl.textContent =
         !isDvrSupported && currentSpeed < 0.99
           ? 'Rewind Unavailable · Resets to 1.0× on Catch-Up'
-          : currentRule && baseline > 1.01
-            ? `Live End (1.0×) · Rule ${formatSpeed(baseline)}×`
+          : currentRule && Math.abs(baseline - 1.0) > 0.015
+            ? `Live End (1.0×) · Rule ${formatSpeed(baseline)}× for VOD`
             : !isDvrSupported
               ? 'Live Broadcast · Rewind Disabled'
               : 'Live Broadcast · At Live End';
+      readoutEl.textContent = `${formatSpeed(currentSpeed)}×`;
+      stepperValEl.textContent = `${formatSpeed(currentSpeed)}×`;
+    } else if (isLive) {
+      if (sessionOverrideSpeed !== null) {
+        statusEl.textContent = currentRule
+          ? `Live DVR Catch-Up · Rule ${formatSpeed(baseline)}× for VOD`
+          : 'Live DVR Catch-Up · This Stream Only';
+      } else {
+        statusEl.textContent =
+          currentRule && Math.abs(baseline - 1.0) > 0.015
+            ? `Live DVR (1.0×) · Rule ${formatSpeed(baseline)}× for VOD`
+            : 'Live Broadcast · DVR Mode (1.0×)';
+      }
       readoutEl.textContent = `${formatSpeed(currentSpeed)}×`;
       stepperValEl.textContent = `${formatSpeed(currentSpeed)}×`;
     } else if (sessionOverrideSpeed !== null) {
@@ -531,10 +545,12 @@
       const pspd = Number(btn.getAttribute('data-speed'));
       const isSelected =
         !isAd &&
-        sessionOverrideSpeed === null &&
-        currentRule &&
-        currentRule.presetId === pid &&
-        Math.abs(currentSpeed - pspd) < 0.02;
+        (isLive
+          ? Math.abs(currentSpeed - pspd) < 0.02
+          : sessionOverrideSpeed === null &&
+            currentRule &&
+            currentRule.presetId === pid &&
+            Math.abs(currentSpeed - pspd) < 0.02);
       const blocked = isAd || (isLive && isAtLiveHead && pspd > 1.01);
       btn.classList.toggle('active', Boolean(isSelected));
       btn.classList.toggle('is-blocked', Boolean(blocked));
@@ -603,7 +619,7 @@
     } catch (_) {}
 
     currentSpeed = clean;
-    sessionOverrideSpeed = null;
+    sessionOverrideSpeed = isLive && Math.abs(clean - 1.0) > 0.015 ? clean : null;
     if (isLive && clean < 0.99 && isDvrSupported) {
       isAtLiveHead = false;
     }

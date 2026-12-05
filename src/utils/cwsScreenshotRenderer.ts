@@ -156,27 +156,38 @@ export const CWS_SLIDE_SPECS: CwsSlideSpec[] = [
     id: 'slide-5-options',
     slideNumber: '05',
     filename: '05-cadence-options-dashboard-1280x800.png',
-    imageUrl: '/assets/aistudio/Cadence_-_Options_Page_8874fd68.png',
+    imageUrl: '/assets/aistudio/Screenshot_2026-12-05_10.53.15_AM_5eb5645d.png',
     layout: 'split-options',
-    eyebrow: '100% LOCAL & PRIVATE STORAGE',
-    headline: 'Category Speed Profiles & Portable JSON Backups',
+    eyebrow: 'SAVED TIME ANALYTICS & LOCAL CONTROL',
+    headline: 'Saved Time History, Channel Rules & JSON Backups',
     subtitle:
-      'Manage all channel rules in one clean dashboard—stored locally in Chrome with zero analytics or cloud tracking.',
-    highlights: [],
+      'Inspect lifetime, weekly, and streak time-saved analytics alongside category profiles and per-channel rules—stored 100% locally.',
+    highlights: [
+      {
+        srcX: 8,
+        srcY: 320,
+        srcW: 1040,
+        srcH: 695,
+        color: '#34D399',
+        glowColor: 'rgba(52, 211, 153, 0.36)',
+        badgeText: 'Panel 02 · Saved Time History & Readouts',
+        badgeAlign: 'top-right',
+      },
+    ],
     callouts: [
       {
-        label: 'Reusable Category Profiles',
-        detail: 'Update Educational or Podcast speed once to adjust every linked channel.',
-        accent: 'red',
-      },
-      {
-        label: '1-Click JSON Import & Backup',
-        detail: 'Export your channel rules anytime as a clean, human-readable JSON file.',
+        label: 'Lifetime, Weekly & Streak Analytics',
+        detail: 'View daily and monthly bar charts and choose Bar & Popup readout modes.',
         accent: 'emerald',
       },
       {
-        label: 'Minimal Permissions Only',
-        detail: 'Uses only storage & scripting on YouTube—zero browsing history access.',
+        label: 'Category Profiles & Saved Rules',
+        detail: 'Update Educational or Podcast presets once to sync every linked channel.',
+        accent: 'red',
+      },
+      {
+        label: '100% Local & Portable JSON Backup',
+        detail: 'Import or export your setup anytime—stored locally with zero tracking.',
         accent: 'amber',
       },
     ],
@@ -671,8 +682,8 @@ export async function renderCwsSlideToCanvas(
   // Split 2-column layouts (Slide 2 Popup & Slide 5 Options Dashboard)
   const isPopup = spec.layout === 'split-popup';
   const leftX = 64;
-  const leftMaxW = isPopup ? 545 : 405;
-  const rightAreaX = isPopup ? 660 : 504;
+  const leftMaxW = isPopup ? 545 : 460;
+  const rightAreaX = isPopup ? 660 : 564;
   const rightAreaW = width - rightAreaX - 52;
 
   drawCwsCanvasBackdrop(ctx, width, height, rightAreaX + rightAreaW * 0.5, height * 0.5);

@@ -351,9 +351,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     settings.enabled && settings.perChannelSpeedEnabled
       ? resolveRuleSpeed(matchedRule, presets, settings.defaultSpeed)
       : 1.0;
+  const activeBaselineSpeed = isLiveStream ? 1.0 : baselineSpeed;
 
   sessionOverrideRef.current = sessionOverrideSpeed;
-  baselineSpeedRef.current = baselineSpeed;
+  baselineSpeedRef.current = activeBaselineSpeed;
   liveDvrEnabledRef.current = liveDvrEnabled;
   nonDvrRuleClampedRef.current = nonDvrRuleClamped;
 
@@ -418,12 +419,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       return;
     }
     if (sessionOverrideSpeed !== null) {
-      if (Math.abs(sessionOverrideSpeed - baselineSpeed) < 0.015) {
+      if (Math.abs(sessionOverrideSpeed - activeBaselineSpeed) < 0.015) {
         setSessionOverrideSpeed(null);
-        setPlaybackSpeed(baselineSpeed);
+        setPlaybackSpeed(activeBaselineSpeed);
         return;
       }
       setPlaybackSpeed(sessionOverrideSpeed);
+      return;
+    }
+    if (isLiveStream) {
+      setPlaybackSpeed(1.0);
       return;
     }
     if (!settings.perChannelSpeedEnabled) {
@@ -435,8 +440,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   }, [
     isHomeBrowseMode,
     currentVideo.id,
+    isLiveStream,
     sessionOverrideSpeed,
-    baselineSpeed,
+    activeBaselineSpeed,
     settings.enabled,
     settings.perChannelSpeedEnabled,
     settings.defaultSpeed,
@@ -532,23 +538,32 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
     if (settings.enabled && settings.perChannelSpeedEnabled) {
       const resolved = resolveRuleSpeed(rule, presets, settings.defaultSpeed);
-      setPlaybackSpeed(resolved);
-      const presetObj =
-        rule && rule.presetId !== 'custom'
-          ? presets.find((p) => p.id === rule.presetId)
-          : undefined;
-      const descriptor = presetObj
-        ? presetObj.label
-        : rule
-          ? 'Saved Channel Rule'
-          : 'Default Speed';
-      if (nextVid.isLiveStream && startBehindSec < 3 && resolved > 1.01) {
-        triggerToast(`1.0× · Live (${formatSpeed(resolved)}× rule clamped at live end)`);
-        onAddLog(
-          `Clamped to 1.0× at live end (${formatSpeed(resolved)}× rule preserved)`,
-          `${nextVid.channelName} (${nextVid.handle}) · Restores ${formatSpeed(resolved)}× automatically behind live`
-        );
+      if (nextVid.isLiveStream) {
+        setPlaybackSpeed(1.0);
+        if (Math.abs(resolved - 1.0) > 0.015) {
+          triggerToast(`1.0× · Live (Rule ${formatSpeed(resolved)}× for VOD)`);
+          onAddLog(
+            `Locked live stream at 1.0× (${formatSpeed(resolved)}× rule preserved for VODs)`,
+            `${nextVid.channelName} (${nextVid.handle}) · Active live streams stay 1.0× until manually accelerated`
+          );
+        } else {
+          triggerToast('1.0× · Live');
+          onAddLog(
+            'Locked live stream at 1.0×',
+            `${nextVid.channelName} (${nextVid.handle}) · Live broadcast`
+          );
+        }
       } else {
+        setPlaybackSpeed(resolved);
+        const presetObj =
+          rule && rule.presetId !== 'custom'
+            ? presets.find((p) => p.id === rule.presetId)
+            : undefined;
+        const descriptor = presetObj
+          ? presetObj.label
+          : rule
+            ? 'Saved Channel Rule'
+            : 'Default Speed';
         triggerToast(`${formatSpeed(resolved)}× · ${descriptor}`);
         onAddLog(
           `Locked ${formatSpeed(resolved)}× on loadstart (0ms)`,
@@ -962,22 +977,24 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       nonDvrRuleClampedRef.current = false;
     }
 
-    const matchesBaseline = Math.abs(clean - baselineSpeed) < 0.015;
+    const matchesBaseline = Math.abs(clean - activeBaselineSpeed) < 0.015;
 
     if (matchesBaseline) {
       const wasOverridden = sessionOverrideSpeed !== null;
       setSessionOverrideSpeed(null);
-      setPlaybackSpeed(baselineSpeed);
-      const baselineLabel = matchedRule ? 'Channel Rule' : 'Default';
+      setPlaybackSpeed(activeBaselineSpeed);
+      const baselineLabel = isLiveStream ? 'Live' : matchedRule ? 'Channel Rule' : 'Default';
       triggerToast(
         wasOverridden
-          ? `Restored ${formatSpeed(baselineSpeed)}× (${baselineLabel})`
-          : `${formatSpeed(baselineSpeed)}× · ${baselineLabel}`
+          ? `Restored ${formatSpeed(activeBaselineSpeed)}× (${baselineLabel})`
+          : `${formatSpeed(activeBaselineSpeed)}× · ${baselineLabel}`
       );
       if (wasOverridden) {
         onAddLog(
-          `Cleared session override at ${formatSpeed(baselineSpeed)}×`,
-          `Returned to ${matchedRule ? 'saved channel rule' : 'default speed'} for ${currentVideo.channelName}`
+          `Cleared session override at ${formatSpeed(activeBaselineSpeed)}×`,
+          isLiveStream
+            ? `Returned ${currentVideo.channelName} live stream to 1.0×`
+            : `Returned to ${matchedRule ? 'saved channel rule' : 'default speed'} for ${currentVideo.channelName}`
         );
       }
       return;
@@ -985,12 +1002,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
     setSessionOverrideSpeed(clean);
     setPlaybackSpeed(clean);
-    const suffix = matchedRule
-      ? `Rule ${formatSpeed(baselineSpeed)}× unchanged`
-      : 'This video only';
+    const suffix = isLiveStream
+      ? matchedRule
+        ? `Live DVR · Rule ${formatSpeed(baselineSpeed)}× unchanged`
+        : 'Live DVR'
+      : matchedRule
+        ? `Rule ${formatSpeed(baselineSpeed)}× unchanged`
+        : 'This video only';
     triggerToast(`Session ${formatSpeed(clean)}× · ${suffix}`);
     onAddLog(
-      `Session speed ${formatSpeed(clean)}× (this video only)`,
+      `Session speed ${formatSpeed(clean)}× (${isLiveStream ? 'live DVR catch-up' : 'this video only'})`,
       `${currentVideo.channelName} · ${
         matchedRule
           ? `Channel rule (${formatSpeed(baselineSpeed)}×) preserved`
@@ -1011,20 +1032,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     }
     clearBarToast();
     setSessionOverrideSpeed(null);
-    setPlaybackSpeed(baselineSpeed);
-    const displayRate = isLiveStream && isAtLiveHead && baselineSpeed > 1.01 ? 1.0 : baselineSpeed;
+    setPlaybackSpeed(activeBaselineSpeed);
+    const displayRate =
+      isLiveStream && isAtLiveHead && activeBaselineSpeed > 1.01 ? 1.0 : activeBaselineSpeed;
     triggerToast(
       `Reset to ${formatSpeed(displayRate)}× (${
-        isLiveStream && isAtLiveHead && baselineSpeed > 1.01
-          ? `Live End · ${formatSpeed(baselineSpeed)}× Rule`
-          : matchedRule
-            ? 'Channel Rule'
-            : 'Default'
+        isLiveStream ? 'Live' : matchedRule ? 'Channel Rule' : 'Default'
       })`
     );
     onAddLog(
       `Reset session override to ${formatSpeed(displayRate)}×`,
-      `Restored ${matchedRule ? 'saved channel rule' : 'default speed'} for ${currentVideo.channelName}`
+      isLiveStream
+        ? `Restored 1.0× live default for ${currentVideo.channelName}`
+        : `Restored ${matchedRule ? 'saved channel rule' : 'default speed'} for ${currentVideo.channelName}`
     );
   };
 
@@ -1076,21 +1096,23 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       nonDvrRuleClampedRef.current = false;
     }
 
-    const matchesBaseline = Math.abs(clean - baselineSpeed) < 0.015;
+    const matchesBaseline = Math.abs(clean - activeBaselineSpeed) < 0.015;
     if (matchesBaseline) {
       const wasOverridden = sessionOverrideSpeed !== null;
       setSessionOverrideSpeed(null);
-      setPlaybackSpeed(baselineSpeed);
-      const baselineLabel = matchedRule ? 'Channel Rule' : 'Default';
+      setPlaybackSpeed(activeBaselineSpeed);
+      const baselineLabel = isLiveStream ? 'Live' : matchedRule ? 'Channel Rule' : 'Default';
       triggerToast(
         wasOverridden
-          ? `Restored ${formatSpeed(baselineSpeed)}× (${baselineLabel})`
-          : `${formatSpeed(baselineSpeed)}× · ${baselineLabel}`
+          ? `Restored ${formatSpeed(activeBaselineSpeed)}× (${baselineLabel})`
+          : `${formatSpeed(activeBaselineSpeed)}× · ${baselineLabel}`
       );
       if (wasOverridden) {
         onAddLog(
-          `Player menu restored ${formatSpeed(baselineSpeed)}×`,
-          `Cleared session override — matches ${matchedRule ? 'saved channel rule' : 'default speed'} for ${currentVideo.channelName}`
+          `Player menu restored ${formatSpeed(activeBaselineSpeed)}×`,
+          isLiveStream
+            ? `Cleared live session override for ${currentVideo.channelName}`
+            : `Cleared session override — matches ${matchedRule ? 'saved channel rule' : 'default speed'} for ${currentVideo.channelName}`
         );
       }
       return;
@@ -1098,9 +1120,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
     setSessionOverrideSpeed(clean);
     setPlaybackSpeed(clean);
-    const suffix = matchedRule
-      ? `Rule ${formatSpeed(baselineSpeed)}× unchanged`
-      : 'This video only';
+    const suffix = isLiveStream
+      ? matchedRule
+        ? `Live DVR · Rule ${formatSpeed(baselineSpeed)}× unchanged`
+        : 'Live DVR'
+      : matchedRule
+        ? `Rule ${formatSpeed(baselineSpeed)}× unchanged`
+        : 'This video only';
     triggerToast(`Session ${formatSpeed(clean)}× · ${suffix}`);
     onAddLog(
       `Player menu ${formatSpeed(clean)}× (session-only)`,
@@ -1123,7 +1149,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     if (isLiveStream && isAtLiveHead && clean > 1.01) {
       if (sessionOverrideSpeed !== null && sessionOverrideSpeed > 1.01) {
         setSessionOverrideSpeed(null);
-        setPlaybackSpeed(baselineSpeed);
+        setPlaybackSpeed(1.0);
       }
       triggerPopupToast('Stream is currently at live end');
       triggerBarToast('Stream is currently at live end', 'live');
@@ -1138,7 +1164,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     setNonDvrRuleClamped(false);
     nonDvrRuleClampedRef.current = false;
     setPopupToast(null);
-    setSessionOverrideSpeed(null);
+    setSessionOverrideSpeed(isLiveStream && Math.abs(clean - 1.0) > 0.015 ? clean : null);
     setPlaybackSpeed(clean);
     onSaveChannelRule(currentVideo, clean, presetId, origin);
     triggerToast(`Saved ${formatSpeed(clean)}× for ${currentVideo.channelName}`);
@@ -1497,12 +1523,14 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     clearBarToast();
     setSessionOverrideSpeed(null);
     const fallbackSpd = settings.defaultSpeed || 1.0;
-    setPlaybackSpeed(fallbackSpd);
+    const nextTarget = isLiveStream ? 1.0 : fallbackSpd;
+    setPlaybackSpeed(nextTarget);
     onClearChannelRule(matchedRule.id, currentVideo.channelName);
-    const displayFallback =
-      isLiveStream && isAtLiveHead && fallbackSpd > 1.01 ? 1.0 : fallbackSpd;
+    const displayFallback = isLiveStream ? 1.0 : fallbackSpd;
     triggerToast(
-      `Cleared rule for ${currentVideo.channelName} · ${formatSpeed(displayFallback)}× Default`
+      `Cleared rule for ${currentVideo.channelName} · ${formatSpeed(displayFallback)}× ${
+        isLiveStream ? 'Live' : 'Default'
+      }`
     );
   };
 
@@ -2615,8 +2643,18 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                     ? ` · Session ${formatSpeed(sessionOverrideSpeed!)}× restores after ad`
                                     : ''
                                 }`
-                              : isLiveHeadClamped
-                                ? `Stream is currently at live end (1.0×) · Saved ${formatSpeed(baselineSpeed)}× rule restores automatically behind live`
+                              : isLiveStream
+                                ? isAtLiveHead
+                                  ? matchedRule
+                                    ? `Live stream broadcast · Active playback is 1.0× at live edge (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)`
+                                    : 'Live stream broadcast · Active playback is 1.0× at live broadcast edge'
+                                  : isSessionActive
+                                    ? `Live stream DVR catch-up · Session ${formatSpeed(effectiveSpeed)}× active${
+                                        matchedRule ? ` (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)` : ''
+                                      }`
+                                    : `Live stream DVR playback · Locked at 1.0× until accelerated${
+                                        matchedRule ? ` (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)` : ''
+                                      }`
                                 : isSessionActive
                                   ? `Session override active · Baseline is ${formatSpeed(baselineSpeed)}×`
                                   : 'Active playback speed source'
@@ -2625,11 +2663,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           <span className="text-slate-400 font-medium">
                             {isAdPlaying
                               ? 'Sponsored Ad'
-                              : isSessionActive
-                                ? 'Session Override'
-                                : matchedRule
-                                  ? 'Channel Rule'
-                                  : 'Default'}
+                              : isLiveStream
+                                ? 'Streaming'
+                                : isSessionActive
+                                  ? 'Session Override'
+                                  : matchedRule
+                                    ? 'Channel Rule'
+                                    : 'Default'}
                           </span>
                           <span className="text-slate-600" aria-hidden="true">
                             ·
@@ -2941,11 +2981,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           title={
                             isAdPlaying
                               ? 'Speed locked during ad'
-                              : `Reset to ${matchedRule ? 'Channel Rule' : 'Default'} (${formatSpeed(
-                                  isLiveStream && isAtLiveHead && baselineSpeed > 1.01
-                                    ? 1.0
-                                    : baselineSpeed
-                                )}×)`
+                              : isLiveStream
+                                ? 'Reset live stream speed to 1.0×'
+                                : `Reset to ${matchedRule ? 'Channel Rule' : 'Default'} (${formatSpeed(
+                                    baselineSpeed
+                                  )}×)`
                           }
                         >
                           Reset
@@ -3295,18 +3335,26 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       : isLiveStream && isAtLiveHead
                         ? sessionOverrideSpeed !== null && sessionOverrideSpeed < 0.99
                           ? `Live Stream · Session (${formatSpeed(sessionOverrideSpeed)}×)`
-                          : matchedRule && baselineSpeed > 1.01
-                            ? `Live End (1.0×) · Rule ${formatSpeed(baselineSpeed)}×`
+                          : matchedRule && Math.abs(baselineSpeed - 1.0) > 0.015
+                            ? `Live End (1.0×) · Rule ${formatSpeed(baselineSpeed)}× for VOD`
                             : 'Live Broadcast · At Live End'
-                        : sessionOverrideSpeed !== null
-                          ? `Session Override · ${
-                              matchedRule
-                                ? `Rule is ${formatSpeed(baselineSpeed)}×`
-                                : `Default ${formatSpeed(baselineSpeed)}×`
-                            }`
-                          : matchedRule
-                            ? 'Saved Channel Rule'
-                            : 'Detected Channel · Default'}
+                        : isLiveStream
+                          ? sessionOverrideSpeed !== null
+                            ? matchedRule
+                              ? `Live DVR Catch-Up · Rule ${formatSpeed(baselineSpeed)}× for VOD`
+                              : 'Live DVR Catch-Up · This Stream Only'
+                            : matchedRule && Math.abs(baselineSpeed - 1.0) > 0.015
+                              ? `Live DVR (1.0×) · Rule ${formatSpeed(baselineSpeed)}× for VOD`
+                              : 'Live Broadcast · DVR Mode (1.0×)'
+                          : sessionOverrideSpeed !== null
+                            ? `Session Override · ${
+                                matchedRule
+                                  ? `Rule is ${formatSpeed(baselineSpeed)}×`
+                                  : `Default ${formatSpeed(baselineSpeed)}×`
+                              }`
+                            : matchedRule
+                              ? 'Saved Channel Rule'
+                              : 'Detected Channel · Default'}
                   </span>
                   <span className="text-xs font-mono tabular-nums font-semibold text-slate-100">
                     {formatSpeed(effectiveSpeed)}×
@@ -3335,10 +3383,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                   {presets.map((preset) => {
                     const isSelected =
                       !isAdPlaying &&
-                      (isLiveStream && isAtLiveHead
-                        ? sessionOverrideSpeed === null &&
-                          matchedRule?.presetId === preset.id &&
-                          Math.abs(preset.speed - 1.0) < 0.02
+                      (isLiveStream
+                        ? Math.abs(effectiveSpeed - preset.speed) < 0.02
                         : sessionOverrideSpeed === null &&
                           matchedRule?.presetId === preset.id &&
                           Math.abs(effectiveSpeed - preset.speed) < 0.02);
@@ -3384,8 +3430,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                   {[1.0, 1.25, 1.5, 1.75, 2.0].map((spd) => {
                     const active =
                       !isAdPlaying &&
-                      (isLiveStream && isAtLiveHead
-                        ? sessionOverrideSpeed === null && Math.abs(spd - 1.0) < 0.015
+                      (isLiveStream
+                        ? Math.abs(effectiveSpeed - spd) < 0.015
                         : sessionOverrideSpeed === null && Math.abs(effectiveSpeed - spd) < 0.015);
                     const isBlocked =
                       isAdPlaying || (isLiveStream && isAtLiveHead && spd > 1.01);
