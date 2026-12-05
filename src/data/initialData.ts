@@ -9,7 +9,6 @@ import {
   SimulatedVideo,
 } from '../types/extension';
 import {
-  CWS_STORE_SNAPSHOT_VERSION,
   DEFAULT_PRESETS,
   DEFAULT_SETTINGS,
   DEFAULT_TOTAL_TIME_SAVED_SEC,
@@ -18,7 +17,6 @@ import {
 } from './sampleDefaults';
 
 export {
-  CWS_STORE_SNAPSHOT_VERSION,
   DEFAULT_PRESETS,
   DEFAULT_SETTINGS,
   DEFAULT_TOTAL_TIME_SAVED_SEC,

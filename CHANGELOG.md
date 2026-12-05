@@ -4,6 +4,20 @@ All notable changes to **Cadence — YouTube Speed Controller & Autoplay Stop** 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.3] - 2026-12-05
+
+### Added
+- **Live DVR Playback Saved Time Tracking (#42)**: Permitted saved-time accumulation during active Live DVR catch-up (`> 1.005×`), displayed a compact **`Saved <duration> (DVR)`** indicator on Row 3 Left of the below-video bar (revealing at `3s`, stepping in `5s` increments until `1m`, and persisting through live catch-up until leaving the stream), and added immediate session tail flushes.
+- **Incognito Stats for Nerds Diagnostic HUD (#32)**: `Shift + Click` on the Cadence logo in the below-video control bar opens a live telemetry overlay (`mode`, `videoId`, rates, DVR lag, saved-time accumulator, and tick diagnostics) with a 1-click **Copy Snapshot** button for bug reports.
+
+### Changed
+- **Locked Active Live & Live DVR Streams to `1.0×` Default (#45)**: Active live broadcasts (both at the Live Edge and in Live DVR rewind) now open and lock cleanly at `1.0×` by default until explicitly accelerated by the user via the below-video bar, popup, player gear menu, or keyboard shortcuts. Saved **Channel Rules** and **Global Default Speed** apply strictly to VODs and finished Replay-as-VOD streams.
+- **Updated CWS Slide 05 Promotional Graphic**: Refreshed Slide 05 (`05-cadence-options-dashboard-1280x800.png`) in Promo Studio with the Panel `02` expanded saved-time history screenshot and emerald highlight treatment.
+
+### Fixed
+- **Premiere & Live Stream Ending + Replay-as-VOD (#39)**: Pre-suppressed native Up Next autoplay and playlist auto-advance on live streams and Premieres when End-of-Video Stop is enabled, handled `ended` safely even before `video.duration` settles to a finite number, displayed the End-of-Video overlay on stream completion, and automatically transitioned finished streams to standard VOD behavior on Replay or backward scrub.
+- **Live Catch-Up Edge Transition & Saved-Time Hysteresis (#35, #32)**: Removed premature edge jumps on natural DVR catch-up, tightened live-edge clamping (`<= 2.0s` / MSE buffer ceiling) cleanly to `1.0×` in place, and added a `1.5s` downward hysteresis deadband with dual-bounded `dtVideo` calculation to keep per-video `Saves` readouts jitter-free.
+
 ## [1.7.2] - 2026-11-21
 
 ### Fixed

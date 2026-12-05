@@ -80,7 +80,7 @@
     videoId: null,
     status: 'idle',
   };
-  const CADENCE_EXT_VERSION = "1.7.2";
+  const CADENCE_EXT_VERSION = "1.7.3";
   let debugHudEnabled = false;
   try {
     debugHudEnabled = sessionStorage.getItem('cadence_debug_hud') === '1';
