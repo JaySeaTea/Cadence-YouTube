@@ -1647,22 +1647,24 @@
     if (banner.clientWidth <= 0) return;
 
     const textEl = banner.querySelector('.cadence-stopped-text');
+    const copyEl = banner.querySelector('.cadence-stopped-copy');
     const actionsEl = banner.querySelector('.cadence-stopped-actions');
     const wlBtn = banner.querySelector('.cadence-wl-btn');
     const hasWlBtn = Boolean(wlBtn && !wlBtn.hidden);
     const hasSavedText = Boolean(banner.getAttribute('data-has-saved-time') === '1');
-    const MAX_TIER = 6;
+    const MAX_TIER = 5;
 
     for (let tier = 0; tier <= MAX_TIER; tier++) {
-      if (tier === 2 && !hasSavedText) continue;
-      if ((tier === 4 || tier === 6) && !hasWlBtn) continue;
+      if (tier === 1 && !hasSavedText) continue;
+      if ((tier === 3 || tier === 5) && !hasWlBtn) continue;
 
       banner.setAttribute('data-banner-tier', String(tier));
 
       const textClipped =
         textEl &&
         getComputedStyle(textEl).display !== 'none' &&
-        textEl.scrollWidth > textEl.clientWidth + 1;
+        ((copyEl && copyEl.scrollWidth > copyEl.clientWidth + 1) ||
+          textEl.scrollWidth > textEl.clientWidth + 1);
       const actionsOverflow =
         banner.scrollWidth > banner.clientWidth + 1 ||
         (actionsEl && actionsEl.scrollWidth > actionsEl.clientWidth + 1);
@@ -1672,7 +1674,7 @@
       }
     }
 
-    banner.setAttribute('data-banner-tier', hasWlBtn ? '6' : '5');
+    banner.setAttribute('data-banner-tier', hasWlBtn ? '5' : '4');
   }
 
   function ensureStoppedBannerResizeObserver(banner) {
@@ -1758,7 +1760,10 @@
       banner.setAttribute('data-banner-tier', '0');
       banner.innerHTML = `
         <span class="cadence-stopped-text">
-          <span class="cadence-stopped-primary">Cadence stopped playback</span><span class="cadence-stopped-clause"></span><span class="cadence-stopped-saved-wrap" hidden><span aria-hidden="true"> · </span><strong class="cadence-stopped-saved"></strong></span>
+          <span class="cadence-stopped-emblem" aria-hidden="true">${CADENCE_EMBLEM_SVG}</span>
+          <span class="cadence-stopped-copy">
+            <span class="cadence-stopped-primary">Autoplay prevented</span><span class="cadence-stopped-saved-wrap" hidden><span aria-hidden="true"> · </span><strong class="cadence-stopped-saved"></strong></span>
+          </span>
         </span>
         <div class="cadence-stopped-actions">
           <button type="button" class="cadence-btn cadence-replay-btn" title="Replay video" aria-label="Replay video">${REPLAY_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">Replay</span></button>
@@ -1848,16 +1853,12 @@
     }
 
     const primaryEl = banner.querySelector('.cadence-stopped-primary');
-    const clauseEl = banner.querySelector('.cadence-stopped-clause');
     const savedWrapEl = banner.querySelector('.cadence-stopped-saved-wrap');
     const savedEl = banner.querySelector('.cadence-stopped-saved');
     if (primaryEl) {
-      primaryEl.textContent = 'Cadence stopped playback';
-    }
-    if (clauseEl) {
-      clauseEl.textContent = hasPlaylist
-        ? ' · Playlist auto-advance prevented'
-        : ' · Autoplay prevented';
+      primaryEl.textContent = hasPlaylist
+        ? 'Playlist advance prevented'
+        : 'Autoplay prevented';
     }
     const hasSavedTime =
       typeof remainingState.bankedSavedSec === 'number' && remainingState.bankedSavedSec >= 1;

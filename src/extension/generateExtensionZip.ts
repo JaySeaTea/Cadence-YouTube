@@ -6493,22 +6493,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (banner.clientWidth <= 0) return;
 
     const textEl = banner.querySelector('.cadence-stopped-text');
+    const copyEl = banner.querySelector('.cadence-stopped-copy');
     const actionsEl = banner.querySelector('.cadence-stopped-actions');
     const wlBtn = banner.querySelector('.cadence-wl-btn');
     const hasWlBtn = Boolean(wlBtn && !wlBtn.hidden);
     const hasSavedText = Boolean(banner.getAttribute('data-has-saved-time') === '1');
-    const MAX_TIER = 6;
+    const MAX_TIER = 5;
 
     for (let tier = 0; tier <= MAX_TIER; tier++) {
-      if (tier === 2 && !hasSavedText) continue;
-      if ((tier === 4 || tier === 6) && !hasWlBtn) continue;
+      if (tier === 1 && !hasSavedText) continue;
+      if ((tier === 3 || tier === 5) && !hasWlBtn) continue;
 
       banner.setAttribute('data-banner-tier', String(tier));
 
       const textClipped =
         textEl &&
         getComputedStyle(textEl).display !== 'none' &&
-        textEl.scrollWidth > textEl.clientWidth + 1;
+        ((copyEl && copyEl.scrollWidth > copyEl.clientWidth + 1) ||
+          textEl.scrollWidth > textEl.clientWidth + 1);
       const actionsOverflow =
         banner.scrollWidth > banner.clientWidth + 1 ||
         (actionsEl && actionsEl.scrollWidth > actionsEl.clientWidth + 1);
@@ -6518,7 +6520,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     }
 
-    banner.setAttribute('data-banner-tier', hasWlBtn ? '6' : '5');
+    banner.setAttribute('data-banner-tier', hasWlBtn ? '5' : '4');
   }
 
   function ensureStoppedBannerResizeObserver(banner) {
@@ -6604,7 +6606,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       banner.setAttribute('data-banner-tier', '0');
       banner.innerHTML = \`
         <span class="cadence-stopped-text">
-          <span class="cadence-stopped-primary">Cadence stopped playback</span><span class="cadence-stopped-clause"></span><span class="cadence-stopped-saved-wrap" hidden><span aria-hidden="true"> · </span><strong class="cadence-stopped-saved"></strong></span>
+          <span class="cadence-stopped-emblem" aria-hidden="true">\${CADENCE_EMBLEM_SVG}</span>
+          <span class="cadence-stopped-copy">
+            <span class="cadence-stopped-primary">Autoplay prevented</span><span class="cadence-stopped-saved-wrap" hidden><span aria-hidden="true"> · </span><strong class="cadence-stopped-saved"></strong></span>
+          </span>
         </span>
         <div class="cadence-stopped-actions">
           <button type="button" class="cadence-btn cadence-replay-btn" title="Replay video" aria-label="Replay video">\${REPLAY_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">Replay</span></button>
@@ -6694,16 +6699,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     const primaryEl = banner.querySelector('.cadence-stopped-primary');
-    const clauseEl = banner.querySelector('.cadence-stopped-clause');
     const savedWrapEl = banner.querySelector('.cadence-stopped-saved-wrap');
     const savedEl = banner.querySelector('.cadence-stopped-saved');
     if (primaryEl) {
-      primaryEl.textContent = 'Cadence stopped playback';
-    }
-    if (clauseEl) {
-      clauseEl.textContent = hasPlaylist
-        ? ' · Playlist auto-advance prevented'
-        : ' · Autoplay prevented';
+      primaryEl.textContent = hasPlaylist
+        ? 'Playlist advance prevented'
+        : 'Autoplay prevented';
     }
     const hasSavedTime =
       typeof remainingState.bankedSavedSec === 'number' && remainingState.bankedSavedSec >= 1;
@@ -8519,6 +8520,7 @@ html[dark] .cadence-brand-btn:hover {
   font-weight: 700;
   letter-spacing: -0.015em;
   color: #0f172a;
+  transition: color 140ms ease;
 }
 
 html[dark] .cadence-brand-name {
@@ -8526,7 +8528,11 @@ html[dark] .cadence-brand-name {
 }
 
 .cadence-brand-btn:hover .cadence-brand-name {
-  color: inherit;
+  color: #020617;
+}
+
+html[dark] .cadence-brand-btn:hover .cadence-brand-name {
+  color: #ffffff;
 }
 
 .cadence-brand-sep {
@@ -9368,7 +9374,27 @@ html[dark] .cadence-rule-plus {
 .cadence-stopped-text {
   flex: 1 1 auto;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   line-height: 1.35;
+}
+
+.cadence-stopped-emblem {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.cadence-stopped-emblem .cadence-brand-emblem {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.cadence-stopped-copy {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9432,19 +9458,30 @@ html[dark] .cadence-rule-plus {
   display: none;
 }
 
-.cadence-stopped-banner[data-banner-tier='1'] .cadence-stopped-clause {
+.cadence-stopped-banner[data-banner-tier='1'] .cadence-stopped-saved-wrap {
   display: none;
 }
 
-.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-clause,
-.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-saved-wrap {
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-saved-wrap,
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-nav-label {
   display: none;
 }
 
-.cadence-stopped-banner[data-banner-tier='3'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
 .cadence-stopped-banner[data-banner-tier='3'] .cadence-stopped-saved-wrap,
-.cadence-stopped-banner[data-banner-tier='3'] .cadence-nav-label {
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-wl-label-full {
   display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-wl-label-short {
+  display: inline;
 }
 
 .cadence-stopped-banner[data-banner-tier='3'] .cadence-replay-btn,
@@ -9454,8 +9491,11 @@ html[dark] .cadence-rule-plus {
   gap: 0;
 }
 
-.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-clause,
-.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-saved-wrap,
+.cadence-stopped-banner[data-banner-tier='4'] {
+  justify-content: center;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-text,
 .cadence-stopped-banner[data-banner-tier='4'] .cadence-nav-label,
 .cadence-stopped-banner[data-banner-tier='4'] .cadence-wl-label-full {
   display: none;
@@ -9463,6 +9503,10 @@ html[dark] .cadence-rule-plus {
 
 .cadence-stopped-banner[data-banner-tier='4'] .cadence-wl-label-short {
   display: inline;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-actions {
+  margin-left: 0;
 }
 
 .cadence-stopped-banner[data-banner-tier='4'] .cadence-replay-btn,
@@ -9478,12 +9522,9 @@ html[dark] .cadence-rule-plus {
 
 .cadence-stopped-banner[data-banner-tier='5'] .cadence-stopped-text,
 .cadence-stopped-banner[data-banner-tier='5'] .cadence-nav-label,
-.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-full {
-  display: none;
-}
-
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-full,
 .cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-short {
-  display: inline;
+  display: none;
 }
 
 .cadence-stopped-banner[data-banner-tier='5'] .cadence-stopped-actions {
@@ -9492,30 +9533,8 @@ html[dark] .cadence-rule-plus {
 
 .cadence-stopped-banner[data-banner-tier='5'] .cadence-replay-btn,
 .cadence-stopped-banner[data-banner-tier='5'] .cadence-play-next-btn,
-.cadence-stopped-banner[data-banner-tier='5'] .cadence-home-btn {
-  padding: 5px 7px;
-  gap: 0;
-}
-
-.cadence-stopped-banner[data-banner-tier='6'] {
-  justify-content: center;
-}
-
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-stopped-text,
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-nav-label,
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-label-full,
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-label-short {
-  display: none;
-}
-
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-stopped-actions {
-  margin-left: 0;
-}
-
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-replay-btn,
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-play-next-btn,
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-home-btn,
-.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-btn {
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-home-btn,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-btn {
   padding: 5px 7px;
   gap: 0;
 }

@@ -1805,7 +1805,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       if (!bannerEl || bannerEl.clientWidth <= 0) return;
 
       const textEl = bannerEl.querySelector<HTMLElement>('[data-stopped-text]');
-      const clauseEl = bannerEl.querySelector<HTMLElement>('[data-stopped-clause]');
+      const copyEl = bannerEl.querySelector<HTMLElement>('[data-stopped-copy]');
       const savedEl = bannerEl.querySelector<HTMLElement>('[data-stopped-saved]');
       const actionsEl = bannerEl.querySelector<HTMLElement>('[data-stopped-actions]');
       const navLabels = Array.from(bannerEl.querySelectorAll<HTMLElement>('[data-nav-label]'));
@@ -1814,31 +1814,31 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
       const hasWlBtn = Boolean(wlFullEl || wlShortEl);
       const hasSavedText = Boolean(savedEl);
-      let chosenTier = hasWlBtn ? 6 : 5;
+      let chosenTier = hasWlBtn ? 5 : 4;
 
-      for (let tier = 0; tier <= 6; tier++) {
-        if (tier === 2 && !hasSavedText) continue;
-        if ((tier === 4 || tier === 6) && !hasWlBtn) continue;
+      for (let tier = 0; tier <= 5; tier++) {
+        if (tier === 1 && !hasSavedText) continue;
+        if ((tier === 3 || tier === 5) && !hasWlBtn) continue;
 
-        if (textEl) textEl.style.display = tier >= 5 ? 'none' : 'block';
-        if (clauseEl) clauseEl.style.display = tier >= 1 ? 'none' : 'inline';
-        if (savedEl) savedEl.style.display = tier >= 2 ? 'none' : 'inline';
+        if (textEl) textEl.style.display = tier >= 4 ? 'none' : 'inline-flex';
+        if (savedEl) savedEl.style.display = tier >= 1 ? 'none' : 'inline';
         navLabels.forEach((el) => {
-          el.style.display = tier >= 3 ? 'none' : 'inline';
+          el.style.display = tier >= 2 ? 'none' : 'inline';
         });
-        if (wlFullEl) wlFullEl.style.display = tier >= 4 ? 'none' : 'inline';
+        if (wlFullEl) wlFullEl.style.display = tier >= 3 ? 'none' : 'inline';
         if (wlShortEl) {
-          wlShortEl.style.display = tier === 4 || tier === 5 ? 'inline' : 'none';
+          wlShortEl.style.display = tier === 3 || tier === 4 ? 'inline' : 'none';
         }
         if (actionsEl) {
-          actionsEl.style.marginLeft = tier >= 5 ? '0px' : 'auto';
+          actionsEl.style.marginLeft = tier >= 4 ? '0px' : 'auto';
         }
-        bannerEl.style.justifyContent = tier >= 5 ? 'center' : 'space-between';
+        bannerEl.style.justifyContent = tier >= 4 ? 'center' : 'space-between';
 
         const textClipped =
           Boolean(textEl) &&
-          tier < 5 &&
-          textEl!.scrollWidth > textEl!.clientWidth + 1;
+          tier < 4 &&
+          ((copyEl ? copyEl.scrollWidth > copyEl.clientWidth + 1 : false) ||
+            textEl!.scrollWidth > textEl!.clientWidth + 1);
         const actionsOverflow =
           bannerEl.scrollWidth > bannerEl.clientWidth + 1 ||
           Boolean(actionsEl && actionsEl.scrollWidth > actionsEl.clientWidth + 1);
@@ -1850,7 +1850,6 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       }
 
       if (textEl) textEl.style.display = '';
-      if (clauseEl) clauseEl.style.display = '';
       if (savedEl) savedEl.style.display = '';
       navLabels.forEach((el) => {
         el.style.display = '';
@@ -2309,7 +2308,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       if (btn && e.detail > 0) btn.blur();
                     }}
                     className={`absolute inset-x-5 bottom-16 z-20 overflow-hidden flex flex-nowrap items-center gap-2.5 px-3 pb-2.5 pt-3 rounded-lg bg-slate-950/95 border border-white/15 text-white [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85 ${
-                      stoppedBannerTier >= 5 ? 'justify-center' : 'justify-between'
+                      stoppedBannerTier >= 4 ? 'justify-center' : 'justify-between'
                     }`}
                   >
                     <div
@@ -2322,35 +2321,37 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     />
                     <span
                       data-stopped-text
-                      className={`flex-1 min-w-0 text-[13px] leading-[1.35] whitespace-nowrap overflow-hidden text-ellipsis ${
-                        stoppedBannerTier >= 5 ? 'hidden' : 'block'
+                      className={`flex-1 min-w-0 items-center gap-[7px] text-[13px] leading-[1.35] ${
+                        stoppedBannerTier >= 4 ? 'hidden' : 'inline-flex'
                       }`}
                     >
-                      <span data-stopped-primary>Cadence stopped playback</span>
+                      <CadenceEmblem className="w-[15px] h-[15px] block shrink-0" />
                       <span
-                        data-stopped-clause
-                        className={`text-slate-300 ${stoppedBannerTier >= 1 ? 'hidden' : ''}`}
+                        data-stopped-copy
+                        className="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis"
                       >
-                        {playlistMode === 'watch_later' || playlistMode === 'creator_playlist'
-                          ? ' · Playlist auto-advance prevented'
-                          : ' · Autoplay prevented'}
-                      </span>
-                      {bankedSavedSec >= 1 && (
-                        <span
-                          data-stopped-saved
-                          className={stoppedBannerTier >= 2 ? 'hidden' : ''}
-                        >
-                          <span aria-hidden="true"> · </span>
-                          <strong className="text-emerald-400 font-bold text-[13.5px] tabular-nums">
-                            You saved {formatCompactDuration(bankedSavedSec)} with Cadence!
-                          </strong>
+                        <span data-stopped-primary>
+                          {playlistMode === 'watch_later' || playlistMode === 'creator_playlist'
+                            ? 'Playlist advance prevented'
+                            : 'Autoplay prevented'}
                         </span>
-                      )}
+                        {bankedSavedSec >= 1 && (
+                          <span
+                            data-stopped-saved
+                            className={stoppedBannerTier >= 1 ? 'hidden' : ''}
+                          >
+                            <span aria-hidden="true"> · </span>
+                            <strong className="text-emerald-400 font-bold text-[13.5px] tabular-nums">
+                              You saved {formatCompactDuration(bankedSavedSec)} with Cadence!
+                            </strong>
+                          </span>
+                        )}
+                      </span>
                     </span>
                     <div
                       data-stopped-actions
                       className={`inline-flex items-center flex-nowrap gap-1.5 shrink-0 ${
-                        stoppedBannerTier >= 5 ? 'ml-0' : 'ml-auto'
+                        stoppedBannerTier >= 4 ? 'ml-0' : 'ml-auto'
                       }`}
                     >
                       <button
@@ -2359,13 +2360,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         title="Replay video"
                         aria-label="Replay video"
                         className={`inline-flex items-center justify-center ${
-                          stoppedBannerTier >= 3 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                          stoppedBannerTier >= 2 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
                         } py-1.5 rounded-md border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
                       >
                         <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                         <span
                           data-nav-label
-                          className={stoppedBannerTier >= 3 ? 'hidden' : ''}
+                          className={stoppedBannerTier >= 2 ? 'hidden' : ''}
                         >
                           Replay
                         </span>
@@ -2376,13 +2377,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         title="Play next video"
                         aria-label="Play next video"
                         className={`inline-flex items-center justify-center ${
-                          stoppedBannerTier >= 3 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                          stoppedBannerTier >= 2 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
                         } py-1.5 rounded-md border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
                       >
                         <SkipForward className="w-3.5 h-3.5 shrink-0" />
                         <span
                           data-nav-label
-                          className={stoppedBannerTier >= 3 ? 'hidden' : ''}
+                          className={stoppedBannerTier >= 2 ? 'hidden' : ''}
                         >
                           Play Next
                         </span>
@@ -2393,13 +2394,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         title="Go to YouTube Home"
                         aria-label="Go to YouTube Home"
                         className={`inline-flex items-center justify-center ${
-                          stoppedBannerTier >= 3 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                          stoppedBannerTier >= 2 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
                         } py-1.5 rounded-md border border-red-600 bg-red-600 hover:bg-red-700 hover:border-red-700 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
                       >
                         <Home className="w-3.5 h-3.5 shrink-0" />
                         <span
                           data-nav-label
-                          className={stoppedBannerTier >= 3 ? 'hidden' : ''}
+                          className={stoppedBannerTier >= 2 ? 'hidden' : ''}
                         >
                           YouTube Home
                         </span>
@@ -2426,7 +2427,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             );
                           }}
                           className={`inline-flex items-center justify-center ${
-                            stoppedBannerTier >= 6 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                            stoppedBannerTier >= 5 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
                           } py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                             watchLaterRemoved
                               ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-300 cursor-default'
@@ -2438,14 +2439,14 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               <Check className="w-3.5 h-3.5 shrink-0" />
                               <span
                                 data-wl-full
-                                className={stoppedBannerTier >= 4 ? 'hidden' : ''}
+                                className={stoppedBannerTier >= 3 ? 'hidden' : ''}
                               >
                                 Removed from Watch Later
                               </span>
                               <span
                                 data-wl-short
                                 className={
-                                  stoppedBannerTier === 4 || stoppedBannerTier === 5
+                                  stoppedBannerTier === 3 || stoppedBannerTier === 4
                                     ? ''
                                     : 'hidden'
                                 }
@@ -2458,14 +2459,14 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               <WatchLaterRemoveBookmarkIcon className="w-3.5 h-3.5 shrink-0" />
                               <span
                                 data-wl-full
-                                className={stoppedBannerTier >= 4 ? 'hidden' : ''}
+                                className={stoppedBannerTier >= 3 ? 'hidden' : ''}
                               >
                                 Remove from Watch Later
                               </span>
                               <span
                                 data-wl-short
                                 className={
-                                  stoppedBannerTier === 4 || stoppedBannerTier === 5
+                                  stoppedBannerTier === 3 || stoppedBannerTier === 4
                                     ? ''
                                     : 'hidden'
                                 }
