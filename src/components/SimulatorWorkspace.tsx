@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BookmarkMinus,
   Check,
   FastForward,
   Home,
@@ -14,6 +13,7 @@ import {
   SlidersHorizontal,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   CategoryPreset,
@@ -101,6 +101,23 @@ const SkipArcIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.
   >
     <path d="M12.8 5.2H9.4V1.8" />
     <path d="M12.5 5.2A5.3 5.3 0 1 0 13.2 9.2" />
+  </svg>
+);
+
+const WatchLaterRemoveBookmarkIcon: React.FC<{ className?: string }> = ({
+  className = 'w-3.5 h-3.5',
+}) => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinejoin="miter"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M5 3.5H15V16.75L10 13.4L5 16.75V3.5Z" />
+    <path d="M7.5 8.25H12.5" strokeLinecap="round" />
   </svg>
 );
 
@@ -277,6 +294,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const [liveStreamEndedAsVod, setLiveStreamEndedAsVod] = useState<boolean>(false);
   const [finishedLiveDurationSec, setFinishedLiveDurationSec] = useState<number>(3600);
   const [watchLaterRemoved, setWatchLaterRemoved] = useState<boolean>(false);
+  const [stoppedBannerTier, setStoppedBannerTier] = useState<number>(0);
 
   const currentTimeRef = useRef<number>(1440);
   const liveEdgeRef = useRef<number>(3600);
@@ -314,6 +332,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const row3LeftRef = useRef<HTMLDivElement | null>(null);
   const row3RuleRef = useRef<HTMLDivElement | null>(null);
   const row3GlobalSavedSizerRef = useRef<HTMLSpanElement | null>(null);
+  const stoppedBannerRef = useRef<HTMLDivElement | null>(null);
 
   const syncTime = (val: number) => {
     currentTimeRef.current = val;
@@ -1775,6 +1794,90 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     vodSavedTimeModel?.text,
   ]);
 
+  useLayoutEffect(() => {
+    const bannerEl = stoppedBannerRef.current;
+    if (!stoppedByCadence || !bannerEl) {
+      setStoppedBannerTier(0);
+      return;
+    }
+
+    const measureBannerTier = () => {
+      if (!bannerEl || bannerEl.clientWidth <= 0) return;
+
+      const textEl = bannerEl.querySelector<HTMLElement>('[data-stopped-text]');
+      const clauseEl = bannerEl.querySelector<HTMLElement>('[data-stopped-clause]');
+      const savedEl = bannerEl.querySelector<HTMLElement>('[data-stopped-saved]');
+      const actionsEl = bannerEl.querySelector<HTMLElement>('[data-stopped-actions]');
+      const navLabels = Array.from(bannerEl.querySelectorAll<HTMLElement>('[data-nav-label]'));
+      const wlFullEl = bannerEl.querySelector<HTMLElement>('[data-wl-full]');
+      const wlShortEl = bannerEl.querySelector<HTMLElement>('[data-wl-short]');
+
+      const hasWlBtn = Boolean(wlFullEl || wlShortEl);
+      const hasSavedText = Boolean(savedEl);
+      let chosenTier = hasWlBtn ? 6 : 5;
+
+      for (let tier = 0; tier <= 6; tier++) {
+        if (tier === 2 && !hasSavedText) continue;
+        if ((tier === 4 || tier === 6) && !hasWlBtn) continue;
+
+        if (textEl) textEl.style.display = tier >= 5 ? 'none' : 'block';
+        if (clauseEl) clauseEl.style.display = tier >= 1 ? 'none' : 'inline';
+        if (savedEl) savedEl.style.display = tier >= 2 ? 'none' : 'inline';
+        navLabels.forEach((el) => {
+          el.style.display = tier >= 3 ? 'none' : 'inline';
+        });
+        if (wlFullEl) wlFullEl.style.display = tier >= 4 ? 'none' : 'inline';
+        if (wlShortEl) {
+          wlShortEl.style.display = tier === 4 || tier === 5 ? 'inline' : 'none';
+        }
+        if (actionsEl) {
+          actionsEl.style.marginLeft = tier >= 5 ? '0px' : 'auto';
+        }
+        bannerEl.style.justifyContent = tier >= 5 ? 'center' : 'space-between';
+
+        const textClipped =
+          Boolean(textEl) &&
+          tier < 5 &&
+          textEl!.scrollWidth > textEl!.clientWidth + 1;
+        const actionsOverflow =
+          bannerEl.scrollWidth > bannerEl.clientWidth + 1 ||
+          Boolean(actionsEl && actionsEl.scrollWidth > actionsEl.clientWidth + 1);
+
+        if (!textClipped && !actionsOverflow) {
+          chosenTier = tier;
+          break;
+        }
+      }
+
+      if (textEl) textEl.style.display = '';
+      if (clauseEl) clauseEl.style.display = '';
+      if (savedEl) savedEl.style.display = '';
+      navLabels.forEach((el) => {
+        el.style.display = '';
+      });
+      if (wlFullEl) wlFullEl.style.display = '';
+      if (wlShortEl) wlShortEl.style.display = '';
+      if (actionsEl) actionsEl.style.marginLeft = '';
+      bannerEl.style.justifyContent = '';
+
+      setStoppedBannerTier((prev) => (prev === chosenTier ? prev : chosenTier));
+    };
+
+    measureBannerTier();
+    const observer = new ResizeObserver(measureBannerTier);
+    observer.observe(bannerEl);
+    if (bannerEl.parentElement) {
+      observer.observe(bannerEl.parentElement);
+    }
+    return () => observer.disconnect();
+  }, [
+    stoppedByCadence,
+    playlistMode,
+    bankedSavedSec,
+    settings.showWatchLaterRemoveAction,
+    watchLaterRemoved,
+  ]);
+
   const playlistLabel =
     playlistMode === 'youtube_home'
       ? 'YouTube Home · Browse Feed'
@@ -2199,7 +2302,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
                 {/* Cadence End-of-Video Hard-Stop Overlay */}
                 {stoppedByCadence && (
-                  <div className="absolute inset-x-5 bottom-16 z-20 overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 pb-3.5 pt-4 rounded-lg bg-slate-950/95 border border-slate-700 text-white">
+                  <div
+                    ref={stoppedBannerRef}
+                    onClick={(e) => {
+                      const btn = (e.target as HTMLElement)?.closest('button');
+                      if (btn && e.detail > 0) btn.blur();
+                    }}
+                    className={`absolute inset-x-5 bottom-16 z-20 overflow-hidden flex flex-nowrap items-center gap-2.5 px-3 pb-2.5 pt-3 rounded-lg bg-slate-950/95 border border-white/15 text-white [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85 ${
+                      stoppedBannerTier >= 5 ? 'justify-center' : 'justify-between'
+                    }`}
+                  >
                     <div
                       aria-hidden="true"
                       className="absolute top-0 left-0 right-0 h-[2.5px] pointer-events-none"
@@ -2208,52 +2320,104 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           'linear-gradient(90deg, #dc2626 0%, rgba(220, 38, 38, 0.72) 45%, rgba(220, 38, 38, 0.16) 80%, rgba(220, 38, 38, 0) 100%)',
                       }}
                     />
-                    <div>
-                      <p className="text-sm font-semibold">
-                        Playback stopped at end of video
-                      </p>
-                      <p className="text-xs text-slate-300 mt-0.5">
-                        {playlistMode === 'watch_later'
-                          ? 'Cadence prevented Watch Later from auto-playing the next video.'
-                          : playlistMode === 'creator_playlist'
-                            ? 'Cadence prevented this creator playlist from auto-playing the next video.'
-                            : 'Cadence prevented Up Next from auto-playing another video.'}
-                        {bankedSavedSec >= 1 && (
-                          <span className="text-emerald-400 font-medium">
-                            {' · '}You saved {formatCompactDuration(bankedSavedSec)} with Cadence!
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span
+                      data-stopped-text
+                      className={`flex-1 min-w-0 text-[13px] leading-[1.35] whitespace-nowrap overflow-hidden text-ellipsis ${
+                        stoppedBannerTier >= 5 ? 'hidden' : 'block'
+                      }`}
+                    >
+                      <span data-stopped-primary>Cadence stopped playback</span>
+                      <span
+                        data-stopped-clause
+                        className={`text-slate-300 ${stoppedBannerTier >= 1 ? 'hidden' : ''}`}
+                      >
+                        {playlistMode === 'watch_later' || playlistMode === 'creator_playlist'
+                          ? ' · Playlist auto-advance prevented'
+                          : ' · Autoplay prevented'}
+                      </span>
+                      {bankedSavedSec >= 1 && (
+                        <span
+                          data-stopped-saved
+                          className={stoppedBannerTier >= 2 ? 'hidden' : ''}
+                        >
+                          <span aria-hidden="true"> · </span>
+                          <strong className="text-emerald-400 font-bold text-[13.5px] tabular-nums">
+                            You saved {formatCompactDuration(bankedSavedSec)} with Cadence!
+                          </strong>
+                        </span>
+                      )}
+                    </span>
+                    <div
+                      data-stopped-actions
+                      className={`inline-flex items-center flex-nowrap gap-1.5 shrink-0 ${
+                        stoppedBannerTier >= 5 ? 'ml-0' : 'ml-auto'
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={handleReplay}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Replay video"
+                        aria-label="Replay video"
+                        className={`inline-flex items-center justify-center ${
+                          stoppedBannerTier >= 3 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                        } py-1.5 rounded-md border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Replay
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                        <span
+                          data-nav-label
+                          className={stoppedBannerTier >= 3 ? 'hidden' : ''}
+                        >
+                          Replay
+                        </span>
                       </button>
                       <button
                         type="button"
                         onClick={handlePlayNextManual}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Play next video"
+                        aria-label="Play next video"
+                        className={`inline-flex items-center justify-center ${
+                          stoppedBannerTier >= 3 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                        } py-1.5 rounded-md border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
                       >
-                        <SkipForward className="w-3.5 h-3.5" />
-                        Play Next
+                        <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                        <span
+                          data-nav-label
+                          className={stoppedBannerTier >= 3 ? 'hidden' : ''}
+                        >
+                          Play Next
+                        </span>
                       </button>
                       <button
                         type="button"
                         onClick={handleEnterYouTubeHome}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-600 bg-red-600 hover:bg-red-700 hover:border-red-700 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Go to YouTube Home"
+                        aria-label="Go to YouTube Home"
+                        className={`inline-flex items-center justify-center ${
+                          stoppedBannerTier >= 3 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                        } py-1.5 rounded-md border border-red-600 bg-red-600 hover:bg-red-700 hover:border-red-700 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
                       >
-                        <Home className="w-3.5 h-3.5" />
-                        YouTube Home
+                        <Home className="w-3.5 h-3.5 shrink-0" />
+                        <span
+                          data-nav-label
+                          className={stoppedBannerTier >= 3 ? 'hidden' : ''}
+                        >
+                          YouTube Home
+                        </span>
                       </button>
                       {playlistMode === 'watch_later' && settings.showWatchLaterRemoveAction && (
                         <button
                           type="button"
                           disabled={watchLaterRemoved}
+                          title={
+                            watchLaterRemoved
+                              ? 'Removed from your Watch Later playlist'
+                              : 'Remove this video from your Watch Later playlist'
+                          }
+                          aria-label={
+                            watchLaterRemoved
+                              ? 'Removed from your Watch Later playlist'
+                              : 'Remove this video from your Watch Later playlist'
+                          }
                           onClick={() => {
                             setWatchLaterRemoved(true);
                             onAddLog(
@@ -2261,7 +2425,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               `Removed "${currentVideo.title}" directly from the end-of-video overlay`
                             );
                           }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          className={`inline-flex items-center justify-center ${
+                            stoppedBannerTier >= 6 ? 'px-2 gap-0' : 'px-2.5 gap-1.5'
+                          } py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                             watchLaterRemoved
                               ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-300 cursor-default'
                               : 'border-[1.5px] border-rose-400/80 bg-slate-800/90 hover:bg-slate-700/95 hover:border-rose-300 text-rose-100 hover:text-white cursor-pointer'
@@ -2269,17 +2435,56 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         >
                           {watchLaterRemoved ? (
                             <>
-                              <Check className="w-3.5 h-3.5" />
-                              Removed from Watch Later
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span
+                                data-wl-full
+                                className={stoppedBannerTier >= 4 ? 'hidden' : ''}
+                              >
+                                Removed from Watch Later
+                              </span>
+                              <span
+                                data-wl-short
+                                className={
+                                  stoppedBannerTier === 4 || stoppedBannerTier === 5
+                                    ? ''
+                                    : 'hidden'
+                                }
+                              >
+                                Removed
+                              </span>
                             </>
                           ) : (
                             <>
-                              <BookmarkMinus className="w-3.5 h-3.5" />
-                              Remove from Watch Later
+                              <WatchLaterRemoveBookmarkIcon className="w-3.5 h-3.5 shrink-0" />
+                              <span
+                                data-wl-full
+                                className={stoppedBannerTier >= 4 ? 'hidden' : ''}
+                              >
+                                Remove from Watch Later
+                              </span>
+                              <span
+                                data-wl-short
+                                className={
+                                  stoppedBannerTier === 4 || stoppedBannerTier === 5
+                                    ? ''
+                                    : 'hidden'
+                                }
+                              >
+                                Remove Watch Later
+                              </span>
                             </>
                           )}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setStoppedByCadence(false)}
+                        aria-label="Dismiss"
+                        title="Dismiss"
+                        className="inline-flex items-center justify-center px-1.5 py-1.5 rounded-md border border-white/15 bg-transparent hover:bg-white/15 text-slate-200 hover:text-white transition-colors shrink-0 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5 shrink-0" />
+                      </button>
                     </div>
                   </div>
                 )}
@@ -2586,7 +2791,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                 {settings.enabled && settings.showInPageControlBar && !unconvertedShortsActive && (
                   <div
                     id="cadence-watch-bar"
-                    className="relative w-full px-3.5 pb-2.5 pt-3 rounded-xl bg-[#0B0F19] border border-slate-700/90"
+                    onClick={(e) => {
+                      const btn = (e.target as HTMLElement)?.closest('button');
+                      if (btn && e.detail > 0) btn.blur();
+                    }}
+                    className="relative w-full px-3.5 pb-2.5 pt-3 rounded-xl bg-[#0B0F19] border border-slate-700/90 [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85"
                   >
                     {/* Fading Cadence-Red Top Edge Accent Line */}
                     <div

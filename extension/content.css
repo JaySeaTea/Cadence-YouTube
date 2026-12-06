@@ -947,6 +947,23 @@ html[dark] .cadence-rule-plus {
   color: #94a3b8;
 }
 
+.cadence-watch-bar button:focus,
+.cadence-stopped-banner button:focus {
+  outline: none;
+}
+
+.cadence-watch-bar button:focus:not(:focus-visible),
+.cadence-stopped-banner button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.cadence-watch-bar button:focus-visible,
+.cadence-stopped-banner button:focus-visible {
+  outline: 2px solid rgba(248, 113, 113, 0.85);
+  outline-offset: 1px;
+}
+
 .cadence-stopped-banner {
   position: absolute;
   left: 20px;
@@ -955,10 +972,10 @@ html[dark] .cadence-rule-plus {
   z-index: 1200;
   overflow: hidden;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 10px;
   padding: 12px 12px 10px;
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.94);
@@ -996,27 +1013,38 @@ html[dark] .cadence-rule-plus {
 }
 
 .cadence-stopped-text {
-  flex: 1 1 240px;
+  flex: 1 1 auto;
+  min-width: 0;
   line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadence-stopped-saved-wrap[hidden] {
+  display: none;
 }
 
 .cadence-stopped-saved {
   color: #34d399;
   font-weight: 700;
   font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cadence-stopped-actions {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .cadence-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.1);
@@ -1039,10 +1067,104 @@ html[dark] .cadence-rule-plus {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.cadence-banner-icon {
+.cadence-banner-icon,
+.cadence-stopped-banner .cadence-seek-icon {
   width: 13px;
   height: 13px;
+  display: block;
   flex-shrink: 0;
+}
+
+.cadence-wl-label-short {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='1'] .cadence-stopped-clause {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-saved-wrap {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-stopped-saved-wrap,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-nav-label {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-saved-wrap,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-wl-label-full {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-wl-label-short {
+  display: inline;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] {
+  justify-content: center;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-stopped-text,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-full {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-short {
+  display: inline;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-stopped-actions {
+  margin-left: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] {
+  justify-content: center;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-stopped-text,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-label-full,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-label-short {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-stopped-actions {
+  margin-left: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-home-btn,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-btn {
+  padding: 5px 7px;
+  gap: 0;
 }
 
 .cadence-home-btn {

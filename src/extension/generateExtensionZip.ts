@@ -4920,6 +4920,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let barMountRetryTimer = null;
   let barMountAttempts = 0;
   let barResizeObserver = null;
+  let stoppedBannerResizeObserver = null;
   let bannerProtectedUntil = 0;
   let stoppedBannerVideoId = null;
   let watchLaterState = {
@@ -5007,6 +5008,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     '<path d="M21 3v5h-5"/>' +
     '</svg>';
 
+  const NEXT_ICON_SVG =
+    '<svg class="cadence-banner-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polygon points="4.2,4.5 12.6,10 4.2,15.5"/>' +
+    '<line x1="15.5" y1="4.8" x2="15.5" y2="15.2"/>' +
+    '</svg>';
+
   const HOME_ICON_SVG =
     '<svg class="cadence-banner-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M3 9.5L10 3.5L17 9.5"/>' +
@@ -5014,9 +5021,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     '</svg>';
 
   const WL_REMOVE_ICON_SVG =
-    '<svg class="cadence-banner-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M5 3.5H15V17L10 13.8L5 17V3.5Z"/>' +
-    '<path d="M7.5 8.5H12.5"/>' +
+    '<svg class="cadence-banner-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true">' +
+    '<path d="M5 3.5H15V16.75L10 13.4L5 16.75V3.5Z"/>' +
+    '<path d="M7.5 8.25H12.5" stroke-linecap="round"/>' +
     '</svg>';
 
   const CHECK_ICON_SVG =
@@ -5036,6 +5043,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         barResizeObserver.disconnect();
       } catch (_) {}
       barResizeObserver = null;
+    }
+  }
+
+  function disconnectStoppedBannerResizeObserver() {
+    if (stoppedBannerResizeObserver) {
+      try {
+        stoppedBannerResizeObserver.disconnect();
+      } catch (_) {}
+      stoppedBannerResizeObserver = null;
     }
   }
 
@@ -5408,6 +5424,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     removeDebugHud(false);
     clearBarMountRetry();
     disconnectBarResizeObserver();
+    disconnectStoppedBannerResizeObserver();
     try {
       lifecycleController.abort();
     } catch (_) {}
@@ -6471,6 +6488,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     );
   }
 
+  function updateStoppedBannerLayout(banner) {
+    if (!banner || !banner.isConnected) return;
+    if (banner.clientWidth <= 0) return;
+
+    const textEl = banner.querySelector('.cadence-stopped-text');
+    const actionsEl = banner.querySelector('.cadence-stopped-actions');
+    const wlBtn = banner.querySelector('.cadence-wl-btn');
+    const hasWlBtn = Boolean(wlBtn && !wlBtn.hidden);
+    const hasSavedText = Boolean(banner.getAttribute('data-has-saved-time') === '1');
+    const MAX_TIER = 6;
+
+    for (let tier = 0; tier <= MAX_TIER; tier++) {
+      if (tier === 2 && !hasSavedText) continue;
+      if ((tier === 4 || tier === 6) && !hasWlBtn) continue;
+
+      banner.setAttribute('data-banner-tier', String(tier));
+
+      const textClipped =
+        textEl &&
+        getComputedStyle(textEl).display !== 'none' &&
+        textEl.scrollWidth > textEl.clientWidth + 1;
+      const actionsOverflow =
+        banner.scrollWidth > banner.clientWidth + 1 ||
+        (actionsEl && actionsEl.scrollWidth > actionsEl.clientWidth + 1);
+
+      if (!textClipped && !actionsOverflow) {
+        return;
+      }
+    }
+
+    banner.setAttribute('data-banner-tier', hasWlBtn ? '6' : '5');
+  }
+
+  function ensureStoppedBannerResizeObserver(banner) {
+    disconnectStoppedBannerResizeObserver();
+    if (!banner || typeof ResizeObserver === 'undefined') return;
+    stoppedBannerResizeObserver = new ResizeObserver(() => {
+      updateStoppedBannerLayout(banner);
+    });
+    stoppedBannerResizeObserver.observe(banner);
+    if (banner.parentElement) {
+      stoppedBannerResizeObserver.observe(banner.parentElement);
+    }
+  }
+
   function syncStoppedBannerWatchLaterUi(banner) {
     if (!banner) return;
     const wlBtn = banner.querySelector('.cadence-wl-btn');
@@ -6483,6 +6545,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (status === 'idle') {
       wlBtn.hidden = true;
       wlBtn.disabled = false;
+      updateStoppedBannerLayout(banner);
       return;
     }
 
@@ -6490,23 +6553,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (status === 'removing') {
       wlBtn.disabled = true;
       wlBtn.classList.add('is-removing');
-      wlBtn.innerHTML = \`\${WL_REMOVE_ICON_SVG}<span>Removing…</span>\`;
+      wlBtn.innerHTML = \`\${WL_REMOVE_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Removing…</span><span class="cadence-btn-label cadence-wl-label-short">Removing…</span>\`;
       wlBtn.title = 'Removing video from Watch Later playlist';
+      wlBtn.setAttribute('aria-label', 'Removing video from Watch Later playlist');
     } else if (status === 'removed') {
       wlBtn.disabled = true;
       wlBtn.classList.add('is-removed');
-      wlBtn.innerHTML = \`\${CHECK_ICON_SVG}<span>Removed from Watch Later</span>\`;
+      wlBtn.innerHTML = \`\${CHECK_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Removed from Watch Later</span><span class="cadence-btn-label cadence-wl-label-short">Removed</span>\`;
       wlBtn.title = 'Removed from your Watch Later playlist';
+      wlBtn.setAttribute('aria-label', 'Removed from your Watch Later playlist');
     } else if (status === 'error') {
       wlBtn.disabled = false;
       wlBtn.classList.add('is-error');
-      wlBtn.innerHTML = \`\${WL_REMOVE_ICON_SVG}<span>Retry Remove</span>\`;
+      wlBtn.innerHTML = \`\${WL_REMOVE_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Retry Remove</span><span class="cadence-btn-label cadence-wl-label-short">Retry</span>\`;
       wlBtn.title = 'Could not remove from Watch Later — click to retry';
+      wlBtn.setAttribute('aria-label', 'Could not remove from Watch Later — click to retry');
     } else {
       wlBtn.disabled = false;
-      wlBtn.innerHTML = \`\${WL_REMOVE_ICON_SVG}<span>Remove from Watch Later</span>\`;
+      wlBtn.innerHTML = \`\${WL_REMOVE_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Remove from Watch Later</span><span class="cadence-btn-label cadence-wl-label-short">Remove Watch Later</span>\`;
       wlBtn.title = 'Remove this video from your Watch Later playlist';
+      wlBtn.setAttribute('aria-label', 'Remove this video from your Watch Later playlist');
     }
+    updateStoppedBannerLayout(banner);
   }
 
   function showStoppedBanner(hasPlaylist, videoId = null) {
@@ -6533,16 +6601,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       banner = document.createElement('div');
       banner.className = 'cadence-stopped-banner';
       banner.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
+      banner.setAttribute('data-banner-tier', '0');
       banner.innerHTML = \`
-        <span class="cadence-stopped-text"></span>
+        <span class="cadence-stopped-text">
+          <span class="cadence-stopped-primary">Cadence stopped playback</span><span class="cadence-stopped-clause"></span><span class="cadence-stopped-saved-wrap" hidden><span aria-hidden="true"> · </span><strong class="cadence-stopped-saved"></strong></span>
+        </span>
         <div class="cadence-stopped-actions">
-          <button type="button" class="cadence-btn cadence-replay-btn">Replay</button>
-          <button type="button" class="cadence-btn cadence-play-next-btn">Play Next</button>
-          <button type="button" class="cadence-btn cadence-home-btn" title="Go to YouTube Home">\${HOME_ICON_SVG}<span>YouTube Home</span></button>
+          <button type="button" class="cadence-btn cadence-replay-btn" title="Replay video" aria-label="Replay video">\${REPLAY_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">Replay</span></button>
+          <button type="button" class="cadence-btn cadence-play-next-btn" title="Play next video" aria-label="Play next video">\${NEXT_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">Play Next</span></button>
+          <button type="button" class="cadence-btn cadence-home-btn" title="Go to YouTube Home" aria-label="Go to YouTube Home">\${HOME_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">YouTube Home</span></button>
           <button type="button" class="cadence-btn cadence-wl-btn" hidden></button>
           <button type="button" class="cadence-btn cadence-dismiss-btn" aria-label="Dismiss" title="Dismiss">\${CLOSE_ICON_SVG}</button>
         </div>
       \`;
+      banner.addEventListener(
+        'click',
+        (e) => {
+          const btn = e && e.target && e.target.closest ? e.target.closest('button') : null;
+          if (btn && e.detail > 0 && typeof btn.blur === 'function') {
+            btn.blur();
+          }
+        },
+        { signal: lifecycleSignal }
+      );
       banner.querySelector('.cadence-replay-btn').addEventListener(
         'click',
         (e) => {
@@ -6612,18 +6693,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       player.appendChild(banner);
     }
 
-    const textEl = banner.querySelector('.cadence-stopped-text');
-    const baseMsg = hasPlaylist
-      ? 'Cadence stopped playback · Playlist auto-advance prevented'
-      : 'Cadence stopped playback · Autoplay prevented';
-    if (typeof remainingState.bankedSavedSec === 'number' && remainingState.bankedSavedSec >= 1) {
-      textEl.innerHTML = \`<span>\${baseMsg} · </span><strong class="cadence-stopped-saved">You saved \${formatExactMinutesSeconds(remainingState.bankedSavedSec)} with Cadence!</strong>\`;
-    } else {
-      textEl.textContent = baseMsg;
+    const primaryEl = banner.querySelector('.cadence-stopped-primary');
+    const clauseEl = banner.querySelector('.cadence-stopped-clause');
+    const savedWrapEl = banner.querySelector('.cadence-stopped-saved-wrap');
+    const savedEl = banner.querySelector('.cadence-stopped-saved');
+    if (primaryEl) {
+      primaryEl.textContent = 'Cadence stopped playback';
     }
+    if (clauseEl) {
+      clauseEl.textContent = hasPlaylist
+        ? ' · Playlist auto-advance prevented'
+        : ' · Autoplay prevented';
+    }
+    const hasSavedTime =
+      typeof remainingState.bankedSavedSec === 'number' && remainingState.bankedSavedSec >= 1;
+    banner.setAttribute('data-has-saved-time', hasSavedTime ? '1' : '0');
+    if (savedWrapEl && savedEl) {
+      if (hasSavedTime) {
+        savedEl.textContent = \`You saved \${formatExactMinutesSeconds(remainingState.bankedSavedSec)} with Cadence!\`;
+        savedWrapEl.hidden = false;
+      } else {
+        savedEl.textContent = '';
+        savedWrapEl.hidden = true;
+      }
+    }
+
     syncStoppedBannerWatchLaterUi(banner);
     bannerProtectedUntil = Date.now() + 900;
     banner.classList.add('cadence-visible');
+    ensureStoppedBannerResizeObserver(banner);
+    updateStoppedBannerLayout(banner);
+    requestAnimationFrame(() => updateStoppedBannerLayout(banner));
   }
 
   async function saveChannelSpeed(meta, speed, presetId = 'custom') {
@@ -7330,6 +7430,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       );
     }
 
+    bar.addEventListener(
+      'click',
+      (e) => {
+        const btn = e && e.target && e.target.closest ? e.target.closest('button') : null;
+        if (btn && e.detail > 0 && typeof btn.blur === 'function') {
+          btn.blur();
+        }
+      },
+      { signal: lifecycleSignal }
+    );
+
     // Atomic mount: only attach to the DOM once completely populated and verified
     if (existing && existing.parentElement === mountPoint.container) {
       existing.replaceWith(bar);
@@ -7385,6 +7496,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     hideBarToast(true);
     removeDebugHud(false);
     disconnectBarResizeObserver();
+    disconnectStoppedBannerResizeObserver();
 
     const existingBar = document.getElementById('cadence-watch-bar');
     if (existingBar) existingBar.remove();
@@ -9188,6 +9300,23 @@ html[dark] .cadence-rule-plus {
   color: #94a3b8;
 }
 
+.cadence-watch-bar button:focus,
+.cadence-stopped-banner button:focus {
+  outline: none;
+}
+
+.cadence-watch-bar button:focus:not(:focus-visible),
+.cadence-stopped-banner button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.cadence-watch-bar button:focus-visible,
+.cadence-stopped-banner button:focus-visible {
+  outline: 2px solid rgba(248, 113, 113, 0.85);
+  outline-offset: 1px;
+}
+
 .cadence-stopped-banner {
   position: absolute;
   left: 20px;
@@ -9196,10 +9325,10 @@ html[dark] .cadence-rule-plus {
   z-index: 1200;
   overflow: hidden;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 10px;
   padding: 12px 12px 10px;
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.94);
@@ -9237,27 +9366,38 @@ html[dark] .cadence-rule-plus {
 }
 
 .cadence-stopped-text {
-  flex: 1 1 240px;
+  flex: 1 1 auto;
+  min-width: 0;
   line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadence-stopped-saved-wrap[hidden] {
+  display: none;
 }
 
 .cadence-stopped-saved {
   color: #34d399;
   font-weight: 700;
   font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cadence-stopped-actions {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .cadence-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.1);
@@ -9280,10 +9420,104 @@ html[dark] .cadence-rule-plus {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.cadence-banner-icon {
+.cadence-banner-icon,
+.cadence-stopped-banner .cadence-seek-icon {
   width: 13px;
   height: 13px;
+  display: block;
   flex-shrink: 0;
+}
+
+.cadence-wl-label-short {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='1'] .cadence-stopped-clause {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='2'] .cadence-stopped-saved-wrap {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-stopped-saved-wrap,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-nav-label {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='3'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-clause,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-stopped-saved-wrap,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-wl-label-full {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-wl-label-short {
+  display: inline;
+}
+
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='4'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] {
+  justify-content: center;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-stopped-text,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-full {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-wl-label-short {
+  display: inline;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-stopped-actions {
+  margin-left: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='5'] .cadence-home-btn {
+  padding: 5px 7px;
+  gap: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] {
+  justify-content: center;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-stopped-text,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-nav-label,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-label-full,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-label-short {
+  display: none;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-stopped-actions {
+  margin-left: 0;
+}
+
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-replay-btn,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-play-next-btn,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-home-btn,
+.cadence-stopped-banner[data-banner-tier='6'] .cadence-wl-btn {
+  padding: 5px 7px;
+  gap: 0;
 }
 
 .cadence-home-btn {
