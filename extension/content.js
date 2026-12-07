@@ -78,6 +78,8 @@
   let bannerProtectedUntil = 0;
   let stoppedBannerVideoId = null;
   let activeStoppedBannerReason = null;
+  let bannerCopyFadeToken = 0;
+  let bannerCopyFadeTimer = null;
   let watchLaterState = {
     videoId: null,
     status: 'idle',
@@ -585,6 +587,11 @@
     if (isDestroyed) return;
     isDestroyed = true;
     clearTimeout(toastTimeout);
+    if (bannerCopyFadeTimer !== null) {
+      clearTimeout(bannerCopyFadeTimer);
+      bannerCopyFadeTimer = null;
+    }
+    bannerCopyFadeToken += 1;
     hideBarToast(true);
     removeDebugHud(false);
     clearBarMountRetry();
@@ -1516,23 +1523,54 @@
     );
   }
 
+  function isAutoStoppedDisabled() {
+    if (isCurrentAdActive()) return false;
+    if (activeStoppedBannerReason === 'manual') return false;
+    if (activeStoppedBannerReason === 'auto') return true;
+    return Boolean(
+      state.settings &&
+        state.settings.enabled &&
+        state.settings.stopAfterVideoEnds &&
+        remainingState &&
+        !remainingState.isLive &&
+        remainingState.isPaused &&
+        typeof remainingState.rawRemainingSec === 'number' &&
+        remainingState.rawRemainingSec <= 1.0 &&
+        typeof remainingState.rawDurationSec === 'number' &&
+        remainingState.rawDurationSec > 1.5
+    );
+  }
+
   function syncManualStopButtonInPlace() {
     const bar = document.getElementById('cadence-watch-bar');
     if (!bar) return;
     const btn = bar.querySelector('.cadence-manual-stop-btn');
     if (!btn) return;
     const adActive = isCurrentAdActive();
-    const resumeMode = !adActive && isManualResumeReady();
-    const targetMode = adActive ? 'ad' : resumeMode ? 'play' : 'stop';
-    if (btn.getAttribute('data-stop-mode') === targetMode) return;
+    const autoStopped = !adActive && isAutoStoppedDisabled();
+    const resumeMode = !adActive && !autoStopped && isManualResumeReady();
+    const targetMode = adActive ? 'ad' : autoStopped ? 'auto-stopped' : resumeMode ? 'play' : 'stop';
+    if (btn.getAttribute('data-stop-mode') === targetMode) {
+      btn.disabled = autoStopped;
+      return;
+    }
     btn.setAttribute('data-stop-mode', targetMode);
+    btn.disabled = autoStopped;
+    if (adActive) {
+      btn.setAttribute('aria-disabled', 'true');
+    } else {
+      btn.removeAttribute('aria-disabled');
+    }
+    btn.classList.toggle('is-ad-blocked', adActive);
     btn.classList.toggle('is-resume-play', resumeMode);
     btn.innerHTML = `${resumeMode ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}<span class="cadence-manual-stop-label">${resumeMode ? 'Play' : 'Stop'}</span>`;
     const nextTitle = adActive
       ? 'Stop locked during ad'
-      : resumeMode
-        ? 'Resume playback from stopped position (Cadence Play)'
-        : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
+      : autoStopped
+        ? 'Playback already stopped at video end (Autoplay prevented)'
+        : resumeMode
+          ? 'Resume playback from stopped position (Cadence Play)'
+          : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
     if (btn.title !== nextTitle) btn.title = nextTitle;
     btn.setAttribute('aria-label', resumeMode ? 'Resume playback' : 'Manual Stop');
     syncRow2StopCollapse(bar);
@@ -1809,6 +1847,19 @@
     updateStoppedBannerLayout(banner);
   }
 
+  function cancelBannerCopyFade(bannerEl = null) {
+    bannerCopyFadeToken += 1;
+    if (bannerCopyFadeTimer !== null) {
+      clearTimeout(bannerCopyFadeTimer);
+      bannerCopyFadeTimer = null;
+    }
+    const targetBanner = bannerEl || document.querySelector('.cadence-stopped-banner');
+    const copyEl = targetBanner && targetBanner.querySelector('.cadence-stopped-copy');
+    if (copyEl) {
+      copyEl.classList.remove('is-fading');
+    }
+  }
+
   function showStoppedBanner(hasPlaylist, videoId = null, stopReason = 'auto') {
     if (isDestroyed || !isExtensionContextValid()) {
       teardownInstance();
@@ -1816,6 +1867,7 @@
     }
     const player = getWatchPlayerElement();
     if (!player) return;
+    const prevReason = activeStoppedBannerReason;
     const resolvedReason =
       stopReason === 'manual' ? 'manual' : stopReason === 'endcards' ? 'endcards' : 'auto';
     activeStoppedBannerReason = resolvedReason;
@@ -1832,6 +1884,7 @@
       banner.remove();
       banner = null;
     }
+    const wasVisible = Boolean(banner && banner.classList.contains('cadence-visible'));
     if (!banner) {
       banner = document.createElement('div');
       banner.className = 'cadence-stopped-banner';
@@ -1867,6 +1920,7 @@
         (e) => {
           e.preventDefault();
           e.stopPropagation();
+          cancelBannerCopyFade(banner);
           bannerProtectedUntil = 0;
           activeStoppedBannerReason = null;
           syncManualStopButtonInPlace();
@@ -1880,6 +1934,7 @@
         (e) => {
           e.preventDefault();
           e.stopPropagation();
+          cancelBannerCopyFade(banner);
           bannerProtectedUntil = 0;
           activeStoppedBannerReason = null;
           syncManualStopButtonInPlace();
@@ -1893,6 +1948,7 @@
         (e) => {
           e.preventDefault();
           e.stopPropagation();
+          cancelBannerCopyFade(banner);
           bannerProtectedUntil = 0;
           activeStoppedBannerReason = null;
           syncManualStopButtonInPlace();
@@ -1929,6 +1985,7 @@
         (e) => {
           e.preventDefault();
           e.stopPropagation();
+          cancelBannerCopyFade(banner);
           if (activeStoppedBannerReason === 'endcards') {
             postToBridge('COMMAND', {
               action: 'DISMISS_EARLY_ENDCARDS',
@@ -1945,41 +2002,67 @@
       player.appendChild(banner);
     }
 
+    const copyEl = banner.querySelector('.cadence-stopped-copy');
     const primaryEl = banner.querySelector('.cadence-stopped-primary');
     const savedWrapEl = banner.querySelector('.cadence-stopped-saved-wrap');
     const savedEl = banner.querySelector('.cadence-stopped-saved');
-    if (primaryEl) {
-      if (resolvedReason === 'manual') {
-        primaryEl.textContent = 'Manual stop commanded';
-      } else if (resolvedReason === 'endcards') {
-        primaryEl.textContent = 'End cards detected';
-      } else {
-        primaryEl.textContent = hasPlaylist
-          ? 'Playlist advance prevented'
-          : 'Autoplay prevented';
+
+    const applyBannerCopyContent = () => {
+      if (primaryEl) {
+        if (resolvedReason === 'manual') {
+          primaryEl.textContent = 'Manual stop commanded';
+        } else if (resolvedReason === 'endcards') {
+          primaryEl.textContent = 'End cards detected';
+        } else {
+          primaryEl.textContent = hasPlaylist
+            ? 'Playlist advance prevented'
+            : 'Autoplay prevented';
+        }
       }
-    }
-    const hasSavedTime =
-      resolvedReason !== 'endcards' &&
-      typeof remainingState.bankedSavedSec === 'number' &&
-      remainingState.bankedSavedSec >= 1;
-    banner.setAttribute('data-has-saved-time', hasSavedTime ? '1' : '0');
-    if (savedWrapEl && savedEl) {
-      if (hasSavedTime) {
-        savedEl.textContent = `You saved ${formatExactMinutesSeconds(remainingState.bankedSavedSec)} with Cadence!`;
-        savedWrapEl.hidden = false;
-      } else {
-        savedEl.textContent = '';
-        savedWrapEl.hidden = true;
+      const hasSavedTime =
+        resolvedReason !== 'endcards' &&
+        typeof remainingState.bankedSavedSec === 'number' &&
+        remainingState.bankedSavedSec >= 1;
+      banner.setAttribute('data-has-saved-time', hasSavedTime ? '1' : '0');
+      if (savedWrapEl && savedEl) {
+        if (hasSavedTime) {
+          savedEl.textContent = `You saved ${formatExactMinutesSeconds(remainingState.bankedSavedSec)} with Cadence!`;
+          savedWrapEl.hidden = false;
+        } else {
+          savedEl.textContent = '';
+          savedWrapEl.hidden = true;
+        }
       }
-    }
+      updateStoppedBannerLayout(banner);
+      requestAnimationFrame(() => updateStoppedBannerLayout(banner));
+    };
 
     syncStoppedBannerWatchLaterUi(banner);
     bannerProtectedUntil = Date.now() + 900;
     banner.classList.add('cadence-visible');
     ensureStoppedBannerResizeObserver(banner);
-    updateStoppedBannerLayout(banner);
-    requestAnimationFrame(() => updateStoppedBannerLayout(banner));
+
+    if (wasVisible && prevReason === 'endcards' && resolvedReason === 'auto' && copyEl) {
+      cancelBannerCopyFade(banner);
+      const token = ++bannerCopyFadeToken;
+      copyEl.classList.add('is-fading');
+      bannerCopyFadeTimer = setTimeout(() => {
+        bannerCopyFadeTimer = null;
+        if (
+          isDestroyed ||
+          bannerCopyFadeToken !== token ||
+          !banner.isConnected ||
+          activeStoppedBannerReason !== 'auto'
+        ) {
+          return;
+        }
+        applyBannerCopyContent();
+        copyEl.classList.remove('is-fading');
+      }, 150);
+    } else {
+      cancelBannerCopyFade(banner);
+      applyBannerCopyContent();
+    }
   }
 
   async function saveChannelSpeed(meta, speed, presetId = 'custom') {
@@ -2496,10 +2579,23 @@
               .join('')}
             <span class="cadence-seek-icon-cell" title="Skip ahead seconds" aria-hidden="true">${SKIP_ICON_SVG}</span>
           </div>
-          <button type="button" data-stop-mode="${adActive ? 'ad' : isManualResumeReady() ? 'play' : 'stop'}" class="cadence-manual-stop-btn${adActive ? ' is-ad-blocked' : isManualResumeReady() ? ' is-resume-play' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? 'Stop locked during ad' : isManualResumeReady() ? 'Resume playback from stopped position (Cadence Play)' : 'Stop playback now & suppress autoplay (Cadence Manual Stop)'}" aria-label="${isManualResumeReady() ? 'Resume playback' : 'Manual Stop'}">
-            ${!adActive && isManualResumeReady() ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}
-            <span class="cadence-manual-stop-label">${!adActive && isManualResumeReady() ? 'Play' : 'Stop'}</span>
-          </button>
+          ${(() => {
+            const autoStopped = !adActive && isAutoStoppedDisabled();
+            const resumeReady = !adActive && !autoStopped && isManualResumeReady();
+            const stopMode = adActive ? 'ad' : autoStopped ? 'auto-stopped' : resumeReady ? 'play' : 'stop';
+            const stopTitle = adActive
+              ? 'Stop locked during ad'
+              : autoStopped
+                ? 'Playback already stopped at video end (Autoplay prevented)'
+                : resumeReady
+                  ? 'Resume playback from stopped position (Cadence Play)'
+                  : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
+            return `
+          <button type="button" data-stop-mode="${stopMode}" class="cadence-manual-stop-btn${adActive ? ' is-ad-blocked' : resumeReady ? ' is-resume-play' : ''}"${adActive ? ' aria-disabled="true"' : ''}${autoStopped ? ' disabled' : ''} title="${stopTitle}" aria-label="${resumeReady ? 'Resume playback' : 'Manual Stop'}">
+            ${resumeReady ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}
+            <span class="cadence-manual-stop-label">${resumeReady ? 'Play' : 'Stop'}</span>
+          </button>`;
+          })()}
         </div>
       </div>
 
@@ -2579,7 +2675,11 @@
             showPlayerToast('Stop locked during ad', true, true);
             return;
           }
+          if (isAutoStoppedDisabled()) {
+            return;
+          }
           hideBarToast();
+          cancelBannerCopyFade();
           if (isManualResumeReady()) {
             bannerProtectedUntil = 0;
             activeStoppedBannerReason = null;
@@ -2767,6 +2867,7 @@
     currentChannel = null;
     sessionOverride = { videoId: null, speed: null };
     nonDvrClampedVideoId = null;
+    cancelBannerCopyFade();
     stoppedBannerVideoId = null;
     activeStoppedBannerReason = null;
     watchLaterState = { videoId: null, status: 'idle' };
@@ -3077,11 +3178,13 @@
                 remainingState.videoId !== stoppedBannerVideoId
             );
             if (isDifferentBannerVideo) {
+              cancelBannerCopyFade(existingBanner);
               existingBanner.classList.remove('cadence-visible');
               activeStoppedBannerReason = null;
               syncManualStopButtonInPlace();
             } else if (activeStoppedBannerReason === 'manual') {
               if (!remainingState.isPaused && Date.now() > bannerProtectedUntil) {
+                cancelBannerCopyFade(existingBanner);
                 existingBanner.classList.remove('cadence-visible');
                 activeStoppedBannerReason = null;
                 syncManualStopButtonInPlace();
@@ -3094,8 +3197,10 @@
               remainingState.rawRemainingSec > 2.5 &&
               Date.now() > bannerProtectedUntil
             ) {
+              cancelBannerCopyFade(existingBanner);
               existingBanner.classList.remove('cadence-visible');
               activeStoppedBannerReason = null;
+              syncManualStopButtonInPlace();
             }
           }
           const nowLiveAtHead = Boolean(remainingState.isLive && remainingState.isAtLiveHead);
@@ -3243,6 +3348,7 @@
           const wasChannelAd = Boolean(currentChannel && currentChannel.isAd);
           if (payload.videoId && payload.videoId !== prevVideoId) {
             hideBarToast();
+            cancelBannerCopyFade();
             stoppedBannerVideoId = payload.videoId;
             activeStoppedBannerReason = null;
             watchLaterState = { videoId: payload.videoId, status: 'idle' };
@@ -3380,7 +3486,7 @@
           } else if (payload && payload.inWatchLater && watchLaterState.status !== 'removed') {
             watchLaterState.status = 'available';
           }
-          if ((payload && payload.stopReason) === 'manual') {
+          if ((payload && payload.stopReason) === 'manual' || !payload || !payload.stopReason || payload.stopReason === 'auto') {
             remainingState.isPaused = true;
           }
           showStoppedBanner(
@@ -3392,6 +3498,7 @@
         } else if (type === 'END_CARDS_HIDDEN') {
           if (activeStoppedBannerReason === 'endcards') {
             const existingBanner = document.querySelector('.cadence-stopped-banner');
+            cancelBannerCopyFade(existingBanner);
             if (existingBanner) {
               existingBanner.classList.remove('cadence-visible');
             }

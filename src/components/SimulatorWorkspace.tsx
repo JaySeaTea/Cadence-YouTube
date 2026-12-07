@@ -327,6 +327,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const [finishedLiveDurationSec, setFinishedLiveDurationSec] = useState<number>(3600);
   const [watchLaterRemoved, setWatchLaterRemoved] = useState<boolean>(false);
   const [stoppedBannerTier, setStoppedBannerTier] = useState<number>(0);
+  const [playerWidthMode, setPlayerWidthMode] = useState<'split' | 'theater'>('split');
+  const [displayedBannerReason, setDisplayedBannerReason] = useState<'auto' | 'manual' | 'endcards'>(
+    'auto'
+  );
+  const [bannerCopyFadeOut, setBannerCopyFadeOut] = useState<boolean>(false);
+  const bannerCopyFadeTokenRef = useRef<number>(0);
+  const bannerCopyFadeTimerRef = useRef<number | null>(null);
 
   const currentTimeRef = useRef<number>(1440);
   const liveEdgeRef = useRef<number>(3600);
@@ -505,7 +512,60 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     presets,
   ]);
 
+  const cancelBannerCopyFade = (nextReason?: 'auto' | 'manual' | 'endcards') => {
+    bannerCopyFadeTokenRef.current += 1;
+    if (bannerCopyFadeTimerRef.current !== null) {
+      window.clearTimeout(bannerCopyFadeTimerRef.current);
+      bannerCopyFadeTimerRef.current = null;
+    }
+    setBannerCopyFadeOut(false);
+    if (nextReason) {
+      setDisplayedBannerReason(nextReason);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      bannerCopyFadeTokenRef.current += 1;
+      if (bannerCopyFadeTimerRef.current !== null) {
+        window.clearTimeout(bannerCopyFadeTimerRef.current);
+        bannerCopyFadeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!stoppedByCadence) {
+      cancelBannerCopyFade(stoppedBannerReason);
+      return;
+    }
+    if (displayedBannerReason === stoppedBannerReason) {
+      return;
+    }
+    if (displayedBannerReason === 'endcards' && stoppedBannerReason === 'auto') {
+      const token = ++bannerCopyFadeTokenRef.current;
+      if (bannerCopyFadeTimerRef.current !== null) {
+        window.clearTimeout(bannerCopyFadeTimerRef.current);
+      }
+      setBannerCopyFadeOut(true);
+      bannerCopyFadeTimerRef.current = window.setTimeout(() => {
+        if (bannerCopyFadeTokenRef.current !== token) return;
+        setDisplayedBannerReason('auto');
+        setBannerCopyFadeOut(false);
+        bannerCopyFadeTimerRef.current = null;
+      }, 150);
+      return () => {
+        if (bannerCopyFadeTokenRef.current === token && bannerCopyFadeTimerRef.current !== null) {
+          window.clearTimeout(bannerCopyFadeTimerRef.current);
+          bannerCopyFadeTimerRef.current = null;
+        }
+      };
+    }
+    cancelBannerCopyFade(stoppedBannerReason);
+  }, [stoppedByCadence, stoppedBannerReason, displayedBannerReason]);
+
   const handleEnterYouTubeHome = () => {
+    cancelBannerCopyFade('auto');
     setPlaylistMode('youtube_home');
     setUnconvertedShortsActive(false);
     setIsPlaying(false);
@@ -582,6 +642,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       wasBehindLiveRef.current = false;
       syncTime(0);
     }
+    cancelBannerCopyFade('auto');
     setStoppedByCadence(false);
     setStoppedBannerReason('auto');
     setSimulatedEndCardsVisible(false);
@@ -1253,6 +1314,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       syncTime(endSec);
       setIsPlaying(false);
       if (settings.enabled && settings.stopAfterVideoEnds) {
+        cancelBannerCopyFade('auto');
         setAutoAdvancingCountdown(false);
         setStoppedBannerReason('auto');
         setStoppedByCadence(true);
@@ -1262,6 +1324,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
           `Held "${currentVideo.title}" at end (${formatTime(endSec)}) and showed End-of-Video popup`
         );
       } else {
+        cancelBannerCopyFade('auto');
         setStoppedByCadence(false);
         setAutoAdvancingCountdown(true);
         onAddLog(
@@ -1271,6 +1334,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       }
       return;
     }
+    cancelBannerCopyFade('auto');
     setStoppedByCadence(false);
     setStoppedBannerReason('auto');
     setAutoAdvancingCountdown(false);
@@ -1414,6 +1478,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   };
 
   const handleReplay = () => {
+    cancelBannerCopyFade('auto');
     setStoppedByCadence(false);
     setStoppedBannerReason('auto');
     setSimulatedEndCardsVisible(false);
@@ -1443,6 +1508,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       );
       return;
     }
+    if (isAutoStopDisabled) return;
+    cancelBannerCopyFade('manual');
     clearBarToast();
     setAutoAdvancingCountdown(false);
     setShowNativeGearMenu(false);
@@ -1487,6 +1554,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       );
       return;
     }
+    cancelBannerCopyFade('auto');
     setStoppedByCadence(false);
     setStoppedBannerReason('auto');
     setAutoAdvancingCountdown(false);
@@ -1505,6 +1573,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       setEarlyEndCardsDismissed(false);
       if (settings.enabled && settings.showEndBannerOnEndCards) {
         if (!stoppedByCadence) {
+          cancelBannerCopyFade('endcards');
           setStoppedBannerReason('endcards');
           setStoppedByCadence(true);
         }
@@ -1520,6 +1589,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         );
       }
     } else if (stoppedByCadence && stoppedBannerReason === 'endcards') {
+      cancelBannerCopyFade('auto');
       setStoppedByCadence(false);
       setStoppedBannerReason('auto');
       onAddLog('End cards hidden', 'Collapsed early End-of-Video banner');
@@ -1527,6 +1597,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   };
 
   const handlePlayNextManual = () => {
+    cancelBannerCopyFade('auto');
     const nextIdx = (currentVideoIndex + 1) % SIMULATED_VIDEOS.length;
     onAddLog(
       'Manual next video selected',
@@ -1642,6 +1713,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     syncTime(target);
     if (target < activeDurationSec - 0.65) {
       if (stoppedBannerReason !== 'endcards') {
+        cancelBannerCopyFade('auto');
         setStoppedByCadence(false);
       }
       setAutoAdvancingCountdown(false);
@@ -1901,8 +1973,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     !isLiveStream &&
     (simulatedEndCardsVisible || naturalEndCardsActive);
 
+  const isAutoStopDisabled =
+    !isAdPlaying &&
+    stoppedBannerReason !== 'manual' &&
+    ((stoppedByCadence && stoppedBannerReason === 'auto') ||
+      (settings.enabled &&
+        settings.stopAfterVideoEnds &&
+        !isLiveStream &&
+        !isPlaying &&
+        activeDurationSec > 1.5 &&
+        activeDurationSec - currentTime <= 1.0));
+
   const isManualResumeMode =
-    !isAdPlaying && stoppedByCadence && stoppedBannerReason === 'manual' && !isPlaying;
+    !isAdPlaying && !isAutoStopDisabled && stoppedByCadence && stoppedBannerReason === 'manual' && !isPlaying;
 
   useEffect(() => {
     if (
@@ -2057,7 +2140,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         }
         if (actionsEl) {
           actionsEl.style.marginLeft = tier >= 4 ? '0px' : 'auto';
+          actionsEl.style.gap = tier === 0 ? '10px' : '6px';
         }
+        bannerEl.style.gap = tier === 0 ? '16px' : '10px';
         bannerEl.style.justifyContent = tier >= 4 ? 'center' : 'space-between';
 
         const textClipped =
@@ -2082,7 +2167,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       });
       if (wlFullEl) wlFullEl.style.display = '';
       if (wlShortEl) wlShortEl.style.display = '';
-      if (actionsEl) actionsEl.style.marginLeft = '';
+      if (actionsEl) {
+        actionsEl.style.marginLeft = '';
+        actionsEl.style.gap = '';
+      }
+      bannerEl.style.gap = '';
       bannerEl.style.justifyContent = '';
 
       setStoppedBannerTier((prev) => (prev === chosenTier ? prev : chosenTier));
@@ -2098,6 +2187,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   }, [
     stoppedByCadence,
     stoppedBannerReason,
+    displayedBannerReason,
+    playerWidthMode,
     playlistMode,
     bankedSavedSec,
     settings.showWatchLaterRemoveAction,
@@ -2260,8 +2351,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
       {/* Main 12-Column Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left 8 Columns: Simulated YouTube Environment */}
-        <div className="lg:col-span-8 bg-[#111827] border border-slate-800/90 rounded-xl overflow-hidden">
+        {/* Left Columns: Simulated YouTube Environment */}
+        <div
+          className={`${
+            playerWidthMode === 'theater' ? 'lg:col-span-12' : 'lg:col-span-8'
+          } bg-[#111827] border border-slate-800/90 rounded-xl overflow-hidden`}
+        >
           {/* Simulated Browser URL Bar */}
           <div className="flex items-center justify-between gap-4 px-4 py-2.5 bg-[#0D1320] border-b border-slate-800 text-xs text-slate-400">
             <div className="flex items-center gap-3 min-w-0">
@@ -2292,8 +2387,24 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                 </span>
               </div>
             </div>
-            <div className="text-xs text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
-              {playlistLabel}
+            <div className="flex items-center gap-3 whitespace-nowrap shrink-0">
+              <span className="text-xs text-slate-400 tabular-nums">{playlistLabel}</span>
+              {!isHomeBrowseMode && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlayerWidthMode((prev) => (prev === 'theater' ? 'split' : 'theater'))
+                  }
+                  className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors cursor-pointer ${
+                    playerWidthMode === 'theater'
+                      ? 'bg-slate-800 border-slate-600 text-slate-100'
+                      : 'bg-transparent border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  }`}
+                  title="Toggle simulated player width between Standard (8-col) and Theater (12-col)"
+                >
+                  {playerWidthMode === 'theater' ? 'Standard View' : 'Theater View'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -2569,7 +2680,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       const btn = (e.target as HTMLElement)?.closest('button');
                       if (btn && e.detail > 0) btn.blur();
                     }}
-                    className={`absolute inset-x-5 bottom-16 z-20 overflow-hidden flex flex-nowrap items-center gap-2.5 px-3 pb-2.5 pt-3 rounded-lg bg-slate-950/95 border border-white/15 text-white [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85 ${
+                    style={{
+                      left: 'clamp(20px, 4.5%, 56px)',
+                      right: 'clamp(20px, 4.5%, 56px)',
+                      paddingInline: 'clamp(12px, 2.2%, 24px)',
+                      gap: stoppedBannerTier === 0 ? '16px' : '10px',
+                    }}
+                    className={`absolute bottom-16 z-20 overflow-hidden flex flex-nowrap items-center pb-2.5 pt-3 rounded-lg bg-slate-950/95 border border-white/15 text-white [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85 ${
                       stoppedBannerTier >= 4 ? 'justify-center' : 'justify-between'
                     }`}
                   >
@@ -2590,18 +2707,20 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       <CadenceEmblem className="w-[15px] h-[15px] block shrink-0" />
                       <span
                         data-stopped-copy
-                        className="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis"
+                        className={`flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis transition-opacity ${
+                          bannerCopyFadeOut ? 'duration-150 opacity-0' : 'duration-200 opacity-100'
+                        }`}
                       >
                         <span data-stopped-primary>
-                          {stoppedBannerReason === 'manual'
+                          {displayedBannerReason === 'manual'
                             ? 'Manual stop commanded'
-                            : stoppedBannerReason === 'endcards'
+                            : displayedBannerReason === 'endcards'
                               ? 'End cards detected'
                               : playlistMode === 'watch_later' || playlistMode === 'creator_playlist'
                                 ? 'Playlist advance prevented'
                                 : 'Autoplay prevented'}
                         </span>
-                        {stoppedBannerReason !== 'endcards' && bankedSavedSec >= 1 && (
+                        {displayedBannerReason !== 'endcards' && bankedSavedSec >= 1 && (
                           <span
                             data-stopped-saved
                             className={stoppedBannerTier >= 1 ? 'hidden' : ''}
@@ -2616,7 +2735,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     </span>
                     <div
                       data-stopped-actions
-                      className={`inline-flex items-center flex-nowrap gap-1.5 shrink-0 ${
+                      style={{
+                        gap: stoppedBannerTier === 0 ? '10px' : '6px',
+                      }}
+                      className={`inline-flex items-center flex-nowrap shrink-0 ${
                         stoppedBannerTier >= 4 ? 'ml-0' : 'ml-auto'
                       }`}
                     >
@@ -2749,6 +2871,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           if (stoppedBannerReason === 'endcards') {
                             setEarlyEndCardsDismissed(true);
                           }
+                          cancelBannerCopyFade('auto');
                           setStoppedBannerReason('auto');
                           setStoppedByCadence(false);
                         }}
@@ -2878,6 +3001,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
                         syncTime(targetTime);
                         if (stoppedBannerReason !== 'endcards') {
+                          cancelBannerCopyFade('auto');
                           setStoppedByCadence(false);
                         }
                         setAutoAdvancingCountdown(false);
@@ -2932,6 +3056,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             setIsPlaying((p) => {
                               const nextPlaying = !p;
                               if (nextPlaying && stoppedByCadence && stoppedBannerReason === 'manual') {
+                                cancelBannerCopyFade('auto');
                                 setStoppedBannerReason('auto');
                                 setStoppedByCadence(false);
                               }
@@ -3409,23 +3534,28 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
                         <button
                           type="button"
+                          disabled={isAutoStopDisabled}
                           aria-disabled={isAdPlaying ? true : undefined}
                           onClick={
                             isManualResumeMode ? handleResumeFromManualStop : handleManualAutoStop
                           }
-                          className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 ${
                             compactStopBtn ? 'px-1.5 py-1.5 gap-0' : 'px-2 py-1 gap-1.5'
                           } ${
                             isAdPlaying
-                              ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                              : 'hover:bg-white/10 hover:text-white'
+                              ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
+                              : isAutoStopDisabled
+                                ? 'opacity-40 cursor-default'
+                                : 'hover:bg-white/10 hover:text-white cursor-pointer'
                           }`}
                           title={
                             isAdPlaying
                               ? 'Stop locked during ad'
-                              : isManualResumeMode
-                                ? 'Resume playback (Cadence Manual Stop active)'
-                                : 'Stop playback now & suppress autoplay (Cadence Manual Stop)'
+                              : isAutoStopDisabled
+                                ? 'Playback already stopped at video end (Autoplay prevented)'
+                                : isManualResumeMode
+                                  ? 'Resume playback (Cadence Manual Stop active)'
+                                  : 'Stop playback now & suppress autoplay (Cadence Manual Stop)'
                           }
                           aria-label={isManualResumeMode ? 'Resume Playback' : 'Manual Stop'}
                         >
@@ -3785,9 +3915,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         </div>
 
         {/* Right 4 Columns: Live Chrome Extension Popup Preview + Event Log */}
-        <div className="lg:col-span-4 space-y-6">
+        <div
+          className={
+            playerWidthMode === 'theater'
+              ? 'lg:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start'
+              : 'lg:col-span-4 space-y-6'
+          }
+        >
           {/* Compact Simulator-only Master Toggle & Badge Strip */}
-          <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#111827] border border-slate-800/90 rounded-xl text-xs">
+          <div
+            className={`${
+              playerWidthMode === 'theater' ? 'lg:col-span-2 ' : ''
+            }flex items-center justify-between gap-3 px-4 py-2.5 bg-[#111827] border border-slate-800/90 rounded-xl text-xs`}
+          >
             <div className="text-slate-400 tabular-nums">
               Toolbar Badge:{' '}
               <span className="font-mono font-semibold text-slate-200">

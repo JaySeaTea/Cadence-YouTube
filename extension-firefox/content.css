@@ -569,11 +569,16 @@ html[dark] .cadence-manual-stop-btn {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.cadence-manual-stop-btn:not(.is-ad-blocked):hover {
+.cadence-manual-stop-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.cadence-manual-stop-btn:not(.is-ad-blocked):not(:disabled):hover {
   background: rgba(148, 163, 184, 0.22);
 }
 
-html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):hover {
+html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):not(:disabled):hover {
   background: rgba(255, 255, 255, 0.15);
   color: #ffffff;
 }
@@ -1035,8 +1040,8 @@ html[dark] .cadence-rule-plus {
 
 .cadence-stopped-banner {
   position: absolute;
-  left: 20px;
-  right: 20px;
+  left: clamp(20px, 4.5%, 56px);
+  right: clamp(20px, 4.5%, 56px);
   bottom: 68px;
   z-index: 1200;
   overflow: hidden;
@@ -1044,8 +1049,8 @@ html[dark] .cadence-rule-plus {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 12px 10px;
+  gap: 16px;
+  padding: 12px clamp(12px, 2.2%, 24px) 10px;
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -1108,6 +1113,12 @@ html[dark] .cadence-rule-plus {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+
+.cadence-stopped-copy.is-fading {
+  opacity: 0;
 }
 
 .cadence-stopped-saved-wrap[hidden] {
@@ -1125,7 +1136,7 @@ html[dark] .cadence-rule-plus {
   display: inline-flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 6px;
+  gap: 10px;
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -1166,6 +1177,14 @@ html[dark] .cadence-rule-plus {
 
 .cadence-wl-label-short {
   display: none;
+}
+
+.cadence-stopped-banner:not([data-banner-tier='0']) {
+  gap: 10px;
+}
+
+.cadence-stopped-banner:not([data-banner-tier='0']) .cadence-stopped-actions {
+  gap: 6px;
 }
 
 .cadence-stopped-banner[data-banner-tier='1'] .cadence-stopped-saved-wrap {
