@@ -9,9 +9,10 @@ const INITIAL_STATE = {
     "convertShortsToWatch": true,
     "disableVideoPreviews": true,
     "showWatchLaterRemoveAction": true,
+    "showEndBannerOnEndCards": false,
     "popupTimeSavedDisplay": "daily",
     "barTimeSavedDisplay": "daily",
-    "settingsSchemaVersion": 7
+    "settingsSchemaVersion": 8
   },
   "presets": [
     {
@@ -142,15 +143,19 @@ chrome.runtime.onInstalled.addListener(async () => {
         typeof cleanInitialSettings.showWatchLaterRemoveAction === 'boolean'
           ? cleanInitialSettings.showWatchLaterRemoveAction
           : true,
+      showEndBannerOnEndCards:
+        typeof cleanInitialSettings.showEndBannerOnEndCards === 'boolean'
+          ? cleanInitialSettings.showEndBannerOnEndCards
+          : false,
       popupTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.popupTimeSavedDisplay)
         ? cleanInitialSettings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.barTimeSavedDisplay)
         ? cleanInitialSettings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 7,
+      settingsSchemaVersion: 8,
     };
-  } else if (prevSchemaVersion < 7) {
+  } else if (prevSchemaVersion < 8) {
     const migratedSettings = {
       ...INITIAL_STATE.settings,
       ...existing.settings,
@@ -166,13 +171,17 @@ chrome.runtime.onInstalled.addListener(async () => {
         typeof existing.settings.showWatchLaterRemoveAction === 'boolean'
           ? existing.settings.showWatchLaterRemoveAction
           : true,
+      showEndBannerOnEndCards:
+        typeof existing.settings.showEndBannerOnEndCards === 'boolean'
+          ? existing.settings.showEndBannerOnEndCards
+          : false,
       popupTimeSavedDisplay: isValidDisplayMode(existing.settings.popupTimeSavedDisplay)
         ? existing.settings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(existing.settings.barTimeSavedDisplay)
         ? existing.settings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 7,
+      settingsSchemaVersion: 8,
     };
     delete migratedSettings.autoRememberManualSpeed;
     nextPayload.settings = migratedSettings;

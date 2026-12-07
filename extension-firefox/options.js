@@ -30,11 +30,12 @@
     convertShortsToWatch: true,
     disableVideoPreviews: true,
     showWatchLaterRemoveAction: true,
+    showEndBannerOnEndCards: false,
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 7
+    settingsSchemaVersion: 8
   };
 
   function isValidDisplayMode(val) {
@@ -92,6 +93,10 @@
         typeof src.showWatchLaterRemoveAction === 'boolean'
           ? src.showWatchLaterRemoveAction
           : DEFAULT_SETTINGS.showWatchLaterRemoveAction,
+      showEndBannerOnEndCards:
+        typeof src.showEndBannerOnEndCards === 'boolean'
+          ? src.showEndBannerOnEndCards
+          : DEFAULT_SETTINGS.showEndBannerOnEndCards,
       popupTimeSavedDisplay:
         prevSchema >= 7 && isValidDisplayMode(src.popupTimeSavedDisplay)
           ? src.popupTimeSavedDisplay
@@ -100,7 +105,7 @@
         prevSchema >= 7 && isValidDisplayMode(src.barTimeSavedDisplay)
           ? src.barTimeSavedDisplay
           : 'daily',
-      settingsSchemaVersion: 7,
+      settingsSchemaVersion: 8,
     };
     delete merged.perChannelSpeed;
     delete merged.stopAfterVideo;
@@ -146,7 +151,7 @@
     !stored.savedTimeByDay ||
     typeof stored.savedTimeByDay !== 'object' ||
     !stored.settings ||
-    Number(stored.settings.settingsSchemaVersion) < 7
+    Number(stored.settings.settingsSchemaVersion) < 8
   ) {
     chrome.storage.local
       .set({ settings, savedTimeByDay, timeSavedSince })
@@ -203,6 +208,7 @@
   const toggleSpeedEl = document.getElementById('toggle-speed');
   const toggleStopEl = document.getElementById('toggle-stop');
   const toggleWatchLaterEl = document.getElementById('toggle-watch-later');
+  const toggleEndCardsEl = document.getElementById('toggle-end-cards');
   const toggleBarEl = document.getElementById('toggle-bar');
   const toggleShortsEl = document.getElementById('toggle-shorts');
   const togglePreviewsEl = document.getElementById('toggle-previews');
@@ -740,10 +746,11 @@
         Boolean(settings.perChannelSpeedEnabled),
         settings.showInPageControlBar !== false,
         settings.showWatchLaterRemoveAction !== false,
+        Boolean(settings.showEndBannerOnEndCards),
       ].filter(Boolean).length;
       const stopTxt = settings.stopAfterVideoEnds ? 'On' : 'Off';
       const barTxt = settings.showInPageControlBar !== false ? 'Shown' : 'Hidden';
-      summary01El.textContent = `${enabledCount}/6 features active · Stop after end: ${stopTxt} · Control bar: ${barTxt}`;
+      summary01El.textContent = `${enabledCount}/7 features active · Stop after end: ${stopTxt} · Control bar: ${barTxt}`;
     }
 
     if (summary02El) {
@@ -783,6 +790,7 @@
     if (toggleSpeedEl) toggleSpeedEl.checked = Boolean(settings.perChannelSpeedEnabled);
     if (toggleBarEl) toggleBarEl.checked = settings.showInPageControlBar !== false;
     if (toggleWatchLaterEl) toggleWatchLaterEl.checked = settings.showWatchLaterRemoveAction !== false;
+    if (toggleEndCardsEl) toggleEndCardsEl.checked = Boolean(settings.showEndBannerOnEndCards);
     renderCollapsedSummaries();
   }
 
@@ -793,13 +801,14 @@
     perChannelSpeedEnabled: 'Per-Channel Playback Speed',
     showInPageControlBar: 'Show Speed Bar Below Video',
     showWatchLaterRemoveAction: 'Show "Remove from Watch Later" on Video End',
+    showEndBannerOnEndCards: 'Show End-of-Video Banner Early on End Cards',
     popupTimeSavedDisplay: 'Toolbar Popup Readout',
     barTimeSavedDisplay: 'Below-Video Bar Readout',
   };
 
   async function updateSetting(key, val) {
     settings[key] = val;
-    settings.settingsSchemaVersion = 7;
+    settings.settingsSchemaVersion = 8;
     await chrome.storage.local.set({ settings });
     renderToggles();
     renderTimeSavedAnalytics();
@@ -812,6 +821,7 @@
   if (toggleSpeedEl) toggleSpeedEl.addEventListener('change', () => updateSetting('perChannelSpeedEnabled', toggleSpeedEl.checked));
   if (toggleBarEl) toggleBarEl.addEventListener('change', () => updateSetting('showInPageControlBar', toggleBarEl.checked));
   if (toggleWatchLaterEl) toggleWatchLaterEl.addEventListener('change', () => updateSetting('showWatchLaterRemoveAction', toggleWatchLaterEl.checked));
+  if (toggleEndCardsEl) toggleEndCardsEl.addEventListener('change', () => updateSetting('showEndBannerOnEndCards', toggleEndCardsEl.checked));
 
   if (popupModeControlsEl) {
     popupModeControlsEl.querySelectorAll('button[data-popup-mode]').forEach((btn) => {

@@ -17,9 +17,10 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   convertShortsToWatch: true,
   disableVideoPreviews: true,
   showWatchLaterRemoveAction: true,
+  showEndBannerOnEndCards: false,
   popupTimeSavedDisplay: 'daily',
   barTimeSavedDisplay: 'daily',
-  settingsSchemaVersion: 7,
+  settingsSchemaVersion: 8,
 };
 
 export const DEFAULT_PRESETS: CategoryPreset[] = [

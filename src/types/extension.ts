@@ -32,6 +32,7 @@ export interface ExtensionSettings {
   convertShortsToWatch: boolean;
   disableVideoPreviews: boolean;
   showWatchLaterRemoveAction: boolean;
+  showEndBannerOnEndCards?: boolean;
   popupTimeSavedDisplay?: SavedTimeDisplayMode;
   barTimeSavedDisplay?: SavedTimeDisplayMode;
   settingsSchemaVersion?: number;

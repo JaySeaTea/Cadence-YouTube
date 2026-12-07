@@ -121,6 +121,34 @@ const WatchLaterRemoveBookmarkIcon: React.FC<{ className?: string }> = ({
   </svg>
 );
 
+const StopSquareIcon: React.FC<{ className?: string }> = ({ className = 'w-3 h-3' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="3.2" y="3.2" width="9.6" height="9.6" rx="1.6" />
+  </svg>
+);
+
+const PlayTriangleIcon: React.FC<{ className?: string }> = ({ className = 'w-3 h-3' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <polygon points="4.2,3.1 12.6,8 4.2,12.9" />
+  </svg>
+);
+
 function formatTime(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   const hrs = Math.floor(safe / 3600);
@@ -276,6 +304,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const bankedSavedSecRef = useRef<number>(0);
   const unflushedSavedDeltaRef = useRef<number>(0);
   const [stoppedByCadence, setStoppedByCadence] = useState<boolean>(false);
+  const [stoppedBannerReason, setStoppedBannerReason] = useState<'auto' | 'manual' | 'endcards'>('auto');
+  const [simulatedEndCardsVisible, setSimulatedEndCardsVisible] = useState<boolean>(false);
+  const [earlyEndCardsDismissed, setEarlyEndCardsDismissed] = useState<boolean>(false);
+  const [compactStopBtn, setCompactStopBtn] = useState<boolean>(false);
   const [autoAdvancingCountdown, setAutoAdvancingCountdown] = useState<boolean>(false);
   const [playerToast, setPlayerToast] = useState<string | null>(null);
   const [playerToastWarning, setPlayerToastWarning] = useState<boolean>(false);
@@ -328,6 +360,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const row1Ref = useRef<HTMLDivElement | null>(null);
   const row1LeftRef = useRef<HTMLDivElement | null>(null);
   const brandFullSizerRef = useRef<HTMLSpanElement | null>(null);
+  const row2Ref = useRef<HTMLDivElement | null>(null);
+  const row2ButtonsRef = useRef<HTMLDivElement | null>(null);
+  const row2SeekGroupRef = useRef<HTMLDivElement | null>(null);
+  const stopLabelSizerRef = useRef<HTMLSpanElement | null>(null);
   const row3Ref = useRef<HTMLDivElement | null>(null);
   const row3LeftRef = useRef<HTMLDivElement | null>(null);
   const row3RuleRef = useRef<HTMLDivElement | null>(null);
@@ -476,6 +512,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     syncAdRemaining(0);
     setSessionOverrideSpeed(null);
     setStoppedByCadence(false);
+    setStoppedBannerReason('auto');
+    setSimulatedEndCardsVisible(false);
+    setEarlyEndCardsDismissed(false);
     setAutoAdvancingCountdown(false);
     setShowNativeGearMenu(false);
     setPlayerToast(null);
@@ -544,6 +583,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       syncTime(0);
     }
     setStoppedByCadence(false);
+    setStoppedBannerReason('auto');
+    setSimulatedEndCardsVisible(false);
+    setEarlyEndCardsDismissed(false);
     setAutoAdvancingCountdown(false);
     setShowNativeGearMenu(false);
     setIsPlaying(true);
@@ -670,6 +712,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const handleStartSimulatedAd = () => {
     if (isHomeBrowseMode) return;
     setStoppedByCadence(false);
+    setStoppedBannerReason('auto');
     setAutoAdvancingCountdown(false);
     setShowNativeGearMenu(false);
     if (barToastReason === 'live') {
@@ -853,6 +896,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         }
 
         if (settings.enabled && settings.stopAfterVideoEnds) {
+          setStoppedBannerReason('auto');
           setStoppedByCadence(true);
           const contextLabel =
             playlistMode === 'watch_later'
@@ -865,6 +909,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
             `Blocked ${contextLabel} from advancing after "${currentVideo.title}"`
           );
         } else {
+          setStoppedByCadence(false);
+          setStoppedBannerReason('auto');
           setAutoAdvancingCountdown(true);
         }
       } else {
@@ -1208,6 +1254,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       setIsPlaying(false);
       if (settings.enabled && settings.stopAfterVideoEnds) {
         setAutoAdvancingCountdown(false);
+        setStoppedBannerReason('auto');
         setStoppedByCadence(true);
         triggerToast('Stream ended · Autoplay blocked');
         onAddLog(
@@ -1225,6 +1272,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       return;
     }
     setStoppedByCadence(false);
+    setStoppedBannerReason('auto');
     setAutoAdvancingCountdown(false);
     const targetTime = Math.max(0, activeDurationSec - 3);
     syncTime(targetTime);
@@ -1367,6 +1415,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
   const handleReplay = () => {
     setStoppedByCadence(false);
+    setStoppedBannerReason('auto');
+    setSimulatedEndCardsVisible(false);
+    setEarlyEndCardsDismissed(false);
     setAutoAdvancingCountdown(false);
     bankedSavedSecRef.current = 0;
     setBankedSavedSec(0);
@@ -1378,6 +1429,100 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         'Replaying ended stream as VOD',
         `Treating "${currentVideo.title}" as normal VOD (${formatSpeed(effectiveSpeed)}×)`
       );
+    }
+  };
+
+  const handleManualAutoStop = () => {
+    if (isHomeBrowseMode) return;
+    if (isAdPlaying) {
+      triggerBarToast('Stop locked during ad', 'ad');
+      triggerToast('Stop locked during ad', true, true);
+      onAddLog(
+        'Blocked Manual Auto-Stop during ad',
+        'Held ad playback — manual stop unlocks once the sponsored ad ends'
+      );
+      return;
+    }
+    clearBarToast();
+    setAutoAdvancingCountdown(false);
+    setShowNativeGearMenu(false);
+    setIsPlaying(false);
+    if (unflushedSavedDeltaRef.current >= 0.5) {
+      const toFlush = Math.round(unflushedSavedDeltaRef.current);
+      if (toFlush >= 1) {
+        onAddTimeSaved?.(toFlush);
+        unflushedSavedDeltaRef.current = 0;
+      }
+    }
+    setStoppedBannerReason('manual');
+    setStoppedByCadence(true);
+    const contextLabel =
+      playlistMode === 'watch_later'
+        ? 'Watch Later playlist'
+        : playlistMode === 'creator_playlist'
+          ? 'Saved creator playlist'
+          : isLiveStream
+            ? 'Live broadcast'
+            : 'Up Next autoplay';
+    onAddLog(
+      'Manual Auto-Stop commanded',
+      `Paused "${currentVideo.title}" in place and suppressed ${contextLabel} auto-advance`
+    );
+  };
+
+  const handleResumeFromManualStop = () => {
+    if (isHomeBrowseMode) return;
+    if (isAdPlaying) {
+      triggerBarToast('Resume locked during ad', 'ad');
+      triggerToast('Resume locked during ad', true, true);
+      return;
+    }
+    clearBarToast();
+    setShowNativeGearMenu(false);
+    if (!isLiveStream && activeDurationSec - currentTime <= 1.0) {
+      handleReplay();
+      onAddLog(
+        'Restarted video from Manual Stop',
+        `Restarted "${currentVideo.title}" from 0:00 because playback was at video end`
+      );
+      return;
+    }
+    setStoppedByCadence(false);
+    setStoppedBannerReason('auto');
+    setAutoAdvancingCountdown(false);
+    setIsPlaying(true);
+    onAddLog(
+      'Resumed playback from Manual Stop',
+      `Resumed "${currentVideo.title}" and re-armed Row 2 Stop control`
+    );
+  };
+
+  const handleToggleSimulatedEndCards = () => {
+    if (isHomeBrowseMode || isAdPlaying || isLiveStream) return;
+    const nextVisible = !simulatedEndCardsVisible;
+    setSimulatedEndCardsVisible(nextVisible);
+    if (nextVisible) {
+      setEarlyEndCardsDismissed(false);
+      if (settings.enabled && settings.showEndBannerOnEndCards) {
+        if (!stoppedByCadence) {
+          setStoppedBannerReason('endcards');
+          setStoppedByCadence(true);
+        }
+        onAddLog(
+          'YouTube end cards detected (early banner)',
+          `Opened End-of-Video banner while "${currentVideo.title}" keeps playing`
+        );
+      } else {
+        triggerToast('End cards visible · Enable Early End-Card Banner in Settings to preview pop-up');
+        onAddLog(
+          'Simulated YouTube end cards shown',
+          'Opt-in "Show End-of-Video Banner Early on End Cards" is currently off in Options Panel 01'
+        );
+      }
+    } else if (stoppedByCadence && stoppedBannerReason === 'endcards') {
+      setStoppedByCadence(false);
+      setStoppedBannerReason('auto');
+      onAddLog('End cards hidden', 'Collapsed early End-of-Video banner');
     }
   };
 
@@ -1474,6 +1619,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       triggerToast(`${label} · ${formatTime(activeDurationSec)}`);
       if (settings.enabled && settings.stopAfterVideoEnds) {
         setAutoAdvancingCountdown(false);
+        setStoppedBannerReason('auto');
         setStoppedByCadence(true);
         const contextLabel =
           playlistMode === 'watch_later'
@@ -1495,7 +1641,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
     syncTime(target);
     if (target < activeDurationSec - 0.65) {
-      setStoppedByCadence(false);
+      if (stoppedBannerReason !== 'endcards') {
+        setStoppedByCadence(false);
+      }
       setAutoAdvancingCountdown(false);
     }
     triggerToast(`${label} · ${formatTime(target)}`);
@@ -1739,6 +1887,84 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     durationSlotModel.text,
   ]);
 
+  const rawVodRemaining = isLiveStream ? 9999 : Math.max(0, activeDurationSec - currentTime);
+  const naturalEndCardsActive =
+    !isHomeBrowseMode &&
+    !isAdPlaying &&
+    !isLiveStream &&
+    activeDurationSec > 25 &&
+    rawVodRemaining <= 20 &&
+    rawVodRemaining > 0.65;
+  const endCardsPresentNow =
+    !isHomeBrowseMode &&
+    !isAdPlaying &&
+    !isLiveStream &&
+    (simulatedEndCardsVisible || naturalEndCardsActive);
+
+  const isManualResumeMode =
+    !isAdPlaying && stoppedByCadence && stoppedBannerReason === 'manual' && !isPlaying;
+
+  useEffect(() => {
+    if (
+      settings.enabled &&
+      settings.showEndBannerOnEndCards &&
+      endCardsPresentNow &&
+      !earlyEndCardsDismissed &&
+      !stoppedByCadence
+    ) {
+      setStoppedBannerReason('endcards');
+      setStoppedByCadence(true);
+    } else if (
+      stoppedByCadence &&
+      stoppedBannerReason === 'endcards' &&
+      (!endCardsPresentNow || !settings.enabled || !settings.showEndBannerOnEndCards)
+    ) {
+      if (rawVodRemaining > 0.65) {
+        setStoppedByCadence(false);
+        setStoppedBannerReason('auto');
+      }
+    }
+  }, [
+    settings.enabled,
+    settings.showEndBannerOnEndCards,
+    endCardsPresentNow,
+    earlyEndCardsDismissed,
+    stoppedByCadence,
+    stoppedBannerReason,
+    rawVodRemaining,
+  ]);
+
+  useEffect(() => {
+    const row2El = row2Ref.current;
+    const btnsEl = row2ButtonsRef.current;
+    const seekGroupEl = row2SeekGroupRef.current;
+    const sizerEl = stopLabelSizerRef.current;
+    if (!row2El || !btnsEl || !seekGroupEl) return;
+
+    const measureRow2 = () => {
+      const available = row2El.clientWidth;
+      if (available <= 0) return;
+      const btnsW = Math.ceil(btnsEl.getBoundingClientRect().width);
+      const curSeekW = Math.ceil(seekGroupEl.getBoundingClientRect().width);
+      const labelW = Math.ceil((sizerEl && sizerEl.getBoundingClientRect().width) || 30);
+      const fullSeekW = compactStopBtn ? curSeekW + labelW : curSeekW;
+      setCompactStopBtn(btnsW + fullSeekW + 10 > available);
+    };
+
+    measureRow2();
+    const observer = new ResizeObserver(measureRow2);
+    observer.observe(row2El);
+    observer.observe(btnsEl);
+    observer.observe(seekGroupEl);
+    return () => observer.disconnect();
+  }, [
+    compactStopBtn,
+    isHomeBrowseMode,
+    unconvertedShortsActive,
+    settings.enabled,
+    settings.showInPageControlBar,
+  ]);
+
   const barSavedMode = settings.barTimeSavedDisplay || 'daily';
   const barDailySavedSec = savedTimeByDay ? getTodaySavedSec(savedTimeByDay) : 0;
   const barGlobalSavedLabel =
@@ -1871,6 +2097,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     return () => observer.disconnect();
   }, [
     stoppedByCadence,
+    stoppedBannerReason,
     playlistMode,
     bankedSavedSec,
     settings.showWatchLaterRemoveAction,
@@ -2001,6 +2228,22 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
             <FastForward className="w-3.5 h-3.5 text-red-500" />
             {isLiveStream ? 'End Live / Premiere' : 'Test Last 3 Seconds'}
           </button>
+
+          {!isLiveStream && (
+            <button
+              type="button"
+              onClick={handleToggleSimulatedEndCards}
+              disabled={isHomeBrowseMode || isAdPlaying}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border rounded-lg disabled:opacity-45 disabled:cursor-default transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                simulatedEndCardsVisible
+                  ? 'bg-red-600/20 border-red-500/50 text-red-200 hover:bg-red-600/30'
+                  : 'text-slate-200 bg-[#111827] border-slate-700/90 hover:bg-slate-800'
+              }`}
+              title="Toggle simulated YouTube end-screen cards to test the opt-in Early End-Card Banner"
+            >
+              {simulatedEndCardsVisible ? 'Hide End Cards' : 'Simulate End Cards'}
+            </button>
+          )}
 
           {onNavigateToLayoutLab && (
             <button
@@ -2299,6 +2542,25 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                   </div>
                 )}
 
+                {/* Simulated YouTube End-Screen Cards Overlay */}
+                {endCardsPresentNow && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-11 right-4 z-10 grid grid-cols-2 gap-2 opacity-90"
+                  >
+                    <div className="w-28 aspect-video rounded border border-white/25 bg-slate-900/90 p-1.5 flex flex-col justify-end shadow-lg">
+                      <span className="text-[9px] font-semibold text-white/90 line-clamp-1">
+                        Suggested Next Video
+                      </span>
+                    </div>
+                    <div className="w-28 aspect-video rounded border border-white/25 bg-slate-900/90 p-1.5 flex flex-col justify-end shadow-lg">
+                      <span className="text-[9px] font-semibold text-white/90 line-clamp-1">
+                        Watch Playlist
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {/* Cadence End-of-Video Hard-Stop Overlay */}
                 {stoppedByCadence && (
                   <div
@@ -2331,11 +2593,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         className="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis"
                       >
                         <span data-stopped-primary>
-                          {playlistMode === 'watch_later' || playlistMode === 'creator_playlist'
-                            ? 'Playlist advance prevented'
-                            : 'Autoplay prevented'}
+                          {stoppedBannerReason === 'manual'
+                            ? 'Manual stop commanded'
+                            : stoppedBannerReason === 'endcards'
+                              ? 'End cards detected'
+                              : playlistMode === 'watch_later' || playlistMode === 'creator_playlist'
+                                ? 'Playlist advance prevented'
+                                : 'Autoplay prevented'}
                         </span>
-                        {bankedSavedSec >= 1 && (
+                        {stoppedBannerReason !== 'endcards' && bankedSavedSec >= 1 && (
                           <span
                             data-stopped-saved
                             className={stoppedBannerTier >= 1 ? 'hidden' : ''}
@@ -2479,7 +2745,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setStoppedByCadence(false)}
+                        onClick={() => {
+                          if (stoppedBannerReason === 'endcards') {
+                            setEarlyEndCardsDismissed(true);
+                          }
+                          setStoppedBannerReason('auto');
+                          setStoppedByCadence(false);
+                        }}
                         aria-label="Dismiss"
                         title="Dismiss"
                         className="inline-flex items-center justify-center px-1.5 py-1.5 rounded-md border border-white/15 bg-transparent hover:bg-white/15 text-slate-200 hover:text-white transition-colors shrink-0 cursor-pointer"
@@ -2583,6 +2855,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           setIsPlaying(false);
                           if (settings.enabled && settings.stopAfterVideoEnds) {
                             setAutoAdvancingCountdown(false);
+                            setStoppedBannerReason('auto');
                             setStoppedByCadence(true);
                             if (isRelease) {
                               const contextLabel =
@@ -2604,7 +2877,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         }
 
                         syncTime(targetTime);
-                        setStoppedByCadence(false);
+                        if (stoppedBannerReason !== 'endcards') {
+                          setStoppedByCadence(false);
+                        }
                         setAutoAdvancingCountdown(false);
                       };
 
@@ -2654,7 +2929,14 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           if (!isLiveStream && currentTime >= activeDurationSec) {
                             handleReplay();
                           } else {
-                            setIsPlaying((p) => !p);
+                            setIsPlaying((p) => {
+                              const nextPlaying = !p;
+                              if (nextPlaying && stoppedByCadence && stoppedBannerReason === 'manual') {
+                                setStoppedBannerReason('auto');
+                                setStoppedByCadence(false);
+                              }
+                              return nextPlaying;
+                            });
                           }
                         }}
                         className="p-1.5 rounded-md hover:bg-white/15 transition-colors cursor-pointer"
@@ -2996,9 +3278,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       </button>
                     </div>
 
-                    {/* Row 2: Quick Speed Presets (Left) & Always-Shown Style B Seek Capsules (Right) */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                      <div className="flex items-center gap-1 flex-wrap">
+                    {/* Row 2: Quick Speed Presets (Left) & Style B Seek Capsules + Manual Stop (Right) */}
+                    <div
+                      ref={row2Ref}
+                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-2"
+                    >
+                      <span
+                        ref={stopLabelSizerRef}
+                        aria-hidden="true"
+                        className="absolute left-0 top-0 invisible pointer-events-none select-none text-[11px] font-semibold whitespace-nowrap pl-1.5"
+                      >
+                        Stop
+                      </span>
+                      <div ref={row2ButtonsRef} className="flex items-center gap-1 flex-nowrap shrink-0">
                         {[0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((spd) => {
                           const active = !isAdPlaying && Math.abs(effectiveSpeed - spd) < 0.015;
                           const isLiveBlocked =
@@ -3031,8 +3323,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         })}
                       </div>
 
-                      {/* Style B Replay & Skip Ahead Capsules */}
-                      <div className="inline-flex items-center gap-1.5 shrink-0 ml-auto">
+                      {/* Style B Replay & Skip Ahead Capsules + Manual Auto-Stop */}
+                      <div
+                        ref={row2SeekGroupRef}
+                        className="inline-flex items-center gap-1.5 shrink-0 ml-auto"
+                      >
                         <div
                           className="inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 overflow-hidden divide-x divide-white/10 shrink-0"
                           role="group"
@@ -3111,6 +3406,36 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             );
                           })}
                         </div>
+
+                        <button
+                          type="button"
+                          aria-disabled={isAdPlaying ? true : undefined}
+                          onClick={
+                            isManualResumeMode ? handleResumeFromManualStop : handleManualAutoStop
+                          }
+                          className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            compactStopBtn ? 'px-1.5 py-1.5 gap-0' : 'px-2 py-1 gap-1.5'
+                          } ${
+                            isAdPlaying
+                              ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                              : 'hover:bg-white/10 hover:text-white'
+                          }`}
+                          title={
+                            isAdPlaying
+                              ? 'Stop locked during ad'
+                              : isManualResumeMode
+                                ? 'Resume playback (Cadence Manual Stop active)'
+                                : 'Stop playback now & suppress autoplay (Cadence Manual Stop)'
+                          }
+                          aria-label={isManualResumeMode ? 'Resume Playback' : 'Manual Stop'}
+                        >
+                          {isManualResumeMode ? (
+                            <PlayTriangleIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
+                          ) : (
+                            <StopSquareIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
+                          )}
+                          {!compactStopBtn && <span>{isManualResumeMode ? 'Play' : 'Stop'}</span>}
+                        </button>
                       </div>
                     </div>
 

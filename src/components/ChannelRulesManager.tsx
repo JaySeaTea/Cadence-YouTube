@@ -173,6 +173,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     if (settings.convertShortsToWatch !== false) active.push('Shorts Redirect');
     if (settings.disableVideoPreviews !== false) active.push('Previews Blocked');
     if (settings.showWatchLaterRemoveAction !== false) active.push('Watch Later Remove');
+    if (settings.showEndBannerOnEndCards) active.push('Early End Cards');
     return active;
   }, [settings]);
 
@@ -594,6 +595,25 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                 checked={settings.showWatchLaterRemoveAction !== false}
                 onChange={(e) =>
                   onUpdateSettings({ showWatchLaterRemoveAction: e.target.checked })
+                }
+                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
+              <div>
+                <div className="text-sm font-semibold text-slate-200">
+                  Show End-of-Video Banner Early on End Cards
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  Pop up the End-of-Video action bar as soon as YouTube displays end-screen cards while the video finishes playing.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.showEndBannerOnEndCards)}
+                onChange={(e) =>
+                  onUpdateSettings({ showEndBannerOnEndCards: e.target.checked })
                 }
                 className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
               />

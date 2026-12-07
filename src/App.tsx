@@ -105,7 +105,13 @@ function normalizeSettingsSchema(
   if (rawVersion < 7) {
     merged.popupTimeSavedDisplay = 'daily';
     merged.barTimeSavedDisplay = 'daily';
-    merged.settingsSchemaVersion = 7;
+  }
+  if (rawVersion < 8) {
+    merged.showEndBannerOnEndCards =
+      typeof raw?.showEndBannerOnEndCards === 'boolean'
+        ? raw.showEndBannerOnEndCards
+        : false;
+    merged.settingsSchemaVersion = 8;
   }
   if (
     merged.popupTimeSavedDisplay !== 'total' &&

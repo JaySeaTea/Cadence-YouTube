@@ -18,6 +18,7 @@
     convertShortsToWatch: true,
     disableVideoPreviews: true,
     showWatchLaterRemoveAction: true,
+    showEndBannerOnEndCards: false,
     defaultSpeed: 1.0,
     targetSpeed: 1.0,
     debugHudEnabled: false,
@@ -33,6 +34,9 @@
   let wasOnWatchPage = false;
   let pendingCardHint = null;
   let heldAtEndVideoId = window.__CADENCE_HELD_VIDEO_ID__ || null;
+  let manualHoldUntil = 0;
+  let earlyEndCardActiveVideoId = null;
+  let earlyEndCardDismissedVideoId = null;
   const endedPostLiveVideoIds = new Set();
   const replayedPostLiveVideoIds = new Set();
   let userInitiatedNavUntil = 0;
@@ -2757,6 +2761,9 @@
     currentSavedTrackingVideoId = '';
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
+    manualHoldUntil = 0;
+    earlyEndCardActiveVideoId = null;
+    earlyEndCardDismissedVideoId = null;
     endedPostLiveVideoIds.clear();
     replayedPostLiveVideoIds.clear();
     lastRemainingEmitAt = 0;
@@ -3148,8 +3155,8 @@
     return Boolean(playlistPanel && playlistPanel.offsetParent !== null);
   }
 
-  function suppressNativeAutoplayAndPlaylist() {
-    if (!config.enabled || !config.stopAfterVideoEnds) {
+  function suppressNativeAutoplayAndPlaylist(forceForManual = false) {
+    if (!config.enabled || (!config.stopAfterVideoEnds && !forceForManual)) {
       restorePlaylistAutoAdvanceIfNeeded();
       return;
     }
@@ -3179,6 +3186,241 @@
     }
   }
 
+  function resolveImmediateWatchLaterStatus(currentVideoId) {
+    const wlEnabled = config.showWatchLaterRemoveAction !== false;
+    const wlRemoved = Boolean(currentVideoId && removedWatchLaterVideoIds.has(currentVideoId));
+    const wlRoute = wlEnabled && isWatchLaterRouteOrPanel();
+    const wlCached = currentVideoId ? watchLaterStatusByVideo.get(currentVideoId) : null;
+    const immediateInWl = Boolean(
+      wlEnabled && !wlRemoved && (wlRoute || (wlCached && wlCached.inWatchLater))
+    );
+    return { wlEnabled, wlRemoved, wlRoute, immediateInWl };
+  }
+
+  function hasVisibleYouTubeEndCards(player, video) {
+    if (!player || !video || !config.enabled || !config.showEndBannerOnEndCards) return false;
+    if (!isSupportedWatchPage() || isAdPlaying(player) || isLiveBroadcast(player, video)) return false;
+    const dur = resolveEffectiveVodDurationSec(player, video);
+    if (dur === null || !Number.isFinite(dur) || dur <= 6) return false;
+    const mediaCur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const remaining = dur - mediaCur;
+    if (mediaCur < 1.5 || remaining > 30) return false;
+
+    const cards = player.querySelectorAll('.ytp-ce-element');
+    if (!cards || cards.length === 0) return false;
+    for (let i = 0; i < cards.length; i++) {
+      const el = cards[i];
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.hasAttribute('hidden') || el.classList.contains('ytp-ce-element-shadow')) continue;
+      const cs = getComputedStyle(el);
+      if (
+        cs.display === 'none' ||
+        cs.visibility === 'hidden' ||
+        parseFloat(cs.opacity || '1') <= 0.05
+      ) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width >= 24 && rect.height >= 24) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function checkEarlyEndCardState() {
+    if (!isSupportedWatchPage()) return;
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const currentVideoId = getCurrentVideoId(player) || getUrlVideoId() || 'active';
+
+    if (
+      !config.enabled ||
+      !config.showEndBannerOnEndCards ||
+      !player ||
+      !video ||
+      isAdPlaying(player) ||
+      heldAtEndVideoId === currentVideoId ||
+      Date.now() <= manualHoldUntil
+    ) {
+      if (
+        earlyEndCardActiveVideoId &&
+        (!config.enabled || !config.showEndBannerOnEndCards) &&
+        heldAtEndVideoId !== currentVideoId &&
+        Date.now() > manualHoldUntil
+      ) {
+        const prevVid = earlyEndCardActiveVideoId;
+        earlyEndCardActiveVideoId = null;
+        postToContent('END_CARDS_HIDDEN', { videoId: prevVid });
+      }
+      return;
+    }
+
+    const cardsVisible = hasVisibleYouTubeEndCards(player, video);
+    if (cardsVisible) {
+      if (earlyEndCardDismissedVideoId === currentVideoId) return;
+      if (earlyEndCardActiveVideoId !== currentVideoId) {
+        earlyEndCardActiveVideoId = currentVideoId;
+        const wl = resolveImmediateWatchLaterStatus(currentVideoId);
+        postToContent('PLAYBACK_STOPPED', {
+          videoId: currentVideoId,
+          hasPlaylist: hasActivePlaylistContext(),
+          bankedSavedSec: 0,
+          isLiveEnded: false,
+          stopReason: 'endcards',
+          inWatchLater: wl.immediateInWl,
+          watchLaterRemoved: wl.wlRemoved,
+        });
+        if (wl.wlEnabled && !wl.wlRoute && !wl.wlRemoved && currentVideoId !== 'active') {
+          checkWatchLaterMembershipOnEnd(currentVideoId);
+        }
+      }
+    } else if (earlyEndCardActiveVideoId === currentVideoId) {
+      earlyEndCardActiveVideoId = null;
+      postToContent('END_CARDS_HIDDEN', { videoId: currentVideoId });
+    }
+  }
+
+  function triggerManualAutoStop() {
+    if (!config.enabled || !isSupportedWatchPage()) return false;
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const currentVideoId = getCurrentVideoId(player) || getUrlVideoId() || 'active';
+    if (!video) return false;
+    if (isAdPlaying(player)) {
+      postToContent('AD_STOP_BLOCKED', { videoId: currentVideoId });
+      emitTimeRemaining(true);
+      return false;
+    }
+
+    const activeRate = Number(video.playbackRate) || 1.0;
+    trackTimeSavedTick(activeRate, true);
+    flushTimeSavedDelta();
+
+    manualHoldUntil = Date.now() + 1200;
+    earlyEndCardActiveVideoId = null;
+
+    if (!isLiveBroadcast(player, video)) {
+      const dur = resolveEffectiveVodDurationSec(player, video);
+      const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      if (dur !== null && Number.isFinite(dur) && dur - cur <= 2.5) {
+        heldAtEndVideoId = currentVideoId;
+        window.__CADENCE_HELD_VIDEO_ID__ = currentVideoId;
+      }
+    }
+
+    suppressNativeAutoplayAndPlaylist(true);
+
+    try {
+      if (player && typeof player.pauseVideo === 'function') {
+        player.pauseVideo();
+      }
+    } catch (_) {}
+    try {
+      video.pause();
+    } catch (_) {}
+
+    const enforceManualHoldSweep = () => {
+      if (
+        Date.now() <= manualHoldUntil &&
+        Date.now() > userInitiatedNavUntil &&
+        Date.now() > replayGraceUntil
+      ) {
+        suppressNativeAutoplayAndPlaylist(true);
+        const pLater = getMoviePlayer();
+        const vLater = getMainVideo();
+        try {
+          if (pLater && typeof pLater.pauseVideo === 'function') {
+            pLater.pauseVideo();
+          }
+        } catch (_) {}
+        if (vLater && !vLater.paused) {
+          try {
+            vLater.pause();
+          } catch (_) {}
+        }
+        emitTimeRemaining(true);
+      }
+    };
+    setTimeout(enforceManualHoldSweep, 60);
+    setTimeout(enforceManualHoldSweep, 240);
+
+    const wl = resolveImmediateWatchLaterStatus(currentVideoId);
+    postToContent('PLAYBACK_STOPPED', {
+      videoId: currentVideoId,
+      hasPlaylist: hasActivePlaylistContext(),
+      bankedSavedSec: Math.floor(currentVideoTimeSavedSec),
+      isLiveEnded: false,
+      stopReason: 'manual',
+      inWatchLater: wl.immediateInWl,
+      watchLaterRemoved: wl.wlRemoved,
+    });
+
+    if (wl.wlEnabled && !wl.wlRoute && !wl.wlRemoved && currentVideoId !== 'active') {
+      checkWatchLaterMembershipOnEnd(currentVideoId);
+    }
+
+    emitTimeRemaining(true);
+    return true;
+  }
+
+  function resumePlaybackFromManualStop() {
+    if (!isSupportedWatchPage()) return false;
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const currentVideoId = getCurrentVideoId(player) || getUrlVideoId() || 'active';
+    if (!video) return false;
+    if (isAdPlaying(player)) {
+      emitTimeRemaining(true);
+      return false;
+    }
+
+    manualHoldUntil = 0;
+
+    if (!isLiveBroadcast(player, video)) {
+      const dur = resolveEffectiveVodDurationSec(player, video);
+      const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      if (video.ended || (dur !== null && Number.isFinite(dur) && dur > 1.5 && dur - cur <= 1.0)) {
+        resetCurrentVideoTimeSaved();
+        replayGraceUntil = Date.now() + 1400;
+        heldAtEndVideoId = null;
+        window.__CADENCE_HELD_VIDEO_ID__ = null;
+        lastRemainingSignature = '';
+        try {
+          if (player && typeof player.seekTo === 'function') {
+            player.seekTo(0, true);
+          }
+        } catch (_) {}
+        try {
+          video.currentTime = 0;
+        } catch (_) {}
+      }
+    }
+
+    if (heldAtEndVideoId === currentVideoId) {
+      heldAtEndVideoId = null;
+      window.__CADENCE_HELD_VIDEO_ID__ = null;
+    }
+
+    if (!config.stopAfterVideoEnds) {
+      restorePlaylistAutoAdvanceIfNeeded();
+    }
+
+    try {
+      video.play().catch(() => {});
+    } catch (_) {}
+    try {
+      if (player && typeof player.playVideo === 'function') {
+        player.playVideo();
+      }
+    } catch (_) {}
+
+    enforceConfiguredSpeedNow();
+    emitTimeRemaining(true);
+    setTimeout(() => emitTimeRemaining(true), 80);
+    return true;
+  }
+
   function triggerEndOfVideoStop(
     player,
     video,
@@ -3200,6 +3442,7 @@
     const alreadyHeld = heldAtEndVideoId === currentVideoId;
     heldAtEndVideoId = currentVideoId;
     window.__CADENCE_HELD_VIDEO_ID__ = currentVideoId;
+    earlyEndCardActiveVideoId = null;
 
     suppressNativeAutoplayAndPlaylist();
 
@@ -3274,13 +3517,7 @@
     }
 
     flushTimeSavedDelta();
-    const wlEnabled = config.showWatchLaterRemoveAction !== false;
-    const wlRemoved = Boolean(currentVideoId && removedWatchLaterVideoIds.has(currentVideoId));
-    const wlRoute = wlEnabled && isWatchLaterRouteOrPanel();
-    const wlCached = currentVideoId ? watchLaterStatusByVideo.get(currentVideoId) : null;
-    const immediateInWl = Boolean(
-      wlEnabled && !wlRemoved && (wlRoute || (wlCached && wlCached.inWatchLater))
-    );
+    const wl = resolveImmediateWatchLaterStatus(currentVideoId);
 
     if (!alreadyHeld || forceBanner) {
       postToContent('PLAYBACK_STOPPED', {
@@ -3288,12 +3525,13 @@
         hasPlaylist: hasActivePlaylistContext(),
         bankedSavedSec: Math.floor(currentVideoTimeSavedSec),
         isLiveEnded: isEndedLiveOrPremiere,
-        inWatchLater: immediateInWl,
-        watchLaterRemoved: wlRemoved,
+        stopReason: 'auto',
+        inWatchLater: wl.immediateInWl,
+        watchLaterRemoved: wl.wlRemoved,
       });
     }
 
-    if (wlEnabled && !wlRoute && !wlRemoved && currentVideoId && currentVideoId !== 'active') {
+    if (wl.wlEnabled && !wl.wlRoute && !wl.wlRemoved && currentVideoId && currentVideoId !== 'active') {
       checkWatchLaterMembershipOnEnd(currentVideoId);
     }
 
@@ -3303,7 +3541,7 @@
 
   function checkNearVideoEnd(fromSeekEvent = false) {
     if (!config.enabled || !config.stopAfterVideoEnds || !isSupportedWatchPage()) return;
-    if (Date.now() <= replayGraceUntil) return;
+    if (Date.now() <= replayGraceUntil || Date.now() <= manualHoldUntil) return;
     const player = getMoviePlayer();
     const video = getMainVideo();
     if (!video || isAdPlaying(player) || video.loop || isLiveBroadcast(player, video)) return;
@@ -3479,6 +3717,7 @@
         trackTimeSavedTick();
         checkAdTransition();
         checkNearVideoEnd();
+        checkEarlyEndCardState();
         checkNonDvrSlowForcedCatchup(getMoviePlayer(), video);
         emitTimeRemaining(false);
       },
@@ -3488,9 +3727,11 @@
     video.addEventListener(
       'seeking',
       () => {
+        manualHoldUntil = 0;
         flushTimeSavedDelta();
         resetSavedTickBaseline(video);
         checkNearVideoEnd(true);
+        checkEarlyEndCardState();
       },
       { signal: bridgeSignal }
     );
@@ -3529,6 +3770,7 @@
         }
         dvrRestoreAttempts = 0;
         checkNearVideoEnd(true);
+        checkEarlyEndCardState();
         checkNonDvrSlowForcedCatchup(pNow, video);
         maybeRestoreDvrCatchupSpeed();
         emitTimeRemaining(true);
@@ -3578,6 +3820,7 @@
       () => {
         flushTimeSavedDelta();
         checkNearVideoEnd(true);
+        checkEarlyEndCardState();
         emitTimeRemaining(true);
       },
       { signal: bridgeSignal }
@@ -3610,6 +3853,9 @@
       () => {
         heldAtEndVideoId = null;
         window.__CADENCE_HELD_VIDEO_ID__ = null;
+        manualHoldUntil = 0;
+        earlyEndCardActiveVideoId = null;
+        earlyEndCardDismissedVideoId = null;
         lastRemainingSignature = '';
         if (!isSupportedWatchPage()) {
           handleNonWatchRoute();
@@ -3665,6 +3911,7 @@
     video.addEventListener(
       'play',
       () => {
+        manualHoldUntil = 0;
         dvrRestoreAttempts = 0;
         const pNow = getMoviePlayer();
         const vid = getCurrentVideoId(pNow) || getUrlVideoId() || '';
@@ -3842,6 +4089,7 @@
         }
         syncShortsLinksInDom(true);
         suppressNativeAutoplayAndPlaylist();
+        checkEarlyEndCardState();
         if (!isSupportedWatchPage()) {
           applyPlaybackSpeed(config.defaultSpeed || 1.0, true);
         } else if (
@@ -4113,6 +4361,9 @@
           replayGraceUntil = Date.now() + 1400;
           heldAtEndVideoId = null;
           window.__CADENCE_HELD_VIDEO_ID__ = null;
+          manualHoldUntil = 0;
+          earlyEndCardActiveVideoId = null;
+          earlyEndCardDismissedVideoId = null;
           lastRemainingSignature = '';
           let replayStartSec = 0;
           try {
@@ -4230,6 +4481,20 @@
           setTimeout(() => emitTimeRemaining(true), 80);
         } else if (payload.action === 'REMOVE_FROM_WATCH_LATER') {
           removeVideoFromWatchLater(payload.videoId || '');
+        } else if (payload.action === 'MANUAL_AUTO_STOP') {
+          triggerManualAutoStop();
+        } else if (payload.action === 'RESUME_PLAYBACK') {
+          resumePlaybackFromManualStop();
+        } else if (payload.action === 'DISMISS_EARLY_ENDCARDS') {
+          const dVid =
+            (payload && payload.videoId) ||
+            getCurrentVideoId(getMoviePlayer()) ||
+            getUrlVideoId() ||
+            'active';
+          earlyEndCardDismissedVideoId = dVid;
+          if (earlyEndCardActiveVideoId === dVid) {
+            earlyEndCardActiveVideoId = null;
+          }
         } else if (payload.action === 'GO_TO_YOUTUBE_HOME') {
           navigateToYouTubeHome();
         } else if (payload.action === 'FORCE_DETECT') {
@@ -4255,6 +4520,9 @@
     (e) => {
       heldAtEndVideoId = null;
       window.__CADENCE_HELD_VIDEO_ID__ = null;
+      manualHoldUntil = 0;
+      earlyEndCardActiveVideoId = null;
+      earlyEndCardDismissedVideoId = null;
       lastRemainingSignature = '';
       const destUrl = (e && e.detail && e.detail.url) || '';
       if (shouldConvertShorts() && destUrl) {
@@ -4292,6 +4560,9 @@
     () => {
       heldAtEndVideoId = null;
       window.__CADENCE_HELD_VIDEO_ID__ = null;
+      manualHoldUntil = 0;
+      earlyEndCardActiveVideoId = null;
+      earlyEndCardDismissedVideoId = null;
       const navVid = getUrlVideoId();
       if (navVid && !removedWatchLaterVideoIds.has(navVid)) {
         watchLaterStatusByVideo.delete(navVid);
@@ -4390,6 +4661,7 @@
     checkAdTransition();
     broadcastChannelMetadata(false);
     checkNearVideoEnd();
+    checkEarlyEndCardState();
     checkNonDvrSlowForcedCatchup(getMoviePlayer(), getMainVideo());
     maybeRestoreDvrCatchupSpeed();
     emitTimeRemaining(false);
