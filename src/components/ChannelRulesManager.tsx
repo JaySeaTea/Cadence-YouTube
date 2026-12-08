@@ -599,7 +599,9 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                       onClick={() => onUpdateSettings({ defaultTheaterMode: opt.id })}
                       className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         active
-                          ? 'bg-slate-800 text-slate-100 border border-slate-600/80'
+                          ? opt.id === 'off'
+                            ? 'bg-slate-700 text-slate-100 border border-slate-500/80'
+                            : 'bg-red-600 text-white border border-red-500'
                           : 'text-slate-400 hover:text-slate-200 border border-transparent'
                       }`}
                     >
