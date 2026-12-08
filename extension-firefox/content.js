@@ -37,7 +37,7 @@
   let isDestroyed = false;
 
   let state = {
-    settings: {"enabled":true,"perChannelSpeedEnabled":true,"defaultSpeed":1,"stopAfterVideoEnds":true,"showInPageControlBar":true,"showSpeedToast":true,"convertShortsToWatch":true,"disableVideoPreviews":true,"showWatchLaterRemoveAction":true,"showEndBannerOnEndCards":false,"popupTimeSavedDisplay":"daily","barTimeSavedDisplay":"daily","settingsSchemaVersion":8},
+    settings: {"enabled":true,"perChannelSpeedEnabled":true,"defaultSpeed":1,"stopAfterVideoEnds":true,"showInPageControlBar":true,"showSpeedToast":true,"convertShortsToWatch":true,"disableVideoPreviews":true,"showWatchLaterRemoveAction":true,"showEndBannerOnEndCards":false,"defaultTheaterMode":"off","popupTimeSavedDisplay":"daily","barTimeSavedDisplay":"daily","settingsSchemaVersion":9},
     presets: [{"id":"music","label":"Music & Performance","description":"Preserves natural pitch, rhythm, and studio mix timing.","speed":1},{"id":"educational","label":"Educational & Explainer","description":"Brisk comprehension pace for tutorials, science, and essays.","speed":1.5},{"id":"podcast","label":"Podcast & Lecture","description":"High-efficiency cadence for long-form conversations and seminars.","speed":2}],
     rules: [],
     totalTimeSavedSec: 0,
@@ -774,6 +774,16 @@
     }
     const m = location.pathname.match(/^\/shorts\/([A-Za-z0-9_-]{6,})/);
     if (!m || !m[1]) return false;
+    try {
+      const storageKey = 'cadence_shorts_origin_ids_v1';
+      const existingRaw = sessionStorage.getItem(storageKey);
+      const parsed = existingRaw ? JSON.parse(existingRaw) : [];
+      const nextList = Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string' && id) : [];
+      if (!nextList.includes(m[1])) {
+        nextList.push(m[1]);
+      }
+      sessionStorage.setItem(storageKey, JSON.stringify(nextList.slice(-120)));
+    } catch (_) {}
     const params = new URLSearchParams(location.search);
     params.set('v', m[1]);
     params.delete('feature');
@@ -1592,6 +1602,11 @@
       disableVideoPreviews: state.settings.disableVideoPreviews !== false,
       showWatchLaterRemoveAction: state.settings.showWatchLaterRemoveAction !== false,
       showEndBannerOnEndCards: Boolean(state.settings.showEndBannerOnEndCards),
+      defaultTheaterMode:
+        state.settings.defaultTheaterMode === 'shorts' ||
+        state.settings.defaultTheaterMode === 'always'
+          ? state.settings.defaultTheaterMode
+          : 'off',
       hasSessionOverride: hasSession,
       stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
       defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
@@ -2170,8 +2185,21 @@
     if (delta < 0) {
       const existingBanner = document.querySelector('.cadence-stopped-banner');
       if (existingBanner) {
+        cancelBannerCopyFade(existingBanner);
         existingBanner.classList.remove('cadence-visible');
       }
+      bannerProtectedUntil = 0;
+      if (activeStoppedBannerReason !== 'endcards') {
+        activeStoppedBannerReason = null;
+      }
+      if (
+        !remainingState.isLive &&
+        typeof remainingState.rawRemainingSec === 'number' &&
+        Number.isFinite(remainingState.rawRemainingSec)
+      ) {
+        remainingState.rawRemainingSec = Math.max(0, remainingState.rawRemainingSec - delta);
+      }
+      syncManualStopButtonInPlace();
     }
 
     postToBridge('COMMAND', {
@@ -2626,11 +2654,26 @@
     applySavedTimeModelToBar(bar, savedTimeModel);
     applyGlobalSavedTimeToBar(bar);
 
+    bar.addEventListener(
+      'click',
+      (e) => {
+        const clickedBtn =
+          e && e.target && e.target.closest ? e.target.closest('button') : null;
+        if (clickedBtn && e.detail > 0 && typeof clickedBtn.blur === 'function') {
+          clickedBtn.blur();
+        }
+      },
+      { signal: lifecycleSignal }
+    );
+
     const brandBtn = bar.querySelector('.cadence-brand-btn');
     if (brandBtn) {
       brandBtn.addEventListener(
         'click',
         (e) => {
+          if (e && e.detail > 0 && typeof brandBtn.blur === 'function') {
+            brandBtn.blur();
+          }
           if (e && e.shiftKey) {
             e.preventDefault();
             e.stopPropagation();
@@ -3171,38 +3214,44 @@
             hidden: Boolean(payload.hidden),
           };
           const existingBanner = document.querySelector('.cadence-stopped-banner');
-          if (existingBanner && existingBanner.classList.contains('cadence-visible')) {
-            const isDifferentBannerVideo = Boolean(
-              remainingState.videoId &&
-                stoppedBannerVideoId &&
-                remainingState.videoId !== stoppedBannerVideoId
-            );
-            if (isDifferentBannerVideo) {
+          const isBannerVisible = Boolean(
+            existingBanner && existingBanner.classList.contains('cadence-visible')
+          );
+          const isDifferentBannerVideo = Boolean(
+            remainingState.videoId &&
+              stoppedBannerVideoId &&
+              remainingState.videoId !== stoppedBannerVideoId
+          );
+          if (isDifferentBannerVideo) {
+            if (existingBanner) {
               cancelBannerCopyFade(existingBanner);
               existingBanner.classList.remove('cadence-visible');
-              activeStoppedBannerReason = null;
-              syncManualStopButtonInPlace();
-            } else if (activeStoppedBannerReason === 'manual') {
-              if (!remainingState.isPaused && Date.now() > bannerProtectedUntil) {
+            }
+            stoppedBannerVideoId = null;
+            activeStoppedBannerReason = null;
+          } else if (activeStoppedBannerReason === 'manual') {
+            if (!remainingState.isPaused && Date.now() > bannerProtectedUntil) {
+              if (existingBanner) {
                 cancelBannerCopyFade(existingBanner);
                 existingBanner.classList.remove('cadence-visible');
-                activeStoppedBannerReason = null;
-                syncManualStopButtonInPlace();
               }
-            } else if (activeStoppedBannerReason === 'endcards') {
-              // Stay visible while YouTube end cards are shown; END_CARDS_HIDDEN hides on rewind
-            } else if (
-              !remainingState.isLive &&
-              typeof remainingState.rawRemainingSec === 'number' &&
-              remainingState.rawRemainingSec > 2.5 &&
-              Date.now() > bannerProtectedUntil
-            ) {
+              activeStoppedBannerReason = null;
+            }
+          } else if (activeStoppedBannerReason === 'endcards') {
+            // Stay visible while YouTube end cards are shown; END_CARDS_HIDDEN hides on rewind
+          } else if (
+            !remainingState.isLive &&
+            typeof remainingState.rawRemainingSec === 'number' &&
+            remainingState.rawRemainingSec > 1.5 &&
+            Date.now() > bannerProtectedUntil
+          ) {
+            if (existingBanner && isBannerVisible) {
               cancelBannerCopyFade(existingBanner);
               existingBanner.classList.remove('cadence-visible');
-              activeStoppedBannerReason = null;
-              syncManualStopButtonInPlace();
             }
+            activeStoppedBannerReason = null;
           }
+          syncManualStopButtonInPlace();
           const nowLiveAtHead = Boolean(remainingState.isLive && remainingState.isAtLiveHead);
           const hasAboveOneOverride = Boolean(
             currentChannel &&
@@ -3731,6 +3780,11 @@
           disableVideoPreviews: state.settings.disableVideoPreviews !== false,
           showWatchLaterRemoveAction: state.settings.showWatchLaterRemoveAction !== false,
           showEndBannerOnEndCards: Boolean(state.settings.showEndBannerOnEndCards),
+          defaultTheaterMode:
+            state.settings.defaultTheaterMode === 'shorts' ||
+            state.settings.defaultTheaterMode === 'always'
+              ? state.settings.defaultTheaterMode
+              : 'off',
           hasSessionOverride: Boolean(
             currentChannel && hasActiveSessionOverride(currentChannel.videoId)
           ),
@@ -3778,6 +3832,11 @@
       disableVideoPreviews: state.settings.disableVideoPreviews !== false,
       showWatchLaterRemoveAction: state.settings.showWatchLaterRemoveAction !== false,
       showEndBannerOnEndCards: Boolean(state.settings.showEndBannerOnEndCards),
+      defaultTheaterMode:
+        state.settings.defaultTheaterMode === 'shorts' ||
+        state.settings.defaultTheaterMode === 'always'
+          ? state.settings.defaultTheaterMode
+          : 'off',
       stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
       defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
       targetSpeed: activeSpeed,

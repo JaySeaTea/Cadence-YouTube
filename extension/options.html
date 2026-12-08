@@ -214,6 +214,15 @@
         padding: 12px 0;
         border-top: 1px solid #1e293b;
       }
+      .toggle-row.toggle-row-wrap {
+        flex-wrap: wrap;
+      }
+      .toggle-row.toggle-row-wrap .toggle-info {
+        flex: 1 1 280px;
+      }
+      .toggle-row .segmented-control {
+        flex-shrink: 0;
+      }
       .options-group-head + .toggle-row { border-top: none; }
       .toggle-info h3 { font-size: 13px; font-weight: 600; color: #f1f5f9; }
       .toggle-info p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
@@ -929,6 +938,17 @@
                 <input type="checkbox" id="toggle-shorts" />
                 <span class="slider"></span>
               </label>
+            </div>
+            <div class="toggle-row toggle-row-wrap">
+              <div class="toggle-info">
+                <h3>Default Theater Mode</h3>
+                <p>Automatically switch to Theater view on converted Shorts and vertical 9:16 videos (restoring standard view on 16:9 videos), or enable Always Theater.</p>
+              </div>
+              <div class="segmented-control" id="theater-mode-controls" role="group" aria-label="Default Theater Mode">
+                <button type="button" class="seg-btn" data-theater-mode="off">Off</button>
+                <button type="button" class="seg-btn" data-theater-mode="shorts">Converted Shorts Only</button>
+                <button type="button" class="seg-btn" data-theater-mode="always">Always</button>
+              </div>
             </div>
             <div class="toggle-row">
               <div class="toggle-info">

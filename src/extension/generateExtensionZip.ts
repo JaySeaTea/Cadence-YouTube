@@ -173,6 +173,10 @@ function isValidDisplayMode(val) {
   return val === 'total' || val === 'daily' || val === 'off';
 }
 
+function isValidDefaultTheaterMode(val) {
+  return val === 'off' || val === 'shorts' || val === 'always';
+}
+
 function sanitizeSavedTimeByDay(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -221,15 +225,18 @@ chrome.runtime.onInstalled.addListener(async () => {
         typeof cleanInitialSettings.showEndBannerOnEndCards === 'boolean'
           ? cleanInitialSettings.showEndBannerOnEndCards
           : false,
+      defaultTheaterMode: isValidDefaultTheaterMode(cleanInitialSettings.defaultTheaterMode)
+        ? cleanInitialSettings.defaultTheaterMode
+        : 'off',
       popupTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.popupTimeSavedDisplay)
         ? cleanInitialSettings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.barTimeSavedDisplay)
         ? cleanInitialSettings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 8,
+      settingsSchemaVersion: 9,
     };
-  } else if (prevSchemaVersion < 8) {
+  } else if (prevSchemaVersion < 9) {
     const migratedSettings = {
       ...INITIAL_STATE.settings,
       ...existing.settings,
@@ -249,13 +256,16 @@ chrome.runtime.onInstalled.addListener(async () => {
         typeof existing.settings.showEndBannerOnEndCards === 'boolean'
           ? existing.settings.showEndBannerOnEndCards
           : false,
+      defaultTheaterMode: isValidDefaultTheaterMode(existing.settings.defaultTheaterMode)
+        ? existing.settings.defaultTheaterMode
+        : 'off',
       popupTimeSavedDisplay: isValidDisplayMode(existing.settings.popupTimeSavedDisplay)
         ? existing.settings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(existing.settings.barTimeSavedDisplay)
         ? existing.settings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 8,
+      settingsSchemaVersion: 9,
     };
     delete migratedSettings.autoRememberManualSpeed;
     nextPayload.settings = migratedSettings;
@@ -425,6 +435,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     disableVideoPreviews: true,
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
+    defaultTheaterMode: 'off',
     defaultSpeed: 1.0,
     targetSpeed: 1.0,
     debugHudEnabled: false,
@@ -445,6 +456,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let earlyEndCardDismissedVideoId = null;
   const endedPostLiveVideoIds = new Set();
   const replayedPostLiveVideoIds = new Set();
+  const SHORTS_ORIGIN_STORAGE_KEY = 'cadence_shorts_origin_ids_v1';
+  const shortsOriginVideoIds = new Set();
+  try {
+    const rawSavedShorts = sessionStorage.getItem(SHORTS_ORIGIN_STORAGE_KEY);
+    if (rawSavedShorts) {
+      const parsed = JSON.parse(rawSavedShorts);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (typeof id === 'string' && id) shortsOriginVideoIds.add(id);
+        }
+      }
+    }
+  } catch (_) {}
+  let lastTheaterVideoId = '';
+  let manualTheaterOverrideVideoId = '';
+  let programmaticTheaterToggleUntil = 0;
+  let lastTheaterEvaluationKey = '';
+  let theaterRetryCount = 0;
+  let theaterRetryVideoId = '';
   let userInitiatedNavUntil = 0;
   let replayGraceUntil = 0;
   let recentNativeSpeedGestureUntil = 0;
@@ -854,10 +884,139 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return Boolean(hasReceivedConfig && config.enabled && config.convertShortsToWatch !== false);
   }
 
+  function markShortsOriginVideoId(vid) {
+    if (!vid || typeof vid !== 'string') return;
+    shortsOriginVideoIds.add(vid);
+    try {
+      const nextList = Array.from(shortsOriginVideoIds).slice(-120);
+      sessionStorage.setItem(SHORTS_ORIGIN_STORAGE_KEY, JSON.stringify(nextList));
+    } catch (_) {}
+  }
+
+  function isShortsOriginVideoId(vid) {
+    if (!vid) return false;
+    if (shortsOriginVideoIds.has(vid)) return true;
+    try {
+      const raw = sessionStorage.getItem(SHORTS_ORIGIN_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (typeof item === 'string' && item) shortsOriginVideoIds.add(item);
+          }
+        }
+      }
+    } catch (_) {}
+    return shortsOriginVideoIds.has(vid);
+  }
+
+  function getResolvedDefaultTheaterMode() {
+    const raw = config && config.defaultTheaterMode;
+    if (raw === 'shorts' || raw === 'always') return raw;
+    return 'off';
+  }
+
+  function syncTheaterVideoBoundary(vid) {
+    const cleanVid = vid || '';
+    if (cleanVid && cleanVid !== lastTheaterVideoId) {
+      lastTheaterVideoId = cleanVid;
+      manualTheaterOverrideVideoId = '';
+      lastTheaterEvaluationKey = '';
+      theaterRetryCount = 0;
+      theaterRetryVideoId = cleanVid;
+    }
+  }
+
+  function evaluateDefaultTheaterMode() {
+    if (!isSupportedWatchPage()) return;
+    const mode = getResolvedDefaultTheaterMode();
+    if (!hasReceivedConfig || !config.enabled || mode === 'off') return;
+
+    const flexy = document.querySelector('ytd-watch-flexy');
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    if (!flexy) return;
+    if (flexy.hasAttribute('fullscreen') || document.fullscreenElement) return;
+
+    const vid = getCurrentVideoId(player) || getUrlVideoId() || '';
+    if (!vid) return;
+    syncTheaterVideoBoundary(vid);
+
+    if (manualTheaterOverrideVideoId && manualTheaterOverrideVideoId === vid) {
+      return;
+    }
+
+    const adActive = isAdPlaying(player);
+    const isShortsOrigin = isShortsOriginVideoId(vid);
+    const hasDimensions = Boolean(
+      video &&
+        Number.isFinite(video.videoWidth) &&
+        video.videoWidth > 0 &&
+        Number.isFinite(video.videoHeight) &&
+        video.videoHeight > 0
+    );
+    const isVerticalVideo = Boolean(
+      !adActive && hasDimensions && video.videoHeight > video.videoWidth * 1.02
+    );
+    const isHorizontalVideo = Boolean(
+      !adActive && hasDimensions && video.videoWidth > video.videoHeight
+    );
+
+    let desiredTheater = null;
+    let evalReason = '';
+    if (mode === 'always') {
+      desiredTheater = true;
+      evalReason = 'always';
+    } else if (mode === 'shorts') {
+      if (isShortsOrigin || isVerticalVideo) {
+        desiredTheater = true;
+        evalReason = isShortsOrigin ? 'shorts-origin' : 'vertical-aspect';
+      } else if (isHorizontalVideo) {
+        desiredTheater = false;
+        evalReason = 'horizontal-restore';
+      } else {
+        return;
+      }
+    }
+
+    if (desiredTheater === null) return;
+
+    const evalKey = \`\${vid}|\${mode}|\${evalReason}\`;
+    const currentTheater = flexy.hasAttribute('theater');
+
+    if (currentTheater === desiredTheater) {
+      lastTheaterEvaluationKey = evalKey;
+      theaterRetryCount = 0;
+      return;
+    }
+
+    if (lastTheaterEvaluationKey === evalKey && theaterRetryCount >= 4) {
+      return;
+    }
+
+    const sizeBtn =
+      (player && player.querySelector('.ytp-size-button')) ||
+      document.querySelector('ytd-watch-flexy .ytp-size-button');
+    if (!(sizeBtn instanceof HTMLElement)) return;
+    if (Date.now() < programmaticTheaterToggleUntil) return;
+
+    lastTheaterEvaluationKey = evalKey;
+    theaterRetryCount = theaterRetryVideoId === vid ? theaterRetryCount + 1 : 1;
+    theaterRetryVideoId = vid;
+    programmaticTheaterToggleUntil = Date.now() + 450;
+    try {
+      sizeBtn.click();
+    } catch (_) {}
+  }
+
   function maybeRedirectCurrentShortsRoute() {
     if (!shouldConvertShorts()) return false;
     const watchTarget = buildWatchUrlFromShortsHref(location.href);
     if (!watchTarget) return false;
+    const shortsId = parseShortsIdFromHref(location.href);
+    if (shortsId) {
+      markShortsOriginVideoId(shortsId);
+    }
     location.replace(watchTarget);
     return true;
   }
@@ -1095,6 +1254,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (e) => {
       const rawTarget = e.target instanceof Element ? e.target : null;
       if (
+        e.isTrusted &&
+        Date.now() >= programmaticTheaterToggleUntil &&
+        rawTarget &&
+        rawTarget.closest('.ytp-size-button') &&
+        isSupportedWatchPage()
+      ) {
+        const manualVid = getCurrentVideoId(getMoviePlayer()) || getUrlVideoId() || '';
+        if (manualVid) {
+          manualTheaterOverrideVideoId = manualVid;
+        }
+      }
+      if (
         rawTarget &&
         rawTarget.closest('.ytp-settings-button, .ytp-settings-menu, .ytp-panel-menu, .ytp-menuitem')
       ) {
@@ -1149,6 +1320,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             e.preventDefault();
             e.stopPropagation();
             markUserNavigationIntent();
+            const shortsId = parseShortsIdFromHref(rawShortsHref);
+            if (shortsId) {
+              markShortsOriginVideoId(shortsId);
+            }
             const hint = extractCardPreviewHint(target);
             if (hint) {
               pendingCardHint = hint;
@@ -1197,6 +1372,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         activeEl instanceof HTMLInputElement ||
         activeEl instanceof HTMLTextAreaElement ||
         Boolean(activeEl && activeEl.isContentEditable);
+
+      if (
+        !isTyping &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key === 't' || e.key === 'T') &&
+        isSupportedWatchPage()
+      ) {
+        const manualVid = getCurrentVideoId(getMoviePlayer()) || getUrlVideoId() || '';
+        if (manualVid) {
+          manualTheaterOverrideVideoId = manualVid;
+        }
+      }
 
       if (
         !isTyping &&
@@ -4255,6 +4445,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     );
 
     video.addEventListener(
+      'loadedmetadata',
+      () => {
+        evaluateDefaultTheaterMode();
+      },
+      { signal: bridgeSignal }
+    );
+
+    video.addEventListener(
+      'resize',
+      () => {
+        evaluateDefaultTheaterMode();
+      },
+      { signal: bridgeSignal }
+    );
+
+    video.addEventListener(
       'loadstart',
       () => {
         heldAtEndVideoId = null;
@@ -4487,15 +4693,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const { type, payload = {} } = event.data;
       if (type === 'CONFIG_UPDATE') {
+        const prevTheaterMode = getResolvedDefaultTheaterMode();
         hasReceivedConfig = true;
         config = { ...config, ...payload };
         window.__CADENCE_LAST_CONFIG__ = config;
+        if (prevTheaterMode !== getResolvedDefaultTheaterMode()) {
+          manualTheaterOverrideVideoId = '';
+          lastTheaterEvaluationKey = '';
+          theaterRetryCount = 0;
+        }
         if (maybeRedirectCurrentShortsRoute()) {
           return;
         }
         syncShortsLinksInDom(true);
         suppressNativeAutoplayAndPlaylist();
         checkEarlyEndCardState();
+        evaluateDefaultTheaterMode();
         if (!isSupportedWatchPage()) {
           applyPlaybackSpeed(config.defaultSpeed || 1.0, true);
         } else if (
@@ -4934,11 +5147,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (shouldConvertShorts() && destUrl) {
         const redirectedWatch = buildWatchUrlFromShortsHref(destUrl);
         if (redirectedWatch) {
+          const shortsId = parseShortsIdFromHref(destUrl);
+          if (shortsId) {
+            markShortsOriginVideoId(shortsId);
+          }
           location.replace(redirectedWatch);
           return;
         }
       }
       const destVid = parseVideoIdFromHref(destUrl) || getUrlVideoId();
+      syncTheaterVideoBoundary(destVid);
 
       if (destUrl && !destUrl.startsWith('/watch')) {
         handleNonWatchRoute();
@@ -4970,6 +5188,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       earlyEndCardActiveVideoId = null;
       earlyEndCardDismissedVideoId = null;
       const navVid = getUrlVideoId();
+      syncTheaterVideoBoundary(navVid);
       if (navVid && !removedWatchLaterVideoIds.has(navVid)) {
         watchLaterStatusByVideo.delete(navVid);
       }
@@ -4981,6 +5200,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       broadcastChannelMetadata(true);
+      evaluateDefaultTheaterMode();
       startFastDetectionBurst();
       setTimeout(() => broadcastChannelMetadata(false), 120);
       setTimeout(() => broadcastChannelMetadata(false), 500);
@@ -4998,6 +5218,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       broadcastChannelMetadata(true);
+      evaluateDefaultTheaterMode();
     },
     { signal: bridgeSignal }
   );
@@ -5010,6 +5231,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         handleNonWatchRoute();
       } else {
         startFastDetectionBurst();
+        evaluateDefaultTheaterMode();
       }
     },
     { signal: bridgeSignal }
@@ -5068,6 +5290,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     broadcastChannelMetadata(false);
     checkNearVideoEnd();
     checkEarlyEndCardState();
+    evaluateDefaultTheaterMode();
     checkNonDvrSlowForcedCatchup(getMoviePlayer(), getMainVideo());
     maybeRestoreDvrCatchupSpeed();
     emitTimeRemaining(false);
@@ -5900,6 +6123,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     const m = location.pathname.match(/^\\/shorts\\/([A-Za-z0-9_-]{6,})/);
     if (!m || !m[1]) return false;
+    try {
+      const storageKey = 'cadence_shorts_origin_ids_v1';
+      const existingRaw = sessionStorage.getItem(storageKey);
+      const parsed = existingRaw ? JSON.parse(existingRaw) : [];
+      const nextList = Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string' && id) : [];
+      if (!nextList.includes(m[1])) {
+        nextList.push(m[1]);
+      }
+      sessionStorage.setItem(storageKey, JSON.stringify(nextList.slice(-120)));
+    } catch (_) {}
     const params = new URLSearchParams(location.search);
     params.set('v', m[1]);
     params.delete('feature');
@@ -6718,6 +6951,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       disableVideoPreviews: state.settings.disableVideoPreviews !== false,
       showWatchLaterRemoveAction: state.settings.showWatchLaterRemoveAction !== false,
       showEndBannerOnEndCards: Boolean(state.settings.showEndBannerOnEndCards),
+      defaultTheaterMode:
+        state.settings.defaultTheaterMode === 'shorts' ||
+        state.settings.defaultTheaterMode === 'always'
+          ? state.settings.defaultTheaterMode
+          : 'off',
       hasSessionOverride: hasSession,
       stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
       defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
@@ -7296,8 +7534,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (delta < 0) {
       const existingBanner = document.querySelector('.cadence-stopped-banner');
       if (existingBanner) {
+        cancelBannerCopyFade(existingBanner);
         existingBanner.classList.remove('cadence-visible');
       }
+      bannerProtectedUntil = 0;
+      if (activeStoppedBannerReason !== 'endcards') {
+        activeStoppedBannerReason = null;
+      }
+      if (
+        !remainingState.isLive &&
+        typeof remainingState.rawRemainingSec === 'number' &&
+        Number.isFinite(remainingState.rawRemainingSec)
+      ) {
+        remainingState.rawRemainingSec = Math.max(0, remainingState.rawRemainingSec - delta);
+      }
+      syncManualStopButtonInPlace();
     }
 
     postToBridge('COMMAND', {
@@ -7752,11 +8003,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     applySavedTimeModelToBar(bar, savedTimeModel);
     applyGlobalSavedTimeToBar(bar);
 
+    bar.addEventListener(
+      'click',
+      (e) => {
+        const clickedBtn =
+          e && e.target && e.target.closest ? e.target.closest('button') : null;
+        if (clickedBtn && e.detail > 0 && typeof clickedBtn.blur === 'function') {
+          clickedBtn.blur();
+        }
+      },
+      { signal: lifecycleSignal }
+    );
+
     const brandBtn = bar.querySelector('.cadence-brand-btn');
     if (brandBtn) {
       brandBtn.addEventListener(
         'click',
         (e) => {
+          if (e && e.detail > 0 && typeof brandBtn.blur === 'function') {
+            brandBtn.blur();
+          }
           if (e && e.shiftKey) {
             e.preventDefault();
             e.stopPropagation();
@@ -8297,38 +8563,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             hidden: Boolean(payload.hidden),
           };
           const existingBanner = document.querySelector('.cadence-stopped-banner');
-          if (existingBanner && existingBanner.classList.contains('cadence-visible')) {
-            const isDifferentBannerVideo = Boolean(
-              remainingState.videoId &&
-                stoppedBannerVideoId &&
-                remainingState.videoId !== stoppedBannerVideoId
-            );
-            if (isDifferentBannerVideo) {
+          const isBannerVisible = Boolean(
+            existingBanner && existingBanner.classList.contains('cadence-visible')
+          );
+          const isDifferentBannerVideo = Boolean(
+            remainingState.videoId &&
+              stoppedBannerVideoId &&
+              remainingState.videoId !== stoppedBannerVideoId
+          );
+          if (isDifferentBannerVideo) {
+            if (existingBanner) {
               cancelBannerCopyFade(existingBanner);
               existingBanner.classList.remove('cadence-visible');
-              activeStoppedBannerReason = null;
-              syncManualStopButtonInPlace();
-            } else if (activeStoppedBannerReason === 'manual') {
-              if (!remainingState.isPaused && Date.now() > bannerProtectedUntil) {
+            }
+            stoppedBannerVideoId = null;
+            activeStoppedBannerReason = null;
+          } else if (activeStoppedBannerReason === 'manual') {
+            if (!remainingState.isPaused && Date.now() > bannerProtectedUntil) {
+              if (existingBanner) {
                 cancelBannerCopyFade(existingBanner);
                 existingBanner.classList.remove('cadence-visible');
-                activeStoppedBannerReason = null;
-                syncManualStopButtonInPlace();
               }
-            } else if (activeStoppedBannerReason === 'endcards') {
-              // Stay visible while YouTube end cards are shown; END_CARDS_HIDDEN hides on rewind
-            } else if (
-              !remainingState.isLive &&
-              typeof remainingState.rawRemainingSec === 'number' &&
-              remainingState.rawRemainingSec > 2.5 &&
-              Date.now() > bannerProtectedUntil
-            ) {
+              activeStoppedBannerReason = null;
+            }
+          } else if (activeStoppedBannerReason === 'endcards') {
+            // Stay visible while YouTube end cards are shown; END_CARDS_HIDDEN hides on rewind
+          } else if (
+            !remainingState.isLive &&
+            typeof remainingState.rawRemainingSec === 'number' &&
+            remainingState.rawRemainingSec > 1.5 &&
+            Date.now() > bannerProtectedUntil
+          ) {
+            if (existingBanner && isBannerVisible) {
               cancelBannerCopyFade(existingBanner);
               existingBanner.classList.remove('cadence-visible');
-              activeStoppedBannerReason = null;
-              syncManualStopButtonInPlace();
             }
+            activeStoppedBannerReason = null;
           }
+          syncManualStopButtonInPlace();
           const nowLiveAtHead = Boolean(remainingState.isLive && remainingState.isAtLiveHead);
           const hasAboveOneOverride = Boolean(
             currentChannel &&
@@ -8857,6 +9129,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           disableVideoPreviews: state.settings.disableVideoPreviews !== false,
           showWatchLaterRemoveAction: state.settings.showWatchLaterRemoveAction !== false,
           showEndBannerOnEndCards: Boolean(state.settings.showEndBannerOnEndCards),
+          defaultTheaterMode:
+            state.settings.defaultTheaterMode === 'shorts' ||
+            state.settings.defaultTheaterMode === 'always'
+              ? state.settings.defaultTheaterMode
+              : 'off',
           hasSessionOverride: Boolean(
             currentChannel && hasActiveSessionOverride(currentChannel.videoId)
           ),
@@ -8904,6 +9181,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       disableVideoPreviews: state.settings.disableVideoPreviews !== false,
       showWatchLaterRemoveAction: state.settings.showWatchLaterRemoveAction !== false,
       showEndBannerOnEndCards: Boolean(state.settings.showEndBannerOnEndCards),
+      defaultTheaterMode:
+        state.settings.defaultTheaterMode === 'shorts' ||
+        state.settings.defaultTheaterMode === 'always'
+          ? state.settings.defaultTheaterMode
+          : 'off',
       stopAfterVideoEnds: state.settings.stopAfterVideoEnds,
       defaultSpeed: Number(state.settings.defaultSpeed) || 1.0,
       targetSpeed: activeSpeed,
@@ -9965,6 +10247,11 @@ html[dark] .cadence-rule-plus {
   outline-offset: 1px;
 }
 
+.cadence-watch-bar .cadence-brand-btn:focus-visible {
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
 .cadence-stopped-banner {
   position: absolute;
   left: clamp(20px, 4.5%, 56px);
@@ -10726,11 +11013,12 @@ html[dark] .cadence-rule-plus {
     disableVideoPreviews: true,
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
+    defaultTheaterMode: 'off',
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 8,
+    settingsSchemaVersion: 9,
   };
   let rules = Array.isArray(stored.rules) ? stored.rules : [];
   let totalTimeSavedSec = Math.max(0, Math.floor(Number(stored.totalTimeSavedSec) || 0));
@@ -11623,6 +11911,15 @@ html[dark] .cadence-rule-plus {
         padding: 12px 0;
         border-top: 1px solid #1e293b;
       }
+      .toggle-row.toggle-row-wrap {
+        flex-wrap: wrap;
+      }
+      .toggle-row.toggle-row-wrap .toggle-info {
+        flex: 1 1 280px;
+      }
+      .toggle-row .segmented-control {
+        flex-shrink: 0;
+      }
       .options-group-head + .toggle-row { border-top: none; }
       .toggle-info h3 { font-size: 13px; font-weight: 600; color: #f1f5f9; }
       .toggle-info p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
@@ -12339,6 +12636,17 @@ html[dark] .cadence-rule-plus {
                 <span class="slider"></span>
               </label>
             </div>
+            <div class="toggle-row toggle-row-wrap">
+              <div class="toggle-info">
+                <h3>Default Theater Mode</h3>
+                <p>Automatically switch to Theater view on converted Shorts and vertical 9:16 videos (restoring standard view on 16:9 videos), or enable Always Theater.</p>
+              </div>
+              <div class="segmented-control" id="theater-mode-controls" role="group" aria-label="Default Theater Mode">
+                <button type="button" class="seg-btn" data-theater-mode="off">Off</button>
+                <button type="button" class="seg-btn" data-theater-mode="shorts">Converted Shorts Only</button>
+                <button type="button" class="seg-btn" data-theater-mode="always">Always</button>
+              </div>
+            </div>
             <div class="toggle-row">
               <div class="toggle-info">
                 <h3>Disable Video Previews</h3>
@@ -12639,15 +12947,20 @@ html[dark] .cadence-rule-plus {
     disableVideoPreviews: true,
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
+    defaultTheaterMode: 'off',
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 8
+    settingsSchemaVersion: 9
   };
 
   function isValidDisplayMode(val) {
     return val === 'total' || val === 'daily' || val === 'off';
+  }
+
+  function isValidDefaultTheaterMode(val) {
+    return val === 'off' || val === 'shorts' || val === 'always';
   }
 
   function sanitizeSavedTimeByDay(raw) {
@@ -12705,6 +13018,9 @@ html[dark] .cadence-rule-plus {
         typeof src.showEndBannerOnEndCards === 'boolean'
           ? src.showEndBannerOnEndCards
           : DEFAULT_SETTINGS.showEndBannerOnEndCards,
+      defaultTheaterMode: isValidDefaultTheaterMode(src.defaultTheaterMode)
+        ? src.defaultTheaterMode
+        : DEFAULT_SETTINGS.defaultTheaterMode,
       popupTimeSavedDisplay:
         prevSchema >= 7 && isValidDisplayMode(src.popupTimeSavedDisplay)
           ? src.popupTimeSavedDisplay
@@ -12713,7 +13029,7 @@ html[dark] .cadence-rule-plus {
         prevSchema >= 7 && isValidDisplayMode(src.barTimeSavedDisplay)
           ? src.barTimeSavedDisplay
           : 'daily',
-      settingsSchemaVersion: 8,
+      settingsSchemaVersion: 9,
     };
     delete merged.perChannelSpeed;
     delete merged.stopAfterVideo;
@@ -12759,7 +13075,7 @@ html[dark] .cadence-rule-plus {
     !stored.savedTimeByDay ||
     typeof stored.savedTimeByDay !== 'object' ||
     !stored.settings ||
-    Number(stored.settings.settingsSchemaVersion) < 8
+    Number(stored.settings.settingsSchemaVersion) < 9
   ) {
     chrome.storage.local
       .set({ settings, savedTimeByDay, timeSavedSince })
@@ -12820,6 +13136,7 @@ html[dark] .cadence-rule-plus {
   const toggleBarEl = document.getElementById('toggle-bar');
   const toggleShortsEl = document.getElementById('toggle-shorts');
   const togglePreviewsEl = document.getElementById('toggle-previews');
+  const theaterModeControlsEl = document.getElementById('theater-mode-controls');
 
   // Panel 02 DOM
   const popupModeControlsEl = document.getElementById('popup-mode-controls');
@@ -13347,6 +13664,9 @@ html[dark] .cadence-rule-plus {
 
   function renderCollapsedSummaries() {
     if (summary01El) {
+      const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
+        ? settings.defaultTheaterMode
+        : 'off';
       const enabledCount = [
         Boolean(settings.stopAfterVideoEnds),
         settings.convertShortsToWatch !== false,
@@ -13358,7 +13678,13 @@ html[dark] .cadence-rule-plus {
       ].filter(Boolean).length;
       const stopTxt = settings.stopAfterVideoEnds ? 'On' : 'Off';
       const barTxt = settings.showInPageControlBar !== false ? 'Shown' : 'Hidden';
-      summary01El.textContent = \`\${enabledCount}/7 features active · Stop after end: \${stopTxt} · Control bar: \${barTxt}\`;
+      const theaterTxt =
+        theaterMode === 'always'
+          ? ' · Theater: Always'
+          : theaterMode === 'shorts'
+            ? ' · Theater: Shorts Only'
+            : '';
+      summary01El.textContent = \`\${enabledCount}/7 features active · Stop after end: \${stopTxt} · Control bar: \${barTxt}\${theaterTxt}\`;
     }
 
     if (summary02El) {
@@ -13399,12 +13725,21 @@ html[dark] .cadence-rule-plus {
     if (toggleBarEl) toggleBarEl.checked = settings.showInPageControlBar !== false;
     if (toggleWatchLaterEl) toggleWatchLaterEl.checked = settings.showWatchLaterRemoveAction !== false;
     if (toggleEndCardsEl) toggleEndCardsEl.checked = Boolean(settings.showEndBannerOnEndCards);
+    if (theaterModeControlsEl) {
+      const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
+        ? settings.defaultTheaterMode
+        : 'off';
+      theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-theater-mode') === theaterMode);
+      });
+    }
     renderCollapsedSummaries();
   }
 
   const SETTING_STATUS_LABELS = {
     stopAfterVideoEnds: 'Stop Playback After Video Ends',
     convertShortsToWatch: 'Convert Shorts to Standard Player',
+    defaultTheaterMode: 'Default Theater Mode',
     disableVideoPreviews: 'Disable Video Previews',
     perChannelSpeedEnabled: 'Per-Channel Playback Speed',
     showInPageControlBar: 'Show Speed Bar Below Video',
@@ -13416,11 +13751,23 @@ html[dark] .cadence-rule-plus {
 
   async function updateSetting(key, val) {
     settings[key] = val;
-    settings.settingsSchemaVersion = 8;
+    settings.settingsSchemaVersion = 9;
     await chrome.storage.local.set({ settings });
     renderToggles();
     renderTimeSavedAnalytics();
-    showStatus(\`Updated \${SETTING_STATUS_LABELS[key] || key}: \${typeof val === 'boolean' ? (val ? 'Enabled' : 'Disabled') : val}\`);
+    const displayVal =
+      key === 'defaultTheaterMode'
+        ? val === 'always'
+          ? 'Always'
+          : val === 'shorts'
+            ? 'Converted Shorts Only'
+            : 'Off'
+        : typeof val === 'boolean'
+          ? val
+            ? 'Enabled'
+            : 'Disabled'
+          : val;
+    showStatus(\`Updated \${SETTING_STATUS_LABELS[key] || key}: \${displayVal}\`);
   }
 
   if (toggleStopEl) toggleStopEl.addEventListener('change', () => updateSetting('stopAfterVideoEnds', toggleStopEl.checked));
@@ -13430,6 +13777,15 @@ html[dark] .cadence-rule-plus {
   if (toggleBarEl) toggleBarEl.addEventListener('change', () => updateSetting('showInPageControlBar', toggleBarEl.checked));
   if (toggleWatchLaterEl) toggleWatchLaterEl.addEventListener('change', () => updateSetting('showWatchLaterRemoveAction', toggleWatchLaterEl.checked));
   if (toggleEndCardsEl) toggleEndCardsEl.addEventListener('change', () => updateSetting('showEndBannerOnEndCards', toggleEndCardsEl.checked));
+
+  if (theaterModeControlsEl) {
+    theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-theater-mode');
+        if (isValidDefaultTheaterMode(mode)) updateSetting('defaultTheaterMode', mode);
+      });
+    });
+  }
 
   if (popupModeControlsEl) {
     popupModeControlsEl.querySelectorAll('button[data-popup-mode]').forEach((btn) => {

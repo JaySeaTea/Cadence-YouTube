@@ -177,6 +177,13 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     return active;
   }, [settings]);
 
+  const theaterModeSummaryLabel =
+    settings.defaultTheaterMode === 'always'
+      ? 'Theater: Always'
+      : settings.defaultTheaterMode === 'shorts'
+        ? 'Theater: Shorts Only'
+        : null;
+
   const ruleCategoryCounts = useMemo(() => {
     const counts = { music: 0, educational: 0, podcast: 0, custom: 0 };
     for (const r of rules) {
@@ -452,7 +459,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
               {!expandedPanels['01'] && (
                 <p className="text-xs text-slate-400 mt-1 truncate">
                   <span className="font-mono tabular-nums text-slate-200 font-semibold">
-                    {activeControlLabels.length}/6
+                    {activeControlLabels.length}/7
                   </span>{' '}
                   active
                   {activeControlLabels.length > 0 && (
@@ -464,6 +471,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                         : ''}
                     </>
                   )}
+                  {theaterModeSummaryLabel ? ` · ${theaterModeSummaryLabel}` : ''}
                 </p>
               )}
             </div>
@@ -561,6 +569,46 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                 className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
               />
             </label>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors">
+              <div>
+                <div className="text-sm font-semibold text-slate-200">
+                  Default Theater Mode
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  Automatically switch to Theater view on converted Shorts &amp; vertical 9:16 videos (restoring standard view on 16:9 videos), or enable Always Theater.
+                </div>
+              </div>
+              <div
+                role="group"
+                aria-label="Default Theater Mode"
+                className="inline-flex items-center p-1 bg-[#111827] border border-slate-800 rounded-lg shrink-0 self-start sm:self-center"
+              >
+                {(
+                  [
+                    { id: 'off', label: 'Off' },
+                    { id: 'shorts', label: 'Converted Shorts Only' },
+                    { id: 'always', label: 'Always' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (settings.defaultTheaterMode || 'off') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ defaultTheaterMode: opt.id })}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-slate-800 text-slate-100 border border-slate-600/80'
+                          : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
               <div>

@@ -10,9 +10,10 @@ const INITIAL_STATE = {
     "disableVideoPreviews": true,
     "showWatchLaterRemoveAction": true,
     "showEndBannerOnEndCards": false,
+    "defaultTheaterMode": "off",
     "popupTimeSavedDisplay": "daily",
     "barTimeSavedDisplay": "daily",
-    "settingsSchemaVersion": 8
+    "settingsSchemaVersion": 9
   },
   "presets": [
     {
@@ -99,6 +100,10 @@ function isValidDisplayMode(val) {
   return val === 'total' || val === 'daily' || val === 'off';
 }
 
+function isValidDefaultTheaterMode(val) {
+  return val === 'off' || val === 'shorts' || val === 'always';
+}
+
 function sanitizeSavedTimeByDay(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -147,15 +152,18 @@ chrome.runtime.onInstalled.addListener(async () => {
         typeof cleanInitialSettings.showEndBannerOnEndCards === 'boolean'
           ? cleanInitialSettings.showEndBannerOnEndCards
           : false,
+      defaultTheaterMode: isValidDefaultTheaterMode(cleanInitialSettings.defaultTheaterMode)
+        ? cleanInitialSettings.defaultTheaterMode
+        : 'off',
       popupTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.popupTimeSavedDisplay)
         ? cleanInitialSettings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.barTimeSavedDisplay)
         ? cleanInitialSettings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 8,
+      settingsSchemaVersion: 9,
     };
-  } else if (prevSchemaVersion < 8) {
+  } else if (prevSchemaVersion < 9) {
     const migratedSettings = {
       ...INITIAL_STATE.settings,
       ...existing.settings,
@@ -175,13 +183,16 @@ chrome.runtime.onInstalled.addListener(async () => {
         typeof existing.settings.showEndBannerOnEndCards === 'boolean'
           ? existing.settings.showEndBannerOnEndCards
           : false,
+      defaultTheaterMode: isValidDefaultTheaterMode(existing.settings.defaultTheaterMode)
+        ? existing.settings.defaultTheaterMode
+        : 'off',
       popupTimeSavedDisplay: isValidDisplayMode(existing.settings.popupTimeSavedDisplay)
         ? existing.settings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(existing.settings.barTimeSavedDisplay)
         ? existing.settings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 8,
+      settingsSchemaVersion: 9,
     };
     delete migratedSettings.autoRememberManualSpeed;
     nextPayload.settings = migratedSettings;

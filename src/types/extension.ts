@@ -19,6 +19,7 @@ export interface ChannelRule {
 
 export type SavedTimeDisplayMode = 'total' | 'daily' | 'off';
 export type PopupSavedTimeDisplayMode = SavedTimeDisplayMode;
+export type DefaultTheaterMode = 'off' | 'shorts' | 'always';
 
 export type SavedTimeByDay = Record<string, number>;
 
@@ -33,6 +34,7 @@ export interface ExtensionSettings {
   disableVideoPreviews: boolean;
   showWatchLaterRemoveAction: boolean;
   showEndBannerOnEndCards?: boolean;
+  defaultTheaterMode?: DefaultTheaterMode;
   popupTimeSavedDisplay?: SavedTimeDisplayMode;
   barTimeSavedDisplay?: SavedTimeDisplayMode;
   settingsSchemaVersion?: number;
@@ -59,6 +61,7 @@ export interface SimulatedVideo {
   summary: string;
   isLiveStream?: boolean;
   initialLiveEdgeSec?: number;
+  isVerticalShort?: boolean;
 }
 
 export interface ExtensionEventLog {

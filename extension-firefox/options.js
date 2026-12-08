@@ -31,15 +31,20 @@
     disableVideoPreviews: true,
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
+    defaultTheaterMode: 'off',
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 8
+    settingsSchemaVersion: 9
   };
 
   function isValidDisplayMode(val) {
     return val === 'total' || val === 'daily' || val === 'off';
+  }
+
+  function isValidDefaultTheaterMode(val) {
+    return val === 'off' || val === 'shorts' || val === 'always';
   }
 
   function sanitizeSavedTimeByDay(raw) {
@@ -97,6 +102,9 @@
         typeof src.showEndBannerOnEndCards === 'boolean'
           ? src.showEndBannerOnEndCards
           : DEFAULT_SETTINGS.showEndBannerOnEndCards,
+      defaultTheaterMode: isValidDefaultTheaterMode(src.defaultTheaterMode)
+        ? src.defaultTheaterMode
+        : DEFAULT_SETTINGS.defaultTheaterMode,
       popupTimeSavedDisplay:
         prevSchema >= 7 && isValidDisplayMode(src.popupTimeSavedDisplay)
           ? src.popupTimeSavedDisplay
@@ -105,7 +113,7 @@
         prevSchema >= 7 && isValidDisplayMode(src.barTimeSavedDisplay)
           ? src.barTimeSavedDisplay
           : 'daily',
-      settingsSchemaVersion: 8,
+      settingsSchemaVersion: 9,
     };
     delete merged.perChannelSpeed;
     delete merged.stopAfterVideo;
@@ -151,7 +159,7 @@
     !stored.savedTimeByDay ||
     typeof stored.savedTimeByDay !== 'object' ||
     !stored.settings ||
-    Number(stored.settings.settingsSchemaVersion) < 8
+    Number(stored.settings.settingsSchemaVersion) < 9
   ) {
     chrome.storage.local
       .set({ settings, savedTimeByDay, timeSavedSince })
@@ -212,6 +220,7 @@
   const toggleBarEl = document.getElementById('toggle-bar');
   const toggleShortsEl = document.getElementById('toggle-shorts');
   const togglePreviewsEl = document.getElementById('toggle-previews');
+  const theaterModeControlsEl = document.getElementById('theater-mode-controls');
 
   // Panel 02 DOM
   const popupModeControlsEl = document.getElementById('popup-mode-controls');
@@ -739,6 +748,9 @@
 
   function renderCollapsedSummaries() {
     if (summary01El) {
+      const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
+        ? settings.defaultTheaterMode
+        : 'off';
       const enabledCount = [
         Boolean(settings.stopAfterVideoEnds),
         settings.convertShortsToWatch !== false,
@@ -750,7 +762,13 @@
       ].filter(Boolean).length;
       const stopTxt = settings.stopAfterVideoEnds ? 'On' : 'Off';
       const barTxt = settings.showInPageControlBar !== false ? 'Shown' : 'Hidden';
-      summary01El.textContent = `${enabledCount}/7 features active · Stop after end: ${stopTxt} · Control bar: ${barTxt}`;
+      const theaterTxt =
+        theaterMode === 'always'
+          ? ' · Theater: Always'
+          : theaterMode === 'shorts'
+            ? ' · Theater: Shorts Only'
+            : '';
+      summary01El.textContent = `${enabledCount}/7 features active · Stop after end: ${stopTxt} · Control bar: ${barTxt}${theaterTxt}`;
     }
 
     if (summary02El) {
@@ -791,12 +809,21 @@
     if (toggleBarEl) toggleBarEl.checked = settings.showInPageControlBar !== false;
     if (toggleWatchLaterEl) toggleWatchLaterEl.checked = settings.showWatchLaterRemoveAction !== false;
     if (toggleEndCardsEl) toggleEndCardsEl.checked = Boolean(settings.showEndBannerOnEndCards);
+    if (theaterModeControlsEl) {
+      const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
+        ? settings.defaultTheaterMode
+        : 'off';
+      theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-theater-mode') === theaterMode);
+      });
+    }
     renderCollapsedSummaries();
   }
 
   const SETTING_STATUS_LABELS = {
     stopAfterVideoEnds: 'Stop Playback After Video Ends',
     convertShortsToWatch: 'Convert Shorts to Standard Player',
+    defaultTheaterMode: 'Default Theater Mode',
     disableVideoPreviews: 'Disable Video Previews',
     perChannelSpeedEnabled: 'Per-Channel Playback Speed',
     showInPageControlBar: 'Show Speed Bar Below Video',
@@ -808,11 +835,23 @@
 
   async function updateSetting(key, val) {
     settings[key] = val;
-    settings.settingsSchemaVersion = 8;
+    settings.settingsSchemaVersion = 9;
     await chrome.storage.local.set({ settings });
     renderToggles();
     renderTimeSavedAnalytics();
-    showStatus(`Updated ${SETTING_STATUS_LABELS[key] || key}: ${typeof val === 'boolean' ? (val ? 'Enabled' : 'Disabled') : val}`);
+    const displayVal =
+      key === 'defaultTheaterMode'
+        ? val === 'always'
+          ? 'Always'
+          : val === 'shorts'
+            ? 'Converted Shorts Only'
+            : 'Off'
+        : typeof val === 'boolean'
+          ? val
+            ? 'Enabled'
+            : 'Disabled'
+          : val;
+    showStatus(`Updated ${SETTING_STATUS_LABELS[key] || key}: ${displayVal}`);
   }
 
   if (toggleStopEl) toggleStopEl.addEventListener('change', () => updateSetting('stopAfterVideoEnds', toggleStopEl.checked));
@@ -822,6 +861,15 @@
   if (toggleBarEl) toggleBarEl.addEventListener('change', () => updateSetting('showInPageControlBar', toggleBarEl.checked));
   if (toggleWatchLaterEl) toggleWatchLaterEl.addEventListener('change', () => updateSetting('showWatchLaterRemoveAction', toggleWatchLaterEl.checked));
   if (toggleEndCardsEl) toggleEndCardsEl.addEventListener('change', () => updateSetting('showEndBannerOnEndCards', toggleEndCardsEl.checked));
+
+  if (theaterModeControlsEl) {
+    theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-theater-mode');
+        if (isValidDefaultTheaterMode(mode)) updateSetting('defaultTheaterMode', mode);
+      });
+    });
+  }
 
   if (popupModeControlsEl) {
     popupModeControlsEl.querySelectorAll('button[data-popup-mode]').forEach((btn) => {

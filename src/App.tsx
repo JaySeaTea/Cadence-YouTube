@@ -111,7 +111,22 @@ function normalizeSettingsSchema(
       typeof raw?.showEndBannerOnEndCards === 'boolean'
         ? raw.showEndBannerOnEndCards
         : false;
-    merged.settingsSchemaVersion = 8;
+  }
+  if (rawVersion < 9) {
+    merged.defaultTheaterMode =
+      raw?.defaultTheaterMode === 'off' ||
+      raw?.defaultTheaterMode === 'shorts' ||
+      raw?.defaultTheaterMode === 'always'
+        ? raw.defaultTheaterMode
+        : 'off';
+    merged.settingsSchemaVersion = 9;
+  }
+  if (
+    merged.defaultTheaterMode !== 'off' &&
+    merged.defaultTheaterMode !== 'shorts' &&
+    merged.defaultTheaterMode !== 'always'
+  ) {
+    merged.defaultTheaterMode = 'off';
   }
   if (
     merged.popupTimeSavedDisplay !== 'total' &&

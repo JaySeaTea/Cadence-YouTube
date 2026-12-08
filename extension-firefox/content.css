@@ -1038,6 +1038,11 @@ html[dark] .cadence-rule-plus {
   outline-offset: 1px;
 }
 
+.cadence-watch-bar .cadence-brand-btn:focus-visible {
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
 .cadence-stopped-banner {
   position: absolute;
   left: clamp(20px, 4.5%, 56px);

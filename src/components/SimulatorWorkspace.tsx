@@ -328,6 +328,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const [watchLaterRemoved, setWatchLaterRemoved] = useState<boolean>(false);
   const [stoppedBannerTier, setStoppedBannerTier] = useState<number>(0);
   const [playerWidthMode, setPlayerWidthMode] = useState<'split' | 'theater'>('split');
+  const [isShortsOriginVideo, setIsShortsOriginVideo] = useState<boolean>(false);
+  const [manualTheaterOverrideVideoId, setManualTheaterOverrideVideoId] = useState<string | null>(
+    null
+  );
   const [displayedBannerReason, setDisplayedBannerReason] = useState<'auto' | 'manual' | 'endcards'>(
     'auto'
   );
@@ -401,6 +405,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       : currentVideo.durationSec;
   const isAdPlaying = !isHomeBrowseMode && adRemainingSec > 0;
   const shortsConvertEnabled = settings.enabled && settings.convertShortsToWatch !== false;
+  const isVerticalViewportStage =
+    !isHomeBrowseMode &&
+    (isShortsOriginVideo || Boolean(currentVideo.isVerticalShort)) &&
+    !isAdPlaying;
 
   const matchedRule = rules.find(
     (r) =>
@@ -463,6 +471,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   useEffect(() => {
     if (unconvertedShortsActive && shortsConvertEnabled) {
       setUnconvertedShortsActive(false);
+      setIsShortsOriginVideo(true);
       triggerToast(`Converted /shorts/${currentVideo.id} → /watch player`, true);
       onAddLog(
         'Auto-converted /shorts/ route to standard Watch player',
@@ -470,6 +479,43 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       );
     }
   }, [unconvertedShortsActive, shortsConvertEnabled, currentVideo.id]);
+
+  useEffect(() => {
+    setManualTheaterOverrideVideoId(null);
+  }, [settings.defaultTheaterMode]);
+
+  useEffect(() => {
+    if (isHomeBrowseMode || !settings.enabled || unconvertedShortsActive) return;
+    const theaterMode = settings.defaultTheaterMode || 'off';
+    if (theaterMode === 'off') return;
+    if (manualTheaterOverrideVideoId === currentVideo.id) return;
+
+    let desiredMode: 'split' | 'theater' | null = null;
+    if (theaterMode === 'always') {
+      desiredMode = 'theater';
+    } else if (theaterMode === 'shorts') {
+      if (isShortsOriginVideo || currentVideo.isVerticalShort) {
+        desiredMode = 'theater';
+      } else if (!isAdPlaying) {
+        desiredMode = 'split';
+      }
+    }
+
+    if (desiredMode && playerWidthMode !== desiredMode) {
+      setPlayerWidthMode(desiredMode);
+    }
+  }, [
+    isHomeBrowseMode,
+    settings.enabled,
+    settings.defaultTheaterMode,
+    currentVideo.id,
+    currentVideo.isVerticalShort,
+    isShortsOriginVideo,
+    isAdPlaying,
+    unconvertedShortsActive,
+    manualTheaterOverrideVideoId,
+    playerWidthMode,
+  ]);
 
   useEffect(() => {
     if (isHomeBrowseMode) {
@@ -596,7 +642,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     overrideMode?: Exclude<PlaylistContextMode, 'youtube_home'>,
     startBehindSec = 0,
     keepShortsUnconverted = false,
-    dvrEnabledOverride?: boolean
+    dvrEnabledOverride?: boolean,
+    shortsOrigin = false
   ) => {
     const nextVid = SIMULATED_VIDEOS[index];
     const wasHome = playlistMode === 'youtube_home';
@@ -626,6 +673,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     setBankedSavedSec(0);
 
     setUnconvertedShortsActive(keepShortsUnconverted);
+    setIsShortsOriginVideo(Boolean(shortsOrigin || nextVid.isVerticalShort));
+    setManualTheaterOverrideVideoId(null);
     setWatchLaterRemoved(false);
     setCurrentVideoIndex(index);
     syncAdRemaining(0);
@@ -1711,9 +1760,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     }
 
     syncTime(target);
-    if (target < activeDurationSec - 0.65) {
+    if (target < activeDurationSec - 1.0) {
       if (stoppedBannerReason !== 'endcards') {
         cancelBannerCopyFade('auto');
+        setStoppedBannerReason('auto');
         setStoppedByCadence(false);
       }
       setAutoAdvancingCountdown(false);
@@ -1725,7 +1775,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const handleOpenSimulatedShort = (index: number) => {
     const targetVid = SIMULATED_VIDEOS[index];
     if (shortsConvertEnabled) {
-      selectVideo(index, true, 'standalone', 0, false);
+      selectVideo(index, true, 'standalone', 0, false, undefined, true);
       triggerToast(`Converted /shorts/ → /watch (${currentVideo ? formatSpeed(resolveRuleSpeed(
         rules.find(
           (r) =>
@@ -1740,7 +1790,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         `Opened "${targetVid.title}" in standard Watch player with full speed & skip deck`
       );
     } else {
-      selectVideo(index, true, 'standalone', 0, true);
+      selectVideo(index, true, 'standalone', 0, true, undefined, true);
       onAddLog(
         `Opened native /shorts/${targetVid.id} (Shorts conversion off)`,
         'Enable "Convert Shorts to Standard Player" in Popup to auto-redirect /shorts/ URLs'
@@ -2392,9 +2442,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
               {!isHomeBrowseMode && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setPlayerWidthMode((prev) => (prev === 'theater' ? 'split' : 'theater'))
-                  }
+                  onClick={() => {
+                    setManualTheaterOverrideVideoId(currentVideo.id);
+                    setPlayerWidthMode((prev) => (prev === 'theater' ? 'split' : 'theater'));
+                  }}
                   className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors cursor-pointer ${
                     playerWidthMode === 'theater'
                       ? 'bg-slate-800 border-slate-600 text-slate-100'
@@ -2565,26 +2616,40 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                 </div>
               )}
               {/* Video Player Viewport */}
-              <div className="relative aspect-video bg-slate-950 select-none overflow-hidden border-b border-slate-800/80">
-                {!imgErrors[currentVideo.id] ? (
-                  <img
-                    src={currentVideo.thumbnailUrl}
-                    alt={`${currentVideo.title} by ${currentVideo.channelName}`}
-                    referrerPolicy="no-referrer"
-                    onError={() =>
-                      setImgErrors((prev) => ({ ...prev, [currentVideo.id]: true }))
-                    }
-                    className={`w-full h-full object-cover transition-transform duration-300 ${
-                      isPlaying ? 'scale-[1.015]' : 'scale-100 opacity-90'
-                    }`}
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-300 px-6 text-center">
-                    <Play className="w-10 h-10 text-red-500 mb-3" />
-                    <p className="text-sm font-medium">{currentVideo.title}</p>
-                    <p className="text-xs text-slate-400 mt-1">{currentVideo.channelName}</p>
-                  </div>
-                )}
+              <div
+                className={`relative select-none overflow-hidden border-b border-slate-800/80 bg-slate-950 ${
+                  isVerticalViewportStage && playerWidthMode === 'split'
+                    ? 'aspect-[9/11] max-h-[520px] w-full'
+                    : 'aspect-video w-full'
+                }`}
+              >
+                <div
+                  className={`h-full mx-auto relative overflow-hidden ${
+                    isVerticalViewportStage && playerWidthMode === 'theater'
+                      ? 'aspect-[9/16] bg-black'
+                      : 'w-full'
+                  }`}
+                >
+                  {!imgErrors[currentVideo.id] ? (
+                    <img
+                      src={currentVideo.thumbnailUrl}
+                      alt={`${currentVideo.title} by ${currentVideo.channelName}`}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setImgErrors((prev) => ({ ...prev, [currentVideo.id]: true }))
+                      }
+                      className={`w-full h-full object-cover transition-transform duration-300 ${
+                        isPlaying ? 'scale-[1.015]' : 'scale-100 opacity-90'
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-300 px-6 text-center">
+                      <Play className="w-10 h-10 text-red-500 mb-3" />
+                      <p className="text-sm font-medium">{currentVideo.title}</p>
+                      <p className="text-xs text-slate-400 mt-1">{currentVideo.channelName}</p>
+                    </div>
+                  )}
+                </div>
 
                 {/* Measured Contrast Scrim */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35 pointer-events-none" />
@@ -3000,8 +3065,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         }
 
                         syncTime(targetTime);
-                        if (stoppedBannerReason !== 'endcards') {
+                        if (targetTime < activeDurationSec - 1.0 && stoppedBannerReason !== 'endcards') {
                           cancelBannerCopyFade('auto');
+                          setStoppedBannerReason('auto');
                           setStoppedByCadence(false);
                         }
                         setAutoAdvancingCountdown(false);
@@ -3381,8 +3447,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
                       <button
                         type="button"
-                        onClick={onNavigateToRules}
-                        className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        onClick={(e) => {
+                          if (e.detail > 0) e.currentTarget.blur();
+                          onNavigateToRules();
+                        }}
+                        className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         title="Cadence - YouTube at your speed · Click to manage Channel Rules"
                       >
                         <CadenceEmblem className="w-4 h-4 shrink-0" />
