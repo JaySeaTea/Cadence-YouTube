@@ -18,6 +18,7 @@ body:
         - Watch Later Playlist (list=WL)
         - Saved / Creator Playlist (list=...)
         - YouTube Shorts (/shorts/...)
+        - Livestream / Livestream DVR
         - YouTube Home / Channel / Subscriptions Feed
         - Extension Toolbar Popup
         - Extension Options Page (All Channel Rules)
@@ -67,8 +68,8 @@ body:
     id: version
     attributes:
       label: Cadence Version
-      placeholder: v1.6.2
-      value: v1.6.2
+      placeholder: v1.7.3
+      value: v1.7.3
 
   - type: textarea
     id: logs-or-screenshots
