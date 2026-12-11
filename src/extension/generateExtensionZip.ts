@@ -9445,11 +9445,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   box-sizing: border-box;
-  margin: 4px 0 10px 0;
-  padding: 10px 14px;
+  margin: 2px 0 6px 0;
+  padding: 8px 14px 7px;
   border-radius: 12px;
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
@@ -9463,7 +9463,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 }
 
 .cadence-watch-bar.is-collapsed {
-  padding: 6px 12px;
+  padding: 5px 12px 4px;
   gap: 0;
 }
 
@@ -9514,7 +9514,7 @@ html[dark] .cadence-watch-bar.is-collapsed {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
   font-size: 11.5px;
   white-space: nowrap;
@@ -9780,7 +9780,7 @@ html[dark] .cadence-collapse-btn:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 26px;
+  min-height: 24px;
   font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
@@ -9943,7 +9943,7 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: 6px;
   border-top: 1px solid rgba(148, 163, 184, 0.2);
 }
 

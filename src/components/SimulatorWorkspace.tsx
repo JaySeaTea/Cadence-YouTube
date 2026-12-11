@@ -3363,8 +3363,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     }}
                     className={`relative w-full rounded-xl bg-[#0B0F19] border border-slate-700/90 [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85 ${
                       watchBarCollapsed
-                        ? 'px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
-                        : 'px-3.5 pb-2.5 pt-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+                        ? 'px-3 pt-[5px] pb-1 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
+                        : 'px-3.5 pt-2 pb-[7px] shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
                     }`}
                   >
                     {/* Fading Cadence-Red Top Edge Accent Line */}
@@ -3395,7 +3395,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     {watchBarCollapsed ? (
                       <div
                         ref={compactRowRef}
-                        className="relative flex flex-nowrap items-center justify-between gap-2 min-h-[26px] overflow-hidden"
+                        className="relative flex flex-nowrap items-center justify-between gap-2 min-h-6 overflow-hidden"
                       >
                         <div
                           data-compact-left
@@ -3821,7 +3821,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     {/* Row 1: Speed Source + Telemetry (Left) & Collision-Aware Brand Signature (Right) */}
                     <div
                       ref={row1Ref}
-                      className="relative flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/95"
+                      className="relative flex items-center justify-between gap-2 pb-1 border-b border-slate-800/95"
                     >
                       <span
                         ref={brandFullSizerRef}
@@ -4026,7 +4026,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     {/* Row 2: Quick Speed Presets (Left) & Recessed Seek Capsules + Manual Stop (Right) */}
                     <div
                       ref={row2Ref}
-                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-2"
+                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-1.5"
                     >
                       <span
                         ref={stopLabelSizerRef}
@@ -4208,7 +4208,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     {/* Row 3: Fine ±0.05 Capsule + Reset + VOD Saved Time (Left) & Global Readout + Sky-Accented Rule Slot (Right) */}
                     <div
                       ref={row3Ref}
-                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-800/80"
+                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-1.5 mt-1.5 border-t border-slate-800/80"
                     >
                       {barSavedMode !== 'off' && (
                         <span

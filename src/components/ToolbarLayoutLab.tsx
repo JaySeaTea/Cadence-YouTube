@@ -1002,7 +1002,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         ref={attachMeasureRefs ? barContainerRef : undefined}
         className={`relative overflow-hidden w-full rounded-xl ${
           isV180
-            ? 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pb-2.5 pt-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+            ? 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pt-2 pb-[7px] shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
             : 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pb-2.5 pt-3'
         } text-xs text-slate-100`}
       >
@@ -1034,8 +1034,8 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         {/* ROW 1: Source · Speed · Remaining | Brand + Collapse Toggle */}
         <div
           ref={attachMeasureRefs ? row1ContainerRef : undefined}
-          className={`flex items-center justify-between gap-2 pb-1.5 border-b ${
-            isV180 ? 'border-slate-800/95' : 'border-white/[0.06]'
+          className={`flex items-center justify-between gap-2 border-b ${
+            isV180 ? 'pb-1 border-slate-800/95' : 'pb-1.5 border-white/[0.06]'
           } whitespace-nowrap overflow-hidden`}
         >
           <div
@@ -1055,7 +1055,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         </div>
 
         {/* ROW 2: Presets Well (Left) | Seek Capsules + Stop (Right) */}
-        <div className="flex flex-nowrap items-center justify-between gap-2 pt-2">
+        <div className={`flex flex-nowrap items-center justify-between gap-2 ${isV180 ? 'pt-1.5' : 'pt-2'}`}>
           <div className="inline-flex items-center gap-1 shrink-0">
             {presets.map((spd) => {
               const active = !isAd && Math.abs(effectiveSpeed - spd) < 0.015;
@@ -1155,8 +1155,8 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
 
         {/* ROW 3: Fine Steppers + Reset + Video Saved (Left) | Global Saved + Rule Slot (Right) */}
         <div
-          className={`flex flex-nowrap items-center justify-between gap-2 pt-2 mt-2 border-t ${
-            isV180 ? 'border-slate-800/80' : 'border-white/[0.05]'
+          className={`flex flex-nowrap items-center justify-between gap-2 border-t ${
+            isV180 ? 'pt-1.5 mt-1.5 border-slate-800/80' : 'pt-2 mt-2 border-white/[0.05]'
           }`}
         >
           <div className="inline-flex items-center gap-1.5 shrink-0">
@@ -1294,7 +1294,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         ref={attachMeasureRefs ? barContainerRef : undefined}
         className={`relative overflow-hidden w-full rounded-xl ${
           isV180
-            ? 'bg-[#0B0F19] border border-slate-700/90 px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
+            ? 'bg-[#0B0F19] border border-slate-700/90 px-3 pt-[5px] pb-1 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
             : 'bg-[#0B0F19] border border-slate-700/90 px-3 py-1.5'
         } text-xs text-slate-100`}
       >
@@ -1310,7 +1310,9 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
 
         <div
           ref={compactRowRef}
-          className="relative flex flex-nowrap items-center justify-between gap-2 min-h-[26px] overflow-hidden"
+          className={`relative flex flex-nowrap items-center justify-between gap-2 ${
+            isV180 ? 'min-h-6' : 'min-h-[26px]'
+          } overflow-hidden`}
         >
           {/* Left Telemetry Cluster */}
           <div data-compact-left className="flex items-center gap-1.5 min-w-0 overflow-hidden">
@@ -1922,7 +1924,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                     <>
                       <div>
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-                          <span>EXPANDED STATE (3-ROW FULL DECK · ~104px)</span>
+                          <span>EXPANDED STATE (3-ROW FULL DECK · {isV180 ? '~113px' : '~128px'})</span>
                           <span>
                             {isV180 ? 'v1.8.0 Options-Matched Tokens' : 'v1.7.3 Baseline'}
                           </span>
@@ -1931,7 +1933,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                       </div>
                       <div>
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-                          <span>COLLAPSED STATE (1-ROW STATUS STRIP · ~38px)</span>
+                          <span>COLLAPSED STATE (1-ROW STATUS STRIP · {isV180 ? '~35px' : '~40px'})</span>
                           <span>Identical font sizes, capsule wells &amp; semantic colors</span>
                         </div>
                         {renderCollapsedWatchDeck(false)}
