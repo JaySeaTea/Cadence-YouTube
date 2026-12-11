@@ -11,9 +11,10 @@ const INITIAL_STATE = {
     "showWatchLaterRemoveAction": true,
     "showEndBannerOnEndCards": false,
     "defaultTheaterMode": "off",
+    "watchBarCollapsed": false,
     "popupTimeSavedDisplay": "daily",
     "barTimeSavedDisplay": "daily",
-    "settingsSchemaVersion": 9
+    "settingsSchemaVersion": 10
   },
   "presets": [
     {
@@ -155,15 +156,19 @@ chrome.runtime.onInstalled.addListener(async () => {
       defaultTheaterMode: isValidDefaultTheaterMode(cleanInitialSettings.defaultTheaterMode)
         ? cleanInitialSettings.defaultTheaterMode
         : 'off',
+      watchBarCollapsed:
+        typeof cleanInitialSettings.watchBarCollapsed === 'boolean'
+          ? cleanInitialSettings.watchBarCollapsed
+          : false,
       popupTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.popupTimeSavedDisplay)
         ? cleanInitialSettings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.barTimeSavedDisplay)
         ? cleanInitialSettings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 9,
+      settingsSchemaVersion: 10,
     };
-  } else if (prevSchemaVersion < 9) {
+  } else if (prevSchemaVersion < 10) {
     const migratedSettings = {
       ...INITIAL_STATE.settings,
       ...existing.settings,
@@ -186,13 +191,17 @@ chrome.runtime.onInstalled.addListener(async () => {
       defaultTheaterMode: isValidDefaultTheaterMode(existing.settings.defaultTheaterMode)
         ? existing.settings.defaultTheaterMode
         : 'off',
+      watchBarCollapsed:
+        typeof existing.settings.watchBarCollapsed === 'boolean'
+          ? existing.settings.watchBarCollapsed
+          : false,
       popupTimeSavedDisplay: isValidDisplayMode(existing.settings.popupTimeSavedDisplay)
         ? existing.settings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(existing.settings.barTimeSavedDisplay)
         ? existing.settings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 9,
+      settingsSchemaVersion: 10,
     };
     delete migratedSettings.autoRememberManualSpeed;
     nextPayload.settings = migratedSettings;

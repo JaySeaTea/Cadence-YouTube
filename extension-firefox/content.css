@@ -16,6 +16,11 @@
   color: inherit;
 }
 
+.cadence-watch-bar.is-collapsed {
+  padding: 5px 10px;
+  gap: 0;
+}
+
 .cadence-watch-bar::before {
   content: '';
   position: absolute;
@@ -127,8 +132,15 @@ html[dark] .cadence-ad-paused-note {
   color: rgba(252, 211, 77, 0.92);
 }
 
-.cadence-brand-btn {
+.cadence-row-top-right {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cadence-brand-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -206,6 +218,136 @@ html[dark] .cadence-brand-tagline {
 .cadence-brand-btn.is-tagline-collapsed .cadence-brand-sep,
 .cadence-brand-btn.is-tagline-collapsed .cadence-brand-tagline {
   display: none;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-emblem-only .cadence-brand-name {
+  display: none;
+}
+
+.cadence-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(71, 85, 105, 0.88);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+html[dark] .cadence-collapse-btn {
+  color: rgba(203, 213, 225, 0.84);
+}
+
+.cadence-collapse-btn:hover {
+  background: rgba(148, 163, 184, 0.2);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #0f172a;
+}
+
+html[dark] .cadence-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.cadence-collapse-icon {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.cadence-row-compact {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cadence-compact-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cadence-row-compact .cadence-ad-paused-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadence-source-short {
+  display: none;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-abbreviated .cadence-source-full {
+  display: none;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-abbreviated .cadence-source-short {
+  display: inline;
+}
+
+.cadence-compact-saved-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cadence-watch-bar.is-collapsed .cadence-saved-time {
+  margin-left: 0;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-saved-hidden .cadence-compact-saved-wrap {
+  display: none !important;
+}
+
+.cadence-compact-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.cadence-compact-steppers,
+.cadence-compact-seek-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cadence-seek-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+}
+
+.cadence-row-compact.is-stop-compact .cadence-manual-stop-label {
+  display: none;
+}
+
+.cadence-row-compact.is-stop-compact .cadence-manual-stop-btn {
+  padding: 3px 6px;
+  gap: 0;
 }
 
 .cadence-row-mid {
@@ -770,9 +912,11 @@ html[dark] .cadence-rule-plus {
 
 .cadence-speed-chip.is-live-blocked:not(.active):hover,
 .cadence-step-chip.is-live-blocked:hover,
+.cadence-seek-capsule.is-live-blocked:hover,
 .cadence-speed-chip.is-ad-blocked:hover,
 .cadence-step-chip.is-ad-blocked:hover,
 .cadence-reset-chip.is-ad-blocked:hover,
+.cadence-seek-capsule.is-ad-blocked:hover,
 .cadence-manual-stop-btn.is-ad-blocked:hover,
 .cadence-rule-action-btn.is-ad-blocked:hover {
   opacity: 0.68;
@@ -1038,7 +1182,8 @@ html[dark] .cadence-rule-plus {
   outline-offset: 1px;
 }
 
-.cadence-watch-bar .cadence-brand-btn:focus-visible {
+.cadence-watch-bar .cadence-brand-btn:focus-visible,
+.cadence-watch-bar .cadence-collapse-btn:focus-visible {
   outline-offset: -1px;
   border-radius: 4px;
 }

@@ -228,15 +228,19 @@ chrome.runtime.onInstalled.addListener(async () => {
       defaultTheaterMode: isValidDefaultTheaterMode(cleanInitialSettings.defaultTheaterMode)
         ? cleanInitialSettings.defaultTheaterMode
         : 'off',
+      watchBarCollapsed:
+        typeof cleanInitialSettings.watchBarCollapsed === 'boolean'
+          ? cleanInitialSettings.watchBarCollapsed
+          : false,
       popupTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.popupTimeSavedDisplay)
         ? cleanInitialSettings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(cleanInitialSettings.barTimeSavedDisplay)
         ? cleanInitialSettings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 9,
+      settingsSchemaVersion: 10,
     };
-  } else if (prevSchemaVersion < 9) {
+  } else if (prevSchemaVersion < 10) {
     const migratedSettings = {
       ...INITIAL_STATE.settings,
       ...existing.settings,
@@ -259,13 +263,17 @@ chrome.runtime.onInstalled.addListener(async () => {
       defaultTheaterMode: isValidDefaultTheaterMode(existing.settings.defaultTheaterMode)
         ? existing.settings.defaultTheaterMode
         : 'off',
+      watchBarCollapsed:
+        typeof existing.settings.watchBarCollapsed === 'boolean'
+          ? existing.settings.watchBarCollapsed
+          : false,
       popupTimeSavedDisplay: isValidDisplayMode(existing.settings.popupTimeSavedDisplay)
         ? existing.settings.popupTimeSavedDisplay
         : 'daily',
       barTimeSavedDisplay: isValidDisplayMode(existing.settings.barTimeSavedDisplay)
         ? existing.settings.barTimeSavedDisplay
         : 'daily',
-      settingsSchemaVersion: 9,
+      settingsSchemaVersion: 10,
     };
     delete migratedSettings.autoRememberManualSpeed;
     nextPayload.settings = migratedSettings;
@@ -5553,6 +5561,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     '<path d="M12 4L4 12"/>' +
     '</svg>';
 
+  const CHEVRON_UP_ICON_SVG =
+    '<svg class="cadence-collapse-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 10L8 6L12 10"/>' +
+    '</svg>';
+
+  const CHEVRON_DOWN_ICON_SVG =
+    '<svg class="cadence-collapse-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 6L8 10L12 6"/>' +
+    '</svg>';
+
   function disconnectBarResizeObserver() {
     if (barResizeObserver) {
       try {
@@ -6598,10 +6616,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   function syncRow1BrandCollapse(bar) {
-    if (!bar) return;
+    if (!bar || bar.classList.contains('is-collapsed')) return;
     const rowTop = bar.querySelector('.cadence-row-top');
     const leftEl = bar.querySelector('.cadence-row-top-left');
     const brandBtn = bar.querySelector('.cadence-brand-btn');
+    const collapseBtn = bar.querySelector('.cadence-collapse-btn');
     const sizerEl = bar.querySelector('.cadence-brand-sizer');
     if (!rowTop || !leftEl || !brandBtn) return;
 
@@ -6612,12 +6631,48 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const fullBrandWidth = Math.ceil(
       (sizerEl && sizerEl.getBoundingClientRect().width) || 206
     );
-    const shouldCollapse = leftWidth + fullBrandWidth + 16 > availableWidth;
+    const collapseWidth = collapseBtn
+      ? Math.ceil(collapseBtn.getBoundingClientRect().width) + 6
+      : 28;
+    const shouldCollapse = leftWidth + fullBrandWidth + collapseWidth + 16 > availableWidth;
     brandBtn.classList.toggle('is-tagline-collapsed', shouldCollapse);
   }
 
+  function syncCompactBarLayout(bar) {
+    if (!bar || !bar.classList.contains('is-collapsed')) return;
+    const compactRow = bar.querySelector('.cadence-row-compact');
+    const brandBtn = bar.querySelector('.cadence-brand-btn');
+    const savedEl = bar.querySelector('.cadence-saved-time');
+    if (!compactRow || !brandBtn) return;
+
+    const availableWidth = compactRow.clientWidth;
+    if (availableWidth <= 0) return;
+
+    const hasSavedVisible = Boolean(savedEl && savedEl.style.display !== 'none');
+    let chosenTier = 4;
+
+    const applyTierClasses = (tier) => {
+      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 1);
+      bar.classList.toggle('is-compact-saved-hidden', tier >= 2);
+      compactRow.classList.toggle('is-stop-compact', tier >= 3);
+      bar.classList.toggle('is-compact-abbreviated', tier >= 3);
+      bar.classList.toggle('is-compact-emblem-only', tier >= 4);
+    };
+
+    for (let tier = 0; tier <= 4; tier++) {
+      if (tier === 2 && !hasSavedVisible) continue;
+      applyTierClasses(tier);
+      if (compactRow.scrollWidth <= availableWidth + 1) {
+        chosenTier = tier;
+        break;
+      }
+    }
+
+    applyTierClasses(chosenTier);
+  }
+
   function syncRow3SavedReadoutCollapse(bar) {
-    if (!bar) return;
+    if (!bar || bar.classList.contains('is-collapsed')) return;
     const rowBot = bar.querySelector('.cadence-row-bot');
     const fineGroup = bar.querySelector('.cadence-fine-group');
     const ruleSlot = bar.querySelector('.cadence-rule-slot');
@@ -6644,7 +6699,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   function syncRow2StopCollapse(bar) {
-    if (!bar) return;
+    if (!bar || bar.classList.contains('is-collapsed')) return;
     const rowMid = bar.querySelector('.cadence-row-mid');
     const btnsEl = bar.querySelector('.cadence-bar-buttons');
     const seekGroup = bar.querySelector('.cadence-seek-group');
@@ -6668,12 +6723,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   function ensureBarResizeObserver(bar) {
     disconnectBarResizeObserver();
     if (!bar || typeof ResizeObserver === 'undefined') return;
+    const isCollapsed = bar.classList.contains('is-collapsed');
     barResizeObserver = new ResizeObserver(() => {
+      if (bar.classList.contains('is-collapsed')) {
+        syncCompactBarLayout(bar);
+        return;
+      }
       syncRow1BrandCollapse(bar);
       syncRow2StopCollapse(bar);
       syncRow3SavedReadoutCollapse(bar);
     });
     barResizeObserver.observe(bar);
+    if (isCollapsed) {
+      const compactRow = bar.querySelector('.cadence-row-compact');
+      if (compactRow) barResizeObserver.observe(compactRow);
+      return;
+    }
     const rowTop = bar.querySelector('.cadence-row-top');
     const leftEl = bar.querySelector('.cadence-row-top-left');
     const rowMid = bar.querySelector('.cadence-row-mid');
@@ -6774,15 +6839,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   function applySavedTimeModelToBar(bar, savedModel) {
     if (!bar) return;
     const savedEl = bar.querySelector('.cadence-saved-time');
+    const compactSavedWrap = bar.querySelector('.cadence-compact-saved-wrap');
     if (!savedEl) return;
 
     if (!savedModel || !savedModel.visible || !savedModel.text) {
       if (savedEl.style.display !== 'none') {
         savedEl.style.display = 'none';
       }
+      if (compactSavedWrap && compactSavedWrap.style.display !== 'none') {
+        compactSavedWrap.style.display = 'none';
+      }
       return;
     }
 
+    if (compactSavedWrap && compactSavedWrap.style.display !== 'inline-flex') {
+      compactSavedWrap.style.display = 'inline-flex';
+    }
     if (savedEl.style.display !== 'inline-block') {
       savedEl.style.display = 'inline-block';
     }
@@ -6841,6 +6913,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const displayedBarRate = adActive ? 1.0 : effectiveSpeed;
     const durMode = adActive ? 'ad' : computeDurationSlotModel().mode;
     return [
+      state.settings && state.settings.watchBarCollapsed ? 'collapsed' : 'expanded',
       adActive ? 'ad' : liveStreamActive ? (liveAtHead ? 'live-head' : 'live-dvr') : 'vod',
       dvrUnsupported ? 'nodvr' : 'dvr',
       durMode,
@@ -6869,7 +6942,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     applyDurationModelToBar(bar, computeDurationSlotModel());
     applySavedTimeModelToBar(bar, computeSavedTimeModel());
     applyGlobalSavedTimeToBar(bar);
-    syncRow1BrandCollapse(bar);
+    if (bar.classList.contains('is-collapsed')) {
+      syncCompactBarLayout(bar);
+    } else {
+      syncRow1BrandCollapse(bar);
+    }
     syncManualStopButtonInPlace();
   }
 
@@ -6932,7 +7009,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
     if (btn.title !== nextTitle) btn.title = nextTitle;
     btn.setAttribute('aria-label', resumeMode ? 'Resume playback' : 'Manual Stop');
-    syncRow2StopCollapse(bar);
+    if (bar.classList.contains('is-collapsed')) {
+      syncCompactBarLayout(bar);
+    } else {
+      syncRow2StopCollapse(bar);
+    }
   }
 
   function pushConfigToBridge(targetSpeed, showOnBadge = true) {
@@ -7073,8 +7154,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const bar = document.getElementById('cadence-watch-bar');
       if (bar) {
-        syncRow1BrandCollapse(bar);
-        syncRow2StopCollapse(bar);
+        if (bar.classList.contains('is-collapsed')) {
+          syncCompactBarLayout(bar);
+        } else {
+          syncRow1BrandCollapse(bar);
+          syncRow2StopCollapse(bar);
+          syncRow3SavedReadoutCollapse(bar);
+        }
       }
     },
     { passive: true, signal: lifecycleSignal }
@@ -7768,8 +7854,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     clearBarMountRetry();
 
     const bar = document.createElement('div');
+    const isCollapsed = Boolean(state.settings && state.settings.watchBarCollapsed);
     bar.id = 'cadence-watch-bar';
-    bar.className = 'cadence-watch-bar';
+    bar.className = isCollapsed ? 'cadence-watch-bar is-collapsed' : 'cadence-watch-bar';
     bar.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
 
     clearSessionOverrideIfMatchesBaseline(currentChannel);
@@ -7799,6 +7886,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ? 'Session Override'
           : matchedRule
             ? 'Channel Rule'
+            : 'Default';
+    const shortModePrefix = adActive
+      ? 'Ad'
+      : isLiveStream
+        ? 'Live'
+        : isSessionActive
+          ? 'Session'
+          : matchedRule
+            ? 'Rule'
             : 'Default';
     const displayedBarRate = adActive ? 1.0 : effectiveSpeed;
     const tooltip = adActive
@@ -7857,9 +7953,105 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const seekBackwardBlocked = adActive || dvrUnsupported;
     const seekForwardBlocked = adActive || liveAtHead || dvrUnsupported;
 
+    const autoStopped = !adActive && isAutoStoppedDisabled();
+    const resumeReady = !adActive && !autoStopped && isManualResumeReady();
+    const stopMode = adActive ? 'ad' : autoStopped ? 'auto-stopped' : resumeReady ? 'play' : 'stop';
+    const stopTitle = adActive
+      ? 'Stop locked during ad'
+      : autoStopped
+        ? 'Playback already stopped at video end (Autoplay prevented)'
+        : resumeReady
+          ? 'Resume playback from stopped position (Cadence Play)'
+          : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
+    const stopBtnHtml = \`
+      <button type="button" data-stop-mode="\${stopMode}" class="cadence-manual-stop-btn\${adActive ? ' is-ad-blocked' : resumeReady ? ' is-resume-play' : ''}"\${adActive ? ' aria-disabled="true"' : ''}\${autoStopped ? ' disabled' : ''} title="\${stopTitle}" aria-label="\${resumeReady ? 'Resume playback' : 'Manual Stop'}">
+        \${resumeReady ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}
+        <span class="cadence-manual-stop-label">\${resumeReady ? 'Play' : 'Stop'}</span>
+      </button>\`;
+
+    const brandRightHtml = \`
+      <div class="cadence-row-top-right">
+        <button type="button" class="cadence-brand-btn" title="Cadence - YouTube at your speed (Click to open All Cadence Options)">
+          \${CADENCE_EMBLEM_SVG}
+          <span class="cadence-brand-name">Cadence</span>
+          <span class="cadence-brand-sep" aria-hidden="true"></span>
+          <span class="cadence-brand-tagline">YOUTUBE AT YOUR SPEED</span>
+        </button>
+        <button type="button" class="cadence-collapse-btn" title="\${isCollapsed ? 'Expand full Cadence toolbar' : 'Minimize Cadence toolbar'}" aria-label="\${isCollapsed ? 'Expand Cadence toolbar' : 'Minimize Cadence toolbar'}" aria-expanded="\${isCollapsed ? 'false' : 'true'}">
+          \${isCollapsed ? CHEVRON_DOWN_ICON_SVG : CHEVRON_UP_ICON_SVG}
+        </button>
+      </div>\`;
+
     bar.setAttribute('data-bar-ui-mode', computeBarUiModeSignature());
 
-    bar.innerHTML = \`
+    if (isCollapsed) {
+      bar.innerHTML = \`
+        <span class="cadence-brand-sizer" aria-hidden="true">
+          \${CADENCE_EMBLEM_SVG}
+          <span class="cadence-brand-name">Cadence</span>
+          <span class="cadence-brand-sep"></span>
+          <span class="cadence-brand-tagline">YOUTUBE AT YOUR SPEED</span>
+        </span>
+        <span class="cadence-manual-stop-sizer" aria-hidden="true">Stop</span>
+
+        <div class="cadence-row-compact">
+          <div class="cadence-compact-left">
+            <span class="cadence-source-readout \${adActive || isSessionActive ? 'is-highlighted' : ''}" title="\${tooltip}">
+              <span class="cadence-source-full">\${modePrefix}</span>
+              <span class="cadence-source-short">\${shortModePrefix}</span>
+              <span aria-hidden="true">·</span>
+              <span class="cadence-rate-grid">
+                <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
+                <strong class="cadence-rate-value">\${formatCompactSpeed(displayedBarRate)}×</strong>
+              </span>
+            </span>
+            \${
+              adActive
+                ? \`
+            <span class="cadence-bar-divider" aria-hidden="true"></span>
+            <span class="cadence-ad-paused-note" title="Controls paused until ad ends">Controls paused until ad ends</span>
+            \`
+                : \`
+            <span class="cadence-remaining-wrap" style="display:none;">
+              <span class="cadence-bar-divider" aria-hidden="true"></span>
+              <button type="button" class="cadence-remaining-slot" disabled>
+                <span class="cadence-live-dot" aria-hidden="true" style="display:none;"></span>
+                <span class="cadence-remaining-warn-icon" aria-hidden="true" style="display:none;">\${WARNING_ICON_SVG}</span>
+                <span class="cadence-remaining-time-grid">
+                  <span class="cadence-remaining-sizer" aria-hidden="true"></span>
+                  <span class="cadence-remaining-time"></span>
+                </span>
+              </button>
+            </span>
+            <span class="cadence-compact-saved-wrap" style="display:none;">
+              <span class="cadence-bar-divider" aria-hidden="true"></span>
+              <span class="cadence-saved-time" style="display:none;"></span>
+            </span>
+            \`
+            }
+          </div>
+
+          <div class="cadence-compact-controls">
+            <div class="cadence-compact-steppers">
+              <button type="button" data-step="-0.05" class="cadence-step-chip\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
+              <button type="button" data-step="0.05" class="cadence-step-chip\${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"\${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
+            </div>
+            <div class="cadence-compact-seek-group">
+              <div class="cadence-seek-capsule\${adActive ? ' is-ad-blocked' : dvrUnsupported ? ' is-live-blocked' : ''}">
+                <button type="button" data-seek="-10" class="cadence-seek-btn cadence-seek-btn-icon"\${seekBackwardBlocked ? ' aria-disabled="true"' : ''} title="\${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : 'Replay 10 seconds'}" aria-label="Replay 10 seconds">\${REPLAY_ICON_SVG}<span>10</span></button>
+              </div>
+              <div class="cadence-seek-capsule\${adActive ? ' is-ad-blocked' : liveAtHead || dvrUnsupported ? ' is-live-blocked' : ''}">
+                <button type="button" data-seek="10" class="cadence-seek-btn cadence-seek-btn-icon"\${seekForwardBlocked ? ' aria-disabled="true"' : ''} title="\${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : liveAtHead ? 'Stream is currently at live end' : 'Skip ahead 10 seconds'}" aria-label="Skip ahead 10 seconds"><span>10</span>\${SKIP_ICON_SVG}</button>
+              </div>
+            </div>
+            \${stopBtnHtml}
+          </div>
+
+          \${brandRightHtml}
+        </div>
+      \`;
+    } else {
+      bar.innerHTML = \`
       <span class="cadence-brand-sizer" aria-hidden="true">
         \${CADENCE_EMBLEM_SVG}
         <span class="cadence-brand-name">Cadence</span>
@@ -7898,12 +8090,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         </div>
 
-        <button type="button" class="cadence-brand-btn" title="Cadence - YouTube at your speed (Click to open All Cadence Options)">
-          \${CADENCE_EMBLEM_SVG}
-          <span class="cadence-brand-name">Cadence</span>
-          <span class="cadence-brand-sep" aria-hidden="true"></span>
-          <span class="cadence-brand-tagline">YOUTUBE AT YOUR SPEED</span>
-        </button>
+        \${brandRightHtml}
       </div>
 
       <div class="cadence-row-mid">
@@ -7956,23 +8143,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               .join('')}
             <span class="cadence-seek-icon-cell" title="Skip ahead seconds" aria-hidden="true">\${SKIP_ICON_SVG}</span>
           </div>
-          \${(() => {
-            const autoStopped = !adActive && isAutoStoppedDisabled();
-            const resumeReady = !adActive && !autoStopped && isManualResumeReady();
-            const stopMode = adActive ? 'ad' : autoStopped ? 'auto-stopped' : resumeReady ? 'play' : 'stop';
-            const stopTitle = adActive
-              ? 'Stop locked during ad'
-              : autoStopped
-                ? 'Playback already stopped at video end (Autoplay prevented)'
-                : resumeReady
-                  ? 'Resume playback from stopped position (Cadence Play)'
-                  : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
-            return \`
-          <button type="button" data-stop-mode="\${stopMode}" class="cadence-manual-stop-btn\${adActive ? ' is-ad-blocked' : resumeReady ? ' is-resume-play' : ''}"\${adActive ? ' aria-disabled="true"' : ''}\${autoStopped ? ' disabled' : ''} title="\${stopTitle}" aria-label="\${resumeReady ? 'Resume playback' : 'Manual Stop'}">
-            \${resumeReady ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}
-            <span class="cadence-manual-stop-label">\${resumeReady ? 'Play' : 'Stop'}</span>
-          </button>\`;
-          })()}
+          \${stopBtnHtml}
         </div>
       </div>
 
@@ -7996,6 +8167,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         </div>
       </div>
     \`;
+    }
 
     if (!adActive) {
       applyDurationModelToBar(bar, durationModel);
@@ -8030,6 +8202,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return;
           }
           safeSendMessage({ type: 'CADENCE_OPEN_OPTIONS' });
+        },
+        { signal: lifecycleSignal }
+      );
+    }
+
+    const collapseBtn = bar.querySelector('.cadence-collapse-btn');
+    if (collapseBtn) {
+      collapseBtn.addEventListener(
+        'click',
+        async (e) => {
+          if (e && e.detail > 0 && typeof collapseBtn.blur === 'function') {
+            collapseBtn.blur();
+          }
+          const nextCollapsed = !(state.settings && state.settings.watchBarCollapsed);
+          state.settings = {
+            ...state.settings,
+            watchBarCollapsed: nextCollapsed,
+            settingsSchemaVersion: 10,
+          };
+          renderInPageBar();
+          if (barToastVisible) {
+            positionBarToast();
+          }
+          await safeStorageSet({ settings: { ...state.settings } });
         },
         { signal: lifecycleSignal }
       );
@@ -8236,10 +8432,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     ensureBarResizeObserver(bar);
-    syncRow1BrandCollapse(bar);
-    syncRow2StopCollapse(bar);
-    syncRow3SavedReadoutCollapse(bar);
-
+    if (isCollapsed) {
+      syncCompactBarLayout(bar);
+    } else {
+      syncRow1BrandCollapse(bar);
+      syncRow2StopCollapse(bar);
+      syncRow3SavedReadoutCollapse(bar);
+    }
     if (barToastVisible) {
       positionBarToast();
     }
@@ -9225,6 +9424,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   color: inherit;
 }
 
+.cadence-watch-bar.is-collapsed {
+  padding: 5px 10px;
+  gap: 0;
+}
+
 .cadence-watch-bar::before {
   content: '';
   position: absolute;
@@ -9336,8 +9540,15 @@ html[dark] .cadence-ad-paused-note {
   color: rgba(252, 211, 77, 0.92);
 }
 
-.cadence-brand-btn {
+.cadence-row-top-right {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cadence-brand-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -9415,6 +9626,136 @@ html[dark] .cadence-brand-tagline {
 .cadence-brand-btn.is-tagline-collapsed .cadence-brand-sep,
 .cadence-brand-btn.is-tagline-collapsed .cadence-brand-tagline {
   display: none;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-emblem-only .cadence-brand-name {
+  display: none;
+}
+
+.cadence-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(71, 85, 105, 0.88);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+html[dark] .cadence-collapse-btn {
+  color: rgba(203, 213, 225, 0.84);
+}
+
+.cadence-collapse-btn:hover {
+  background: rgba(148, 163, 184, 0.2);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #0f172a;
+}
+
+html[dark] .cadence-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.cadence-collapse-icon {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.cadence-row-compact {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cadence-compact-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cadence-row-compact .cadence-ad-paused-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadence-source-short {
+  display: none;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-abbreviated .cadence-source-full {
+  display: none;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-abbreviated .cadence-source-short {
+  display: inline;
+}
+
+.cadence-compact-saved-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cadence-watch-bar.is-collapsed .cadence-saved-time {
+  margin-left: 0;
+}
+
+.cadence-watch-bar.is-collapsed.is-compact-saved-hidden .cadence-compact-saved-wrap {
+  display: none !important;
+}
+
+.cadence-compact-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.cadence-compact-steppers,
+.cadence-compact-seek-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cadence-seek-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+}
+
+.cadence-row-compact.is-stop-compact .cadence-manual-stop-label {
+  display: none;
+}
+
+.cadence-row-compact.is-stop-compact .cadence-manual-stop-btn {
+  padding: 3px 6px;
+  gap: 0;
 }
 
 .cadence-row-mid {
@@ -9979,9 +10320,11 @@ html[dark] .cadence-rule-plus {
 
 .cadence-speed-chip.is-live-blocked:not(.active):hover,
 .cadence-step-chip.is-live-blocked:hover,
+.cadence-seek-capsule.is-live-blocked:hover,
 .cadence-speed-chip.is-ad-blocked:hover,
 .cadence-step-chip.is-ad-blocked:hover,
 .cadence-reset-chip.is-ad-blocked:hover,
+.cadence-seek-capsule.is-ad-blocked:hover,
 .cadence-manual-stop-btn.is-ad-blocked:hover,
 .cadence-rule-action-btn.is-ad-blocked:hover {
   opacity: 0.68;
@@ -10247,7 +10590,8 @@ html[dark] .cadence-rule-plus {
   outline-offset: 1px;
 }
 
-.cadence-watch-bar .cadence-brand-btn:focus-visible {
+.cadence-watch-bar .cadence-brand-btn:focus-visible,
+.cadence-watch-bar .cadence-collapse-btn:focus-visible {
   outline-offset: -1px;
   border-radius: 4px;
 }
@@ -11014,11 +11358,12 @@ html[dark] .cadence-rule-plus {
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
     defaultTheaterMode: 'off',
+    watchBarCollapsed: false,
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 9,
+    settingsSchemaVersion: 10,
   };
   let rules = Array.isArray(stored.rules) ? stored.rules : [];
   let totalTimeSavedSec = Math.max(0, Math.floor(Number(stored.totalTimeSavedSec) || 0));
@@ -12959,11 +13304,12 @@ html[dark] .cadence-rule-plus {
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
     defaultTheaterMode: 'off',
+    watchBarCollapsed: false,
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 9
+    settingsSchemaVersion: 10
   };
 
   function isValidDisplayMode(val) {
@@ -13032,6 +13378,10 @@ html[dark] .cadence-rule-plus {
       defaultTheaterMode: isValidDefaultTheaterMode(src.defaultTheaterMode)
         ? src.defaultTheaterMode
         : DEFAULT_SETTINGS.defaultTheaterMode,
+      watchBarCollapsed:
+        typeof src.watchBarCollapsed === 'boolean'
+          ? src.watchBarCollapsed
+          : DEFAULT_SETTINGS.watchBarCollapsed,
       popupTimeSavedDisplay:
         prevSchema >= 7 && isValidDisplayMode(src.popupTimeSavedDisplay)
           ? src.popupTimeSavedDisplay
@@ -13040,7 +13390,7 @@ html[dark] .cadence-rule-plus {
         prevSchema >= 7 && isValidDisplayMode(src.barTimeSavedDisplay)
           ? src.barTimeSavedDisplay
           : 'daily',
-      settingsSchemaVersion: 9,
+      settingsSchemaVersion: 10,
     };
     delete merged.perChannelSpeed;
     delete merged.stopAfterVideo;
@@ -13086,7 +13436,7 @@ html[dark] .cadence-rule-plus {
     !stored.savedTimeByDay ||
     typeof stored.savedTimeByDay !== 'object' ||
     !stored.settings ||
-    Number(stored.settings.settingsSchemaVersion) < 9
+    Number(stored.settings.settingsSchemaVersion) < 10
   ) {
     chrome.storage.local
       .set({ settings, savedTimeByDay, timeSavedSince })
@@ -13762,7 +14112,7 @@ html[dark] .cadence-rule-plus {
 
   async function updateSetting(key, val) {
     settings[key] = val;
-    settings.settingsSchemaVersion = 9;
+    settings.settingsSchemaVersion = 10;
     await chrome.storage.local.set({ settings });
     renderToggles();
     renderTimeSavedAnalytics();

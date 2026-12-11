@@ -51,11 +51,12 @@
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
     defaultTheaterMode: 'off',
+    watchBarCollapsed: false,
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 9,
+    settingsSchemaVersion: 10,
   };
   let rules = Array.isArray(stored.rules) ? stored.rules : [];
   let totalTimeSavedSec = Math.max(0, Math.floor(Number(stored.totalTimeSavedSec) || 0));

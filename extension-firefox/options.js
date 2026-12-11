@@ -32,11 +32,12 @@
     showWatchLaterRemoveAction: true,
     showEndBannerOnEndCards: false,
     defaultTheaterMode: 'off',
+    watchBarCollapsed: false,
     showSpeedToast: true,
     popupTimeSavedDisplay: 'daily',
     barTimeSavedDisplay: 'daily',
     defaultSpeed: 1.0,
-    settingsSchemaVersion: 9
+    settingsSchemaVersion: 10
   };
 
   function isValidDisplayMode(val) {
@@ -105,6 +106,10 @@
       defaultTheaterMode: isValidDefaultTheaterMode(src.defaultTheaterMode)
         ? src.defaultTheaterMode
         : DEFAULT_SETTINGS.defaultTheaterMode,
+      watchBarCollapsed:
+        typeof src.watchBarCollapsed === 'boolean'
+          ? src.watchBarCollapsed
+          : DEFAULT_SETTINGS.watchBarCollapsed,
       popupTimeSavedDisplay:
         prevSchema >= 7 && isValidDisplayMode(src.popupTimeSavedDisplay)
           ? src.popupTimeSavedDisplay
@@ -113,7 +118,7 @@
         prevSchema >= 7 && isValidDisplayMode(src.barTimeSavedDisplay)
           ? src.barTimeSavedDisplay
           : 'daily',
-      settingsSchemaVersion: 9,
+      settingsSchemaVersion: 10,
     };
     delete merged.perChannelSpeed;
     delete merged.stopAfterVideo;
@@ -159,7 +164,7 @@
     !stored.savedTimeByDay ||
     typeof stored.savedTimeByDay !== 'object' ||
     !stored.settings ||
-    Number(stored.settings.settingsSchemaVersion) < 9
+    Number(stored.settings.settingsSchemaVersion) < 10
   ) {
     chrome.storage.local
       .set({ settings, savedTimeByDay, timeSavedSince })
@@ -835,7 +840,7 @@
 
   async function updateSetting(key, val) {
     settings[key] = val;
-    settings.settingsSchemaVersion = 9;
+    settings.settingsSchemaVersion = 10;
     await chrome.storage.local.set({ settings });
     renderToggles();
     renderTimeSavedAnalytics();

@@ -121,6 +121,14 @@ function normalizeSettingsSchema(
         : 'off';
     merged.settingsSchemaVersion = 9;
   }
+  if (rawVersion < 10) {
+    merged.watchBarCollapsed =
+      typeof raw?.watchBarCollapsed === 'boolean' ? raw.watchBarCollapsed : false;
+    merged.settingsSchemaVersion = 10;
+  }
+  if (typeof merged.watchBarCollapsed !== 'boolean') {
+    merged.watchBarCollapsed = false;
+  }
   if (
     merged.defaultTheaterMode !== 'off' &&
     merged.defaultTheaterMode !== 'shorts' &&

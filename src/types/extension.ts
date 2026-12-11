@@ -35,6 +35,7 @@ export interface ExtensionSettings {
   showWatchLaterRemoveAction: boolean;
   showEndBannerOnEndCards?: boolean;
   defaultTheaterMode?: DefaultTheaterMode;
+  watchBarCollapsed?: boolean;
   popupTimeSavedDisplay?: SavedTimeDisplayMode;
   barTimeSavedDisplay?: SavedTimeDisplayMode;
   settingsSchemaVersion?: number;
