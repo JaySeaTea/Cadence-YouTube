@@ -541,7 +541,7 @@ export default function App() {
 
   const navItems: { id: ActiveTab; label: string }[] = [
     { id: 'simulator', label: 'Live Simulator' },
-    { id: 'layout', label: 'v1.4.0 Layout Lab' },
+    { id: 'layout', label: 'v1.8.0 Layout Lab' },
     { id: 'branding', label: 'Brand Lab' },
     { id: 'rules', label: 'Channel Rules' },
     { id: 'code', label: 'Extension Files' },

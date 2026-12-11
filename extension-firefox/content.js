@@ -767,7 +767,7 @@
     }
     const safeRate = Math.max(0.25, Number(speed) || 1.0);
     const totalSec = Math.max(0, Math.round(rawRemainingSec / safeRate));
-    return `${formatCompactDuration(totalSec)} left @ ${formatDisplaySpeed(safeRate)}×`;
+    return `${formatCompactDuration(totalSec)} left`;
   }
 
   function isWatchLocation() {
@@ -1128,7 +1128,7 @@
         return {
           visible: true,
           mode: 'live-catchup',
-          text: `−${lagLabel} · Live in ${catchUpLabel} @ ${formatDisplaySpeed(liveRate)}×`,
+          text: `−${lagLabel} · Live in ${catchUpLabel}`,
           title: `Catching up at ${formatDisplaySpeed(liveRate)}× · Click to jump to live edge`,
           clickable: true,
         };
@@ -1494,6 +1494,7 @@
     if (!bar) return;
     const savedEl = bar.querySelector('.cadence-saved-time');
     const compactSavedWrap = bar.querySelector('.cadence-compact-saved-wrap');
+    const row3SavedWrap = bar.querySelector('.cadence-row3-saved-wrap');
     if (!savedEl) return;
 
     if (!savedModel || !savedModel.visible || !savedModel.text) {
@@ -1503,11 +1504,17 @@
       if (compactSavedWrap && compactSavedWrap.style.display !== 'none') {
         compactSavedWrap.style.display = 'none';
       }
+      if (row3SavedWrap && row3SavedWrap.style.display !== 'none') {
+        row3SavedWrap.style.display = 'none';
+      }
       return;
     }
 
     if (compactSavedWrap && compactSavedWrap.style.display !== 'inline-flex') {
       compactSavedWrap.style.display = 'inline-flex';
+    }
+    if (row3SavedWrap && row3SavedWrap.style.display !== 'inline-flex') {
+      row3SavedWrap.style.display = 'inline-flex';
     }
     if (savedEl.style.display !== 'inline-block') {
       savedEl.style.display = 'inline-block';
@@ -2574,27 +2581,36 @@
     const durationModel = computeDurationSlotModel();
     const savedTimeModel = computeSavedTimeModel();
 
+    const sourceToneClass =
+      adActive || isSessionActive
+        ? 'is-highlighted'
+        : isLiveStream
+          ? 'is-live'
+          : matchedRule
+            ? 'is-rule'
+            : 'is-default';
+
     let ruleSlotHtml = '';
     if (!matchedRule) {
       const saveTargetRate = adActive ? baselineSpeed : effectiveSpeed;
       ruleSlotHtml = `
         <span class="cadence-rule-status">No rule</span>
-        <button type="button" data-rule-action="save" class="cadence-rule-action-btn${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Save ${formatDisplaySpeed(saveTargetRate)}× as a Rule for ${currentChannel.channelName || 'this channel'}`}">
+        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Save ${formatDisplaySpeed(saveTargetRate)}× as a Rule for ${currentChannel.channelName || 'this channel'}`}">
           <span class="cadence-rule-plus" aria-hidden="true">+</span>
           <span>Save ${formatDisplaySpeed(saveTargetRate)}× Rule</span>
         </button>
       `;
     } else if (isSessionActive && !adActive) {
       ruleSlotHtml = `
-        <span class="cadence-rule-status">Channel Rule: ${formatDisplaySpeed(ruleResolvedSpeed)}×</span>
+        <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
         <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="${`Update ${currentChannel.channelName || 'channel'} Rule from ${formatDisplaySpeed(ruleResolvedSpeed)}× to ${formatDisplaySpeed(effectiveSpeed)}×`}">
           <span>Update → ${formatDisplaySpeed(effectiveSpeed)}×</span>
         </button>
       `;
     } else {
       ruleSlotHtml = `
-        <span class="cadence-rule-status">Channel Rule: ${formatDisplaySpeed(ruleResolvedSpeed)}×</span>
-        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Clear saved Rule and revert to Default speed'}">
+        <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
+        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Clear saved Rule and revert to Default speed'}">
           <span>Clear</span>
           <span class="cadence-rule-clear-x" aria-hidden="true">×</span>
         </button>
@@ -2650,10 +2666,12 @@
 
         <div class="cadence-row-compact">
           <div class="cadence-compact-left">
-            <span class="cadence-source-readout ${adActive || isSessionActive ? 'is-highlighted' : ''}" title="${tooltip}">
-              <span class="cadence-source-full">${modePrefix}</span>
-              <span class="cadence-source-short">${shortModePrefix}</span>
-              <span aria-hidden="true">·</span>
+            <span class="cadence-source-readout ${sourceToneClass}" title="${tooltip}">
+              <span class="cadence-source-label">
+                <span class="cadence-source-full">${modePrefix}</span>
+                <span class="cadence-source-short">${shortModePrefix}</span>
+              </span>
+              <span class="cadence-source-sep" aria-hidden="true">·</span>
               <span class="cadence-rate-grid">
                 <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
                 <strong class="cadence-rate-value">${formatCompactSpeed(displayedBarRate)}×</strong>
@@ -2713,8 +2731,9 @@
 
       <div class="cadence-row-top">
         <div class="cadence-row-top-left">
-          <span class="cadence-source-readout ${adActive || isSessionActive ? 'is-highlighted' : ''}" title="${tooltip}">
-            <span>${modePrefix} ·</span>
+          <span class="cadence-source-readout ${sourceToneClass}" title="${tooltip}">
+            <span class="cadence-source-label">${modePrefix}</span>
+            <span class="cadence-source-sep" aria-hidden="true">·</span>
             <span class="cadence-rate-grid">
               <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
               <strong class="cadence-rate-value">${formatCompactSpeed(displayedBarRate)}×</strong>
@@ -2795,6 +2814,7 @@
               .join('')}
             <span class="cadence-seek-icon-cell" title="Skip ahead seconds" aria-hidden="true">${SKIP_ICON_SVG}</span>
           </div>
+          <span class="cadence-compact-group-sep" aria-hidden="true"></span>
           ${stopBtnHtml}
         </div>
       </div>
@@ -2802,10 +2822,15 @@
       <div class="cadence-row-bot">
         <span class="cadence-global-saved-sizer" aria-hidden="true"></span>
         <div class="cadence-fine-group">
-          <button type="button" data-step="-0.05" class="cadence-step-chip${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
-          <button type="button" data-step="0.05" class="cadence-step-chip${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
+          <div class="cadence-compact-capsule" role="group" aria-label="Adjust speed by 0.05×">
+            <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
+            <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
+          </div>
           <button type="button" data-action="reset" class="cadence-reset-chip ${!adActive && isSessionActive ? 'is-active' : ''}${adActive ? ' is-ad-blocked' : ''}" ${!adActive && !isSessionActive ? 'disabled' : ''}${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isLiveStream ? 'Reset live stream speed to 1.0×' : `Reset session override to ${matchedRule ? 'Rule' : 'Default'} (${formatDisplaySpeed(baselineSpeed)}×)`}">Reset</button>
-          <span class="cadence-saved-time" style="display:none;"></span>
+          <span class="cadence-row3-saved-wrap" style="display:none;">
+            <span class="cadence-bar-divider" aria-hidden="true"></span>
+            <span class="cadence-saved-time" style="display:none;"></span>
+          </span>
         </div>
 
         <div class="cadence-row-bot-right">

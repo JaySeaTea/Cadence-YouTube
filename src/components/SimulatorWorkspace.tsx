@@ -201,7 +201,7 @@ function formatRemainingReadout(rawRemainingSec: number, speed: number): string 
   if (!Number.isFinite(rawRemainingSec) || rawRemainingSec < 0) return '';
   const safeRate = Math.max(0.25, speed || 1.0);
   const totalSec = Math.max(0, Math.round(rawRemainingSec / safeRate));
-  return `${formatCompactDuration(totalSec)} left @ ${formatSpeed(safeRate)}×`;
+  return `${formatCompactDuration(totalSec)} left`;
 }
 
 function computeRawSavedTimeTotal(
@@ -1871,7 +1871,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         const catchUpLabel = formatCompactDuration(catchUpSec);
         return {
           mode: 'live-catchup' as const,
-          text: `−${lagLabel} · Live in ${catchUpLabel} @ ${formatSpeed(playbackSpeed)}×`,
+          text: `−${lagLabel} · Live in ${catchUpLabel}`,
           title: `Catching up at ${formatSpeed(playbackSpeed)}× · Click to jump to live edge`,
           clickable: true,
         };
@@ -2483,9 +2483,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
               type="button"
               onClick={onNavigateToLayoutLab}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-200 bg-red-600/15 border border-red-500/40 rounded-lg hover:bg-red-600/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Open responsive v1.4.0 Toolbar Layout Lab"
+              title="Open responsive v1.8.0 Toolbar Layout Lab"
             >
-              v1.4.0 Layout Lab →
+              v1.8.0 Layout Lab →
             </button>
           )}
         </div>
@@ -3362,7 +3362,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       if (btn && e.detail > 0) btn.blur();
                     }}
                     className={`relative w-full rounded-xl bg-[#0B0F19] border border-slate-700/90 [&_button]:focus:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-red-400/85 ${
-                      watchBarCollapsed ? 'px-3 py-1.5' : 'px-3.5 pb-2.5 pt-3'
+                      watchBarCollapsed
+                        ? 'px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
+                        : 'px-3.5 pb-2.5 pt-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
                     }`}
                   >
                     {/* Fading Cadence-Red Top Edge Accent Line */}
@@ -3400,7 +3402,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           className="flex items-center gap-1.5 min-w-0 overflow-hidden"
                         >
                           <span
-                            className="inline-flex items-center gap-1 text-xs text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
+                            className="inline-flex items-center gap-1.5 text-[11.5px] text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
                             title={
                               isAdPlaying
                                 ? `Speed locked during ad${
@@ -3429,7 +3431,17 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                     : 'Active playback speed source'
                             }
                           >
-                            <span className="text-slate-400 font-medium">
+                            <span
+                              className={`font-sans font-medium ${
+                                isAdPlaying || isSessionActive
+                                  ? 'text-amber-300/90'
+                                  : isLiveStream
+                                    ? 'text-slate-300'
+                                    : matchedRule
+                                      ? 'text-sky-300/95'
+                                      : 'text-slate-400'
+                              }`}
+                            >
                               <span
                                 data-compact-source-full
                                 className={compactBarTier >= 3 ? 'hidden' : ''}
@@ -3471,7 +3483,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               </span>
                               <span
                                 className={`col-start-1 row-start-1 ${
-                                  isAdPlaying || isSessionActive ? 'text-amber-300' : 'text-slate-100'
+                                  isAdPlaying || isSessionActive
+                                    ? 'text-[#fdba74]'
+                                    : isLiveStream
+                                      ? 'text-slate-100'
+                                      : matchedRule
+                                        ? 'text-sky-300'
+                                        : 'text-slate-100'
                                 }`}
                               >
                                 {formatCompactSpeed(effectiveSpeed)}×
@@ -3481,11 +3499,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
                           {durationSlotModel.text && (
                             <>
-                              <span className="w-px h-3 bg-white/10 shrink-0" aria-hidden="true" />
+                              <span className="w-px h-3 bg-slate-700/90 shrink-0" aria-hidden="true" />
                               {durationSlotModel.mode === 'ad' ? (
                                 <span
                                   data-compact-ad-note
-                                  className="text-[11px] font-medium text-amber-300/90 whitespace-nowrap truncate"
+                                  className="font-mono text-[11px] font-medium text-amber-300/90 whitespace-nowrap truncate"
                                   title={durationSlotModel.title}
                                 >
                                   {durationSlotModel.text}
@@ -3499,11 +3517,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                       handleJumpToLive();
                                     }
                                   }}
-                                  className={`inline-flex items-center gap-1.5 rounded text-[11px] whitespace-nowrap shrink-0 transition-colors ${
+                                  className={`inline-flex items-center gap-1.5 rounded text-[11.5px] whitespace-nowrap shrink-0 transition-colors ${
                                     durationSlotModel.mode === 'live-nodvr-slow'
-                                      ? 'px-1.5 py-0.5 border border-amber-500/45 bg-amber-500/15 text-amber-200 font-medium hover:bg-amber-500/25 hover:border-amber-400/70 cursor-pointer'
+                                      ? 'h-6 px-2 border border-amber-500/45 bg-amber-500/15 text-amber-200 font-medium hover:bg-amber-500/25 hover:border-amber-400/70 cursor-pointer'
                                       : durationSlotModel.clickable
-                                        ? 'px-1.5 py-0.5 border border-slate-700/90 text-slate-200 font-mono tabular-nums hover:bg-slate-800 hover:border-red-500/60 cursor-pointer'
+                                        ? 'h-6 px-2 border border-slate-700 bg-[#070A12]/90 text-slate-200 font-mono tabular-nums hover:bg-slate-800 hover:border-sky-400/60 cursor-pointer'
                                         : durationSlotModel.mode === 'live-head'
                                           ? 'text-slate-100 font-mono tabular-nums font-semibold cursor-default'
                                           : 'text-slate-400 font-mono tabular-nums cursor-default'
@@ -3521,7 +3539,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                           durationSlotModel.mode === 'live-head'
                                             ? 'bg-red-500'
-                                            : 'bg-amber-500'
+                                            : 'bg-amber-400'
                                         }`}
                                         aria-hidden="true"
                                       />
@@ -3550,9 +3568,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               data-compact-saved
                               className={compactBarTier >= 1 ? 'hidden' : 'inline-flex items-center gap-1.5 shrink-0'}
                             >
-                              <span className="w-px h-3 bg-white/10 shrink-0" aria-hidden="true" />
+                              <span className="w-px h-3 bg-slate-700/90 shrink-0" aria-hidden="true" />
                               <span
-                                className={`text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0 ${
+                                className={`text-[11.5px] font-mono tabular-nums whitespace-nowrap shrink-0 ${
                                   vodSavedTimeModel.tone === 'positive'
                                     ? 'text-emerald-400 font-semibold'
                                     : vodSavedTimeModel.tone === 'neutral'
@@ -3574,16 +3592,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           <div
                             role="group"
                             aria-label="Adjust speed by 0.05×"
-                            className="inline-flex items-center rounded-md bg-white/[0.06] border border-white/15 overflow-hidden divide-x divide-white/12 shrink-0"
+                            className="inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0"
                           >
                             <button
                               type="button"
                               aria-disabled={isAdPlaying ? true : undefined}
                               onClick={() => handleSessionBarSpeedChange(effectiveSpeed - 0.05)}
-                              className={`px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              className={`h-full px-2 text-[11.5px] font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 isAdPlaying
-                                  ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                  : 'hover:bg-white/12 hover:text-white'
+                                  ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                  : 'text-slate-200 hover:bg-white/10 hover:text-white'
                               }`}
                               title={
                                 isAdPlaying
@@ -3605,10 +3623,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   type="button"
                                   aria-disabled={isStepUpBlocked ? true : undefined}
                                   onClick={() => handleSessionBarSpeedChange(effectiveSpeed + 0.05)}
-                                  className={`px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  className={`h-full px-2 text-[11.5px] font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     isStepUpBlocked
-                                      ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                      : 'hover:bg-white/12 hover:text-white'
+                                      ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
                                   }`}
                                   title={
                                     isAdPlaying
@@ -3624,12 +3642,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             })()}
                           </div>
 
-                          <span className="w-px h-3.5 bg-white/15 shrink-0" aria-hidden="true" />
+                          <span className="w-px h-3.5 bg-slate-700/90 shrink-0" aria-hidden="true" />
 
                           <div
                             role="group"
                             aria-label="Replay or skip ahead 10 seconds"
-                            className="inline-flex items-center rounded-md bg-slate-950/60 border border-white/12 overflow-hidden divide-x divide-white/12 shrink-0"
+                            className="inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0"
                           >
                             {(() => {
                               const replayNoDvrBlocked =
@@ -3640,10 +3658,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   type="button"
                                   aria-disabled={replayBlocked ? true : undefined}
                                   onClick={() => handleSeekBySeconds(-10)}
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  className={`h-full inline-flex items-center gap-1 px-2 text-[11.5px] font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     replayBlocked
-                                      ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                      : 'hover:bg-white/12 hover:text-white'
+                                      ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
                                   }`}
                                   title={
                                     isAdPlaying
@@ -3671,10 +3689,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   type="button"
                                   aria-disabled={skipBlocked ? true : undefined}
                                   onClick={() => handleSeekBySeconds(10)}
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  className={`h-full inline-flex items-center gap-1 px-2 text-[11.5px] font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     skipBlocked
-                                      ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                      : 'hover:bg-white/12 hover:text-white'
+                                      ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
                                   }`}
                                   title={
                                     isAdPlaying
@@ -3694,7 +3712,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             })()}
                           </div>
 
-                          <span className="w-px h-3.5 bg-white/15 shrink-0" aria-hidden="true" />
+                          <span className="w-px h-3.5 bg-slate-700/90 shrink-0" aria-hidden="true" />
 
                           <button
                             type="button"
@@ -3705,14 +3723,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 ? handleResumeFromManualStop
                                 : handleManualAutoStop
                             }
-                            className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/12 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 ${
-                              compactBarTier >= 3 ? 'px-1.5 py-1 gap-0' : 'px-2 py-0.5 gap-1.5'
+                            className={`inline-flex items-center justify-center h-6 rounded-md font-sans text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                              compactBarTier >= 3 ? 'px-1.5 gap-0' : 'px-2.5 gap-1.5'
                             } ${
                               isAdPlaying
-                                ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
+                                ? 'bg-slate-900/75 border border-slate-700/70 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
                                 : isAutoStopDisabled
-                                  ? 'opacity-40 cursor-default'
-                                  : 'hover:bg-white/10 hover:text-white cursor-pointer'
+                                  ? 'bg-slate-900/60 border border-slate-800 text-slate-500 opacity-45 cursor-default'
+                                  : isManualResumeMode
+                                    ? 'bg-emerald-500/10 border border-emerald-500/45 text-emerald-200 hover:bg-emerald-500/20 cursor-pointer'
+                                    : 'bg-slate-900/90 border border-slate-600/80 text-slate-100 hover:border-red-500/60 hover:bg-red-500/12 hover:text-white cursor-pointer'
                             }`}
                             title={
                               isAdPlaying
@@ -3726,27 +3746,27 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             aria-label={isManualResumeMode ? 'Resume Playback' : 'Manual Stop'}
                           >
                             {isManualResumeMode ? (
-                              <PlayTriangleIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
+                              <PlayTriangleIcon className="w-[11px] h-[11px] shrink-0" />
                             ) : (
-                              <StopSquareIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
+                              <StopSquareIcon className="w-[11px] h-[11px] shrink-0" />
                             )}
                             <span
-                            data-compact-stop-label
-                            className={compactBarTier >= 3 ? 'hidden' : ''}
-                          >
-                            {isManualResumeMode ? 'Play' : 'Stop'}
-                          </span>
-                        </button>
-                      </div>
+                              data-compact-stop-label
+                              className={compactBarTier >= 3 ? 'hidden' : ''}
+                            >
+                              {isManualResumeMode ? 'Play' : 'Stop'}
+                            </span>
+                          </button>
+                        </div>
 
-                      <div className="inline-flex items-center gap-1 shrink-0 ml-auto">
+                        <div className="inline-flex items-center gap-1.5 shrink-0 ml-auto">
                           <button
                             type="button"
                             onClick={(e) => {
                               if (e.detail > 0) e.currentTarget.blur();
                               onNavigateToRules();
                             }}
-                            className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer group"
                             title="Cadence - YouTube at your speed · Click to manage Channel Rules"
                           >
                             <CadenceEmblem className="w-4 h-4 shrink-0" />
@@ -3755,7 +3775,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               className={
                                 compactBarTier >= 4
                                   ? 'hidden'
-                                  : 'text-[11px] font-bold tracking-[-0.015em] text-slate-50 font-display'
+                                  : 'text-[11.5px] font-bold tracking-[-0.015em] text-slate-50 group-hover:text-white font-display'
                               }
                             >
                               Cadence
@@ -3774,7 +3794,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               className={
                                 compactBarTier >= 2
                                   ? 'hidden'
-                                  : 'text-[10px] font-semibold tracking-[0.06em] italic text-slate-400'
+                                  : 'font-sans text-[10px] font-semibold tracking-[0.06em] italic text-slate-400 group-hover:text-slate-300'
                               }
                             >
                               YOUTUBE AT YOUR SPEED
@@ -3787,7 +3807,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               if (e.detail > 0) e.currentTarget.blur();
                               onUpdateSettings({ watchBarCollapsed: false });
                             }}
-                            className="inline-flex items-center justify-center w-[22px] h-[22px] rounded-md border border-white/10 bg-white/[0.04] hover:bg-white/10 text-slate-300 hover:text-white transition-colors shrink-0 cursor-pointer"
+                            className="inline-flex items-center justify-center w-6 h-6 rounded-md border border-slate-700/85 bg-[#070A12]/90 text-slate-300 hover:bg-slate-800 hover:border-slate-500 hover:text-white transition-colors shrink-0 cursor-pointer"
                             title="Expand full Cadence toolbar"
                             aria-label="Expand Cadence toolbar"
                             aria-expanded={false}
@@ -3801,7 +3821,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     {/* Row 1: Speed Source + Telemetry (Left) & Collision-Aware Brand Signature (Right) */}
                     <div
                       ref={row1Ref}
-                      className="relative flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.06]"
+                      className="relative flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/95"
                     >
                       <span
                         ref={brandFullSizerRef}
@@ -3809,7 +3829,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         className="absolute -top-[9999px] left-0 invisible pointer-events-none select-none inline-flex items-center gap-1.5 px-1.5 py-0.5 whitespace-nowrap"
                       >
                         <CadenceEmblem className="w-4 h-4 shrink-0" />
-                        <span className="text-[11px] font-bold tracking-[-0.015em] font-display">
+                        <span className="text-[11.5px] font-bold tracking-[-0.015em] font-display">
                           Cadence
                         </span>
                         <span className="inline-block w-[1.5px] h-3 rounded-full mx-0.5 bg-red-600" />
@@ -3820,7 +3840,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
                       <div ref={row1LeftRef} className="flex items-center gap-2 min-w-0">
                         <span
-                          className="inline-flex items-center gap-1.5 text-xs text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
+                          className="inline-flex items-center gap-1.5 text-[11.5px] text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
                           title={
                             isAdPlaying
                               ? `Speed locked during ad${
@@ -3845,7 +3865,17 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   : 'Active playback speed source'
                           }
                         >
-                          <span className="text-slate-400 font-medium">
+                          <span
+                            className={`font-sans font-medium ${
+                              isAdPlaying || isSessionActive
+                                ? 'text-amber-300/90'
+                                : isLiveStream
+                                  ? 'text-slate-300'
+                                  : matchedRule
+                                    ? 'text-sky-300/95'
+                                    : 'text-slate-400'
+                            }`}
+                          >
                             {isAdPlaying
                               ? 'Sponsored Ad'
                               : isLiveStream
@@ -3869,8 +3899,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             <span
                               className={`col-start-1 row-start-1 ${
                                 isAdPlaying || isSessionActive
-                                  ? 'text-amber-300'
-                                  : 'text-slate-100'
+                                  ? 'text-[#fdba74]'
+                                  : isLiveStream
+                                    ? 'text-slate-100'
+                                    : matchedRule
+                                      ? 'text-sky-300'
+                                      : 'text-slate-100'
                               }`}
                             >
                               {formatCompactSpeed(effectiveSpeed)}×
@@ -3881,12 +3915,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         {durationSlotModel.text && (
                           <>
                             <span
-                              className="w-px h-3 bg-white/10 shrink-0"
+                              className="w-px h-3 bg-slate-700/90 shrink-0"
                               aria-hidden="true"
                             />
                             {durationSlotModel.mode === 'ad' ? (
                               <span
-                                className="text-[11.5px] font-medium text-amber-300/90 whitespace-nowrap truncate"
+                                className="font-mono text-[11px] font-medium text-amber-300/90 whitespace-nowrap truncate"
                                 title={durationSlotModel.title}
                               >
                                 {durationSlotModel.text}
@@ -3902,9 +3936,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 }}
                                 className={`inline-flex items-center gap-1.5 rounded text-[11.5px] whitespace-nowrap shrink-0 transition-colors ${
                                   durationSlotModel.mode === 'live-nodvr-slow'
-                                    ? 'px-1.5 py-0.5 border border-amber-500/45 bg-amber-500/15 text-amber-200 font-medium hover:bg-amber-500/25 hover:border-amber-400/70 cursor-pointer'
+                                    ? 'h-6 px-2 border border-amber-500/45 bg-amber-500/15 text-amber-200 font-medium hover:bg-amber-500/25 hover:border-amber-400/70 cursor-pointer'
                                     : durationSlotModel.clickable
-                                      ? 'px-1.5 py-0.5 border border-slate-700/90 text-slate-200 font-mono tabular-nums hover:bg-slate-800 hover:border-red-500/60 cursor-pointer'
+                                      ? 'h-6 px-2 border border-slate-700 bg-[#070A12]/90 text-slate-200 font-mono tabular-nums hover:bg-slate-800 hover:border-sky-400/60 cursor-pointer'
                                       : durationSlotModel.mode === 'live-head'
                                         ? 'text-slate-100 font-mono tabular-nums font-semibold cursor-default'
                                         : 'text-slate-400 font-mono tabular-nums cursor-default'
@@ -3922,7 +3956,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                         durationSlotModel.mode === 'live-head'
                                           ? 'bg-red-500'
-                                          : 'bg-amber-500'
+                                          : 'bg-amber-400'
                                       }`}
                                       aria-hidden="true"
                                     />
@@ -3947,18 +3981,18 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         )}
                       </div>
 
-                      <div className="inline-flex items-center gap-1 shrink-0 ml-auto">
+                      <div className="inline-flex items-center gap-1.5 shrink-0 ml-auto">
                         <button
                           type="button"
                           onClick={(e) => {
                             if (e.detail > 0) e.currentTarget.blur();
                             onNavigateToRules();
                           }}
-                          className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer group"
                           title="Cadence - YouTube at your speed · Click to manage Channel Rules"
                         >
                           <CadenceEmblem className="w-4 h-4 shrink-0" />
-                          <span className="text-[11px] font-bold tracking-[-0.015em] text-slate-50 font-display">
+                          <span className="text-[11.5px] font-bold tracking-[-0.015em] text-slate-50 group-hover:text-white font-display">
                             Cadence
                           </span>
                           {!collapseTagline && (
@@ -3967,7 +4001,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 aria-hidden="true"
                                 className="inline-block w-[1.5px] h-3 rounded-full mx-0.5 bg-red-600 shrink-0"
                               />
-                              <span className="text-[10px] font-semibold tracking-[0.06em] italic text-slate-400">
+                              <span className="font-sans text-[10px] font-semibold tracking-[0.06em] italic text-slate-400 group-hover:text-slate-300">
                                 YOUTUBE AT YOUR SPEED
                               </span>
                             </>
@@ -3979,7 +4013,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             if (e.detail > 0) e.currentTarget.blur();
                             onUpdateSettings({ watchBarCollapsed: true });
                           }}
-                          className="inline-flex items-center justify-center w-[22px] h-[22px] rounded-md border border-white/10 bg-white/[0.04] hover:bg-white/10 text-slate-300 hover:text-white transition-colors shrink-0 cursor-pointer"
+                          className="inline-flex items-center justify-center w-6 h-6 rounded-md border border-slate-700/85 bg-[#070A12]/90 text-slate-300 hover:bg-slate-800 hover:border-slate-500 hover:text-white transition-colors shrink-0 cursor-pointer"
                           title="Minimize Cadence toolbar"
                           aria-label="Minimize Cadence toolbar"
                           aria-expanded={true}
@@ -3989,7 +4023,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       </div>
                     </div>
 
-                    {/* Row 2: Quick Speed Presets (Left) & Style B Seek Capsules + Manual Stop (Right) */}
+                    {/* Row 2: Quick Speed Presets (Left) & Recessed Seek Capsules + Manual Stop (Right) */}
                     <div
                       ref={row2Ref}
                       className="relative flex flex-nowrap items-center justify-between gap-2 pt-2"
@@ -3997,7 +4031,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       <span
                         ref={stopLabelSizerRef}
                         aria-hidden="true"
-                        className="absolute left-0 top-0 invisible pointer-events-none select-none text-[11px] font-semibold whitespace-nowrap pl-1.5"
+                        className="absolute left-0 top-0 invisible pointer-events-none select-none text-[11.5px] font-semibold whitespace-nowrap pl-1.5"
                       >
                         Stop
                       </span>
@@ -4013,12 +4047,12 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               type="button"
                               aria-disabled={isBlocked ? true : undefined}
                               onClick={() => handleSessionBarSpeedChange(spd)}
-                              className={`px-2 py-1 rounded-md text-xs font-mono tabular-nums font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                              className={`h-6 px-2 rounded-md text-[11.5px] font-mono tabular-nums font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 active
-                                  ? 'bg-red-600 text-white'
+                                  ? 'border-[1.5px] border-rose-400/80 bg-slate-800/90 text-rose-100 hover:bg-slate-700/95 hover:border-rose-300 hover:text-white'
                                   : isBlocked
-                                    ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                    : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
+                                    ? 'border border-slate-800/75 bg-slate-900/40 text-slate-500 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                    : 'border border-slate-700/40 bg-slate-800/35 text-slate-400 hover:bg-slate-800/85 hover:border-slate-500/80 hover:text-white'
                               }`}
                               title={
                                 isAdPlaying
@@ -4034,17 +4068,28 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         })}
                       </div>
 
-                      {/* Style B Replay & Skip Ahead Capsules + Manual Auto-Stop */}
+                      {/* Recessed Replay & Skip Ahead Capsules + Vertical Divider + Manual Auto-Stop */}
                       <div
                         ref={row2SeekGroupRef}
                         className="inline-flex items-center gap-1.5 shrink-0 ml-auto"
                       >
                         <div
-                          className="inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 overflow-hidden divide-x divide-white/10 shrink-0"
+                          className={`inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0 ${
+                            isAdPlaying || (!isAdPlaying && isLiveStream && !liveDvrEnabled)
+                              ? 'opacity-40'
+                              : ''
+                          }`}
                           role="group"
                           aria-label="Replay 60, 30, or 10 seconds"
                         >
-                          {([60, 30, 10] as const).map((sec, idx) => {
+                          <span
+                            aria-hidden="true"
+                            title="Replay seconds"
+                            className="px-1.5 h-full text-slate-400 inline-flex items-center justify-center select-none"
+                          >
+                            <ReplayArcIcon className="w-3 h-3" />
+                          </span>
+                          {([60, 30, 10] as const).map((sec) => {
                             const replayNoDvrBlocked =
                               !isAdPlaying && isLiveStream && !liveDvrEnabled;
                             const replayBlocked = isAdPlaying || replayNoDvrBlocked;
@@ -4054,10 +4099,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 type="button"
                                 aria-disabled={replayBlocked ? true : undefined}
                                 onClick={() => handleSeekBySeconds(-sec)}
-                                className={`inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                                  replayBlocked
-                                    ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                    : 'hover:bg-white/10 hover:text-white'
+                                className={`h-full px-1.5 text-[11.5px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  replayBlocked ? '' : 'hover:bg-white/10 hover:text-white'
                                 }`}
                                 title={
                                   isAdPlaying
@@ -4067,21 +4110,22 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                       : `Replay ${sec} seconds`
                                 }
                               >
-                                {idx === 0 && (
-                                  <ReplayArcIcon className="w-3 h-3 text-slate-400 shrink-0" />
-                                )}
-                                <span>{sec}</span>
+                                {sec}
                               </button>
                             );
                           })}
                         </div>
 
                         <div
-                          className="inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 overflow-hidden divide-x divide-white/10 shrink-0"
+                          className={`inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0 ${
+                            isAdPlaying || (!isAdPlaying && isLiveStream && (!liveDvrEnabled || isAtLiveHead))
+                              ? 'opacity-40'
+                              : ''
+                          }`}
                           role="group"
                           aria-label="Skip ahead 10, 30, or 60 seconds"
                         >
-                          {([10, 30, 60] as const).map((sec, idx) => {
+                          {([10, 30, 60] as const).map((sec) => {
                             const skipNoDvrBlocked =
                               !isAdPlaying && isLiveStream && !liveDvrEnabled;
                             const skipLiveBlocked =
@@ -4094,10 +4138,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 type="button"
                                 aria-disabled={skipBlocked ? true : undefined}
                                 onClick={() => handleSeekBySeconds(sec)}
-                                className={`inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                                  skipBlocked
-                                    ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                    : 'hover:bg-white/10 hover:text-white'
+                                className={`h-full px-1.5 text-[11.5px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  skipBlocked ? '' : 'hover:bg-white/10 hover:text-white'
                                 }`}
                                 title={
                                   isAdPlaying
@@ -4109,14 +4151,20 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                         : `Skip ahead ${sec} seconds`
                                 }
                               >
-                                <span>{sec}</span>
-                                {idx === 2 && (
-                                  <SkipArcIcon className="w-3 h-3 text-slate-400 shrink-0" />
-                                )}
+                                {sec}
                               </button>
                             );
                           })}
+                          <span
+                            aria-hidden="true"
+                            title="Skip ahead seconds"
+                            className="px-1.5 h-full text-slate-400 inline-flex items-center justify-center select-none"
+                          >
+                            <SkipArcIcon className="w-3 h-3" />
+                          </span>
                         </div>
+
+                        <span className="w-px h-3.5 bg-slate-700/90 shrink-0" aria-hidden="true" />
 
                         <button
                           type="button"
@@ -4125,14 +4173,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           onClick={
                             isManualResumeMode ? handleResumeFromManualStop : handleManualAutoStop
                           }
-                          className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 ${
-                            compactStopBtn ? 'px-1.5 py-1.5 gap-0' : 'px-2 py-1 gap-1.5'
+                          className={`inline-flex items-center justify-center h-6 rounded-md font-sans text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            compactStopBtn ? 'px-1.5 gap-0' : 'px-2.5 gap-1.5'
                           } ${
                             isAdPlaying
-                              ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
+                              ? 'bg-slate-900/75 border border-slate-700/70 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
                               : isAutoStopDisabled
-                                ? 'opacity-40 cursor-default'
-                                : 'hover:bg-white/10 hover:text-white cursor-pointer'
+                                ? 'bg-slate-900/60 border border-slate-800 text-slate-500 opacity-45 cursor-default'
+                                : isManualResumeMode
+                                  ? 'bg-emerald-500/10 border border-emerald-500/45 text-emerald-200 hover:bg-emerald-500/20 cursor-pointer'
+                                  : 'bg-slate-900/90 border border-slate-600/80 text-slate-100 hover:border-red-500/60 hover:bg-red-500/12 hover:text-white cursor-pointer'
                           }`}
                           title={
                             isAdPlaying
@@ -4146,88 +4196,95 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           aria-label={isManualResumeMode ? 'Resume Playback' : 'Manual Stop'}
                         >
                           {isManualResumeMode ? (
-                            <PlayTriangleIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
+                            <PlayTriangleIcon className="w-[11px] h-[11px] shrink-0" />
                           ) : (
-                            <StopSquareIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
+                            <StopSquareIcon className="w-[11px] h-[11px] shrink-0" />
                           )}
                           {!compactStopBtn && <span>{isManualResumeMode ? 'Play' : 'Stop'}</span>}
                         </button>
                       </div>
                     </div>
 
-                    {/* Row 3: Fine ±0.05 + Reset + VOD Saved Time (Left) & Global Readout + Style A Italic Rule Slot (Right) */}
+                    {/* Row 3: Fine ±0.05 Capsule + Reset + VOD Saved Time (Left) & Global Readout + Sky-Accented Rule Slot (Right) */}
                     <div
                       ref={row3Ref}
-                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-1.5 mt-1.5 border-t border-white/[0.05]"
+                      className="relative flex flex-nowrap items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-800/80"
                     >
                       {barSavedMode !== 'off' && (
                         <span
                           ref={row3GlobalSavedSizerRef}
                           aria-hidden="true"
-                          className="absolute left-0 top-0 invisible pointer-events-none select-none font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap pr-2"
+                          className="absolute left-0 top-0 invisible pointer-events-none select-none font-mono text-[11.5px] font-semibold tabular-nums whitespace-nowrap pr-2"
                         >
                           {barGlobalSavedLabel} ·
                         </span>
                       )}
 
                       <div ref={row3LeftRef} className="flex items-center gap-1.5 min-w-0 shrink-0">
-                        <button
-                          type="button"
-                          aria-disabled={isAdPlaying ? true : undefined}
-                          onClick={() => handleSessionBarSpeedChange(effectiveSpeed - 0.05)}
-                          className={`px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            isAdPlaying
-                              ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                              : 'hover:bg-white/10 hover:text-white'
-                          }`}
-                          title={
-                            isAdPlaying
-                              ? 'Speed locked during ad'
-                              : 'Slow down by 0.05× for this video session only'
-                          }
+                        <div
+                          role="group"
+                          aria-label="Adjust speed by 0.05×"
+                          className="inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0"
                         >
-                          −0.05
-                        </button>
-                        {(() => {
-                          const isStepUpLiveBlocked =
-                            !isAdPlaying &&
-                            isLiveStream &&
-                            isAtLiveHead &&
-                            effectiveSpeed + 0.05 > 1.01;
-                          const isStepUpBlocked = isAdPlaying || isStepUpLiveBlocked;
-                          return (
-                            <button
-                              type="button"
-                              aria-disabled={isStepUpBlocked ? true : undefined}
-                              onClick={() => handleSessionBarSpeedChange(effectiveSpeed + 0.05)}
-                              className={`px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                                isStepUpBlocked
-                                  ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                  : 'hover:bg-white/10 hover:text-white'
-                              }`}
-                              title={
-                                isAdPlaying
-                                  ? 'Speed locked during ad'
-                                  : isStepUpLiveBlocked
-                                    ? 'Unavailable while synced at live end — rewind stream to speed up'
-                                    : 'Speed up by 0.05× for this video session only'
-                              }
-                            >
-                              +0.05
-                            </button>
-                          );
-                        })()}
+                          <button
+                            type="button"
+                            aria-disabled={isAdPlaying ? true : undefined}
+                            onClick={() => handleSessionBarSpeedChange(effectiveSpeed - 0.05)}
+                            className={`h-full px-2 text-[11.5px] font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              isAdPlaying
+                                ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                            }`}
+                            title={
+                              isAdPlaying
+                                ? 'Speed locked during ad'
+                                : 'Decrease playback speed by 0.05× for this video session'
+                            }
+                          >
+                            −0.05
+                          </button>
+                          {(() => {
+                            const isStepUpLiveBlocked =
+                              !isAdPlaying &&
+                              isLiveStream &&
+                              isAtLiveHead &&
+                              effectiveSpeed + 0.05 > 1.01;
+                            const isStepUpBlocked = isAdPlaying || isStepUpLiveBlocked;
+                            return (
+                              <button
+                                type="button"
+                                aria-disabled={isStepUpBlocked ? true : undefined}
+                                onClick={() => handleSessionBarSpeedChange(effectiveSpeed + 0.05)}
+                                className={`h-full px-2 text-[11.5px] font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  isStepUpBlocked
+                                    ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                }`}
+                                title={
+                                  isAdPlaying
+                                    ? 'Speed locked during ad'
+                                    : isStepUpLiveBlocked
+                                      ? 'Unavailable while synced at live end — rewind stream to speed up'
+                                      : 'Increase playback speed by 0.05× for this video session'
+                                }
+                              >
+                                +0.05
+                              </button>
+                            );
+                          })()}
+                        </div>
+
                         <button
                           type="button"
                           onClick={handleResetSessionBarSpeed}
                           disabled={!isAdPlaying && !isSessionActive}
                           aria-disabled={isAdPlaying ? true : undefined}
-                          className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                          className={`h-6 px-2 rounded-md border font-sans text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                             isAdPlaying
-                              ? 'border-white/10 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
+                              ? 'border-slate-700/70 bg-slate-900/75 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
                               : isSessionActive
-                                ? 'border-red-500/60 text-slate-100 hover:bg-white/10 cursor-pointer'
-                                : 'border-white/[0.06] text-slate-500 cursor-default opacity-50'
+                                ? 'border-amber-400/55 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20 cursor-pointer'
+                                : 'border-slate-800 text-slate-500 cursor-default opacity-55'
                           }`}
                           title={
                             isAdPlaying
@@ -4243,21 +4300,24 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         </button>
 
                         {vodSavedTimeModel && (
-                          <span
-                            className={`pl-1 text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0 ${
-                              vodSavedTimeModel.tone === 'positive'
-                                ? 'text-emerald-400 font-semibold'
-                                : vodSavedTimeModel.tone === 'neutral'
-                                  ? 'text-slate-500'
-                                  : 'text-slate-400'
-                            }`}
-                            title={
-                              vodSavedTimeModel.title ||
-                              'Wall-clock time saved across the full video at your active playback speed'
-                            }
-                          >
-                            {vodSavedTimeModel.text}
-                          </span>
+                          <>
+                            <span className="w-px h-3 bg-slate-700/90 shrink-0" aria-hidden="true" />
+                            <span
+                              className={`text-[11.5px] font-mono tabular-nums whitespace-nowrap shrink-0 ${
+                                vodSavedTimeModel.tone === 'positive'
+                                  ? 'text-emerald-400 font-semibold'
+                                  : vodSavedTimeModel.tone === 'neutral'
+                                    ? 'text-slate-500'
+                                    : 'text-slate-400'
+                              }`}
+                              title={
+                                vodSavedTimeModel.title ||
+                                'Wall-clock time saved across the full video at your active playback speed'
+                              }
+                            >
+                              {vodSavedTimeModel.text}
+                            </span>
+                          </>
                         )}
                       </div>
 
@@ -4265,7 +4325,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       <div className="inline-flex items-center gap-2 shrink-0 ml-auto">
                         {barSavedMode !== 'off' && !hideRow3GlobalSaved && (
                           <span
-                            className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap shrink-0 select-none"
+                            className="inline-flex items-center gap-2 text-[11.5px] font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap shrink-0 select-none"
                             title={
                               barSavedMode === 'daily'
                                 ? 'Daily time saved today — configure in Options → Panel 02'
@@ -4273,7 +4333,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             }
                           >
                             <span>{barGlobalSavedLabel}</span>
-                            <span className="h-3 w-px bg-white/15" aria-hidden="true" />
+                            <span className="h-3 w-px bg-slate-700/90" aria-hidden="true" />
                           </span>
                         )}
 
@@ -4295,10 +4355,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   'Watch toolbar (+ Save Rule)'
                                 );
                               }}
-                              className={`italic px-2 py-0.5 rounded-md border border-white/12 bg-white/[0.04] text-[11px] font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              className={`h-6 inline-flex items-center gap-1 italic px-2 rounded-md border text-[11.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 isAdPlaying
-                                  ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                  : 'hover:bg-white/10 hover:text-white'
+                                  ? 'border-slate-700/70 bg-slate-900/75 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                  : 'border-sky-400/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20 hover:border-sky-300/60'
                               }`}
                               title={
                                 isAdPlaying
@@ -4306,14 +4366,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   : `Save ${formatSpeed(ruleActionSpeed)}× as permanent Channel Rule for ${currentVideo.channelName}`
                               }
                             >
-                              + Save {formatCompactSpeed(ruleActionSpeed)}× Rule
+                              <span className="text-sky-400 not-italic font-bold leading-none" aria-hidden="true">+</span>
+                              <span>Save {formatCompactSpeed(ruleActionSpeed)}× Rule</span>
                             </button>
                           </>
                         ) : isSessionActive && !isAdPlaying ? (
                           <>
                             <span className="text-slate-400 whitespace-nowrap tabular-nums">
                               Rule:{' '}
-                              <strong className="font-semibold text-slate-200">
+                              <strong className="font-mono not-italic font-semibold text-sky-300">
                                 {formatCompactSpeed(baselineSpeed)}×
                               </strong>
                             </span>
@@ -4329,7 +4390,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   'Watch toolbar (Update Rule)'
                                 );
                               }}
-                              className="italic px-2 py-0.5 rounded-md border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-medium text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                              className="h-6 inline-flex items-center italic px-2 rounded-md border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-[11.5px] font-medium text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
                               title={`Update ${currentVideo.channelName} rule from ${formatSpeed(baselineSpeed)}× to ${formatSpeed(ruleActionSpeed)}×`}
                             >
                               Update → {formatCompactSpeed(ruleActionSpeed)}×
@@ -4339,7 +4400,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           <>
                             <span className="text-slate-400 whitespace-nowrap tabular-nums">
                               Rule:{' '}
-                              <strong className="font-semibold text-slate-200">
+                              <strong className="font-mono not-italic font-semibold text-sky-300">
                                 {formatCompactSpeed(baselineSpeed)}×
                               </strong>
                             </span>
@@ -4347,10 +4408,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               type="button"
                               aria-disabled={isAdPlaying ? true : undefined}
                               onClick={handleClearBarChannelRule}
-                              className={`italic px-2 py-0.5 rounded-md border border-white/12 bg-white/[0.04] text-[11px] font-medium text-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              className={`h-6 inline-flex items-center gap-1 italic px-2 rounded-md border text-[11.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 isAdPlaying
-                                  ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                  : 'hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-200'
+                                  ? 'border-slate-700/70 bg-slate-900/75 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
+                                  : 'border-slate-700/85 bg-[#070A12]/80 text-slate-300 hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-200'
                               }`}
                               title={
                                 isAdPlaying

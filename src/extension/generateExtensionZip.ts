@@ -6124,7 +6124,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     const safeRate = Math.max(0.25, Number(speed) || 1.0);
     const totalSec = Math.max(0, Math.round(rawRemainingSec / safeRate));
-    return \`\${formatCompactDuration(totalSec)} left @ \${formatDisplaySpeed(safeRate)}×\`;
+    return \`\${formatCompactDuration(totalSec)} left\`;
   }
 
   function isWatchLocation() {
@@ -6485,7 +6485,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return {
           visible: true,
           mode: 'live-catchup',
-          text: \`−\${lagLabel} · Live in \${catchUpLabel} @ \${formatDisplaySpeed(liveRate)}×\`,
+          text: \`−\${lagLabel} · Live in \${catchUpLabel}\`,
           title: \`Catching up at \${formatDisplaySpeed(liveRate)}× · Click to jump to live edge\`,
           clickable: true,
         };
@@ -6851,6 +6851,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!bar) return;
     const savedEl = bar.querySelector('.cadence-saved-time');
     const compactSavedWrap = bar.querySelector('.cadence-compact-saved-wrap');
+    const row3SavedWrap = bar.querySelector('.cadence-row3-saved-wrap');
     if (!savedEl) return;
 
     if (!savedModel || !savedModel.visible || !savedModel.text) {
@@ -6860,11 +6861,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (compactSavedWrap && compactSavedWrap.style.display !== 'none') {
         compactSavedWrap.style.display = 'none';
       }
+      if (row3SavedWrap && row3SavedWrap.style.display !== 'none') {
+        row3SavedWrap.style.display = 'none';
+      }
       return;
     }
 
     if (compactSavedWrap && compactSavedWrap.style.display !== 'inline-flex') {
       compactSavedWrap.style.display = 'inline-flex';
+    }
+    if (row3SavedWrap && row3SavedWrap.style.display !== 'inline-flex') {
+      row3SavedWrap.style.display = 'inline-flex';
     }
     if (savedEl.style.display !== 'inline-block') {
       savedEl.style.display = 'inline-block';
@@ -7931,27 +7938,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const durationModel = computeDurationSlotModel();
     const savedTimeModel = computeSavedTimeModel();
 
+    const sourceToneClass =
+      adActive || isSessionActive
+        ? 'is-highlighted'
+        : isLiveStream
+          ? 'is-live'
+          : matchedRule
+            ? 'is-rule'
+            : 'is-default';
+
     let ruleSlotHtml = '';
     if (!matchedRule) {
       const saveTargetRate = adActive ? baselineSpeed : effectiveSpeed;
       ruleSlotHtml = \`
         <span class="cadence-rule-status">No rule</span>
-        <button type="button" data-rule-action="save" class="cadence-rule-action-btn\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Save \${formatDisplaySpeed(saveTargetRate)}× as a Rule for \${currentChannel.channelName || 'this channel'}\`}">
+        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Save \${formatDisplaySpeed(saveTargetRate)}× as a Rule for \${currentChannel.channelName || 'this channel'}\`}">
           <span class="cadence-rule-plus" aria-hidden="true">+</span>
           <span>Save \${formatDisplaySpeed(saveTargetRate)}× Rule</span>
         </button>
       \`;
     } else if (isSessionActive && !adActive) {
       ruleSlotHtml = \`
-        <span class="cadence-rule-status">Channel Rule: \${formatDisplaySpeed(ruleResolvedSpeed)}×</span>
+        <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">\${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
         <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="\${\`Update \${currentChannel.channelName || 'channel'} Rule from \${formatDisplaySpeed(ruleResolvedSpeed)}× to \${formatDisplaySpeed(effectiveSpeed)}×\`}">
           <span>Update → \${formatDisplaySpeed(effectiveSpeed)}×</span>
         </button>
       \`;
     } else {
       ruleSlotHtml = \`
-        <span class="cadence-rule-status">Channel Rule: \${formatDisplaySpeed(ruleResolvedSpeed)}×</span>
-        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : 'Clear saved Rule and revert to Default speed'}">
+        <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">\${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
+        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : 'Clear saved Rule and revert to Default speed'}">
           <span>Clear</span>
           <span class="cadence-rule-clear-x" aria-hidden="true">×</span>
         </button>
@@ -8007,10 +8023,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         <div class="cadence-row-compact">
           <div class="cadence-compact-left">
-            <span class="cadence-source-readout \${adActive || isSessionActive ? 'is-highlighted' : ''}" title="\${tooltip}">
-              <span class="cadence-source-full">\${modePrefix}</span>
-              <span class="cadence-source-short">\${shortModePrefix}</span>
-              <span aria-hidden="true">·</span>
+            <span class="cadence-source-readout \${sourceToneClass}" title="\${tooltip}">
+              <span class="cadence-source-label">
+                <span class="cadence-source-full">\${modePrefix}</span>
+                <span class="cadence-source-short">\${shortModePrefix}</span>
+              </span>
+              <span class="cadence-source-sep" aria-hidden="true">·</span>
               <span class="cadence-rate-grid">
                 <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
                 <strong class="cadence-rate-value">\${formatCompactSpeed(displayedBarRate)}×</strong>
@@ -8070,8 +8088,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       <div class="cadence-row-top">
         <div class="cadence-row-top-left">
-          <span class="cadence-source-readout \${adActive || isSessionActive ? 'is-highlighted' : ''}" title="\${tooltip}">
-            <span>\${modePrefix} ·</span>
+          <span class="cadence-source-readout \${sourceToneClass}" title="\${tooltip}">
+            <span class="cadence-source-label">\${modePrefix}</span>
+            <span class="cadence-source-sep" aria-hidden="true">·</span>
             <span class="cadence-rate-grid">
               <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
               <strong class="cadence-rate-value">\${formatCompactSpeed(displayedBarRate)}×</strong>
@@ -8152,6 +8171,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               .join('')}
             <span class="cadence-seek-icon-cell" title="Skip ahead seconds" aria-hidden="true">\${SKIP_ICON_SVG}</span>
           </div>
+          <span class="cadence-compact-group-sep" aria-hidden="true"></span>
           \${stopBtnHtml}
         </div>
       </div>
@@ -8159,10 +8179,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       <div class="cadence-row-bot">
         <span class="cadence-global-saved-sizer" aria-hidden="true"></span>
         <div class="cadence-fine-group">
-          <button type="button" data-step="-0.05" class="cadence-step-chip\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
-          <button type="button" data-step="0.05" class="cadence-step-chip\${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"\${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
+          <div class="cadence-compact-capsule" role="group" aria-label="Adjust speed by 0.05×">
+            <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
+            <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn\${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"\${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
+          </div>
           <button type="button" data-action="reset" class="cadence-reset-chip \${!adActive && isSessionActive ? 'is-active' : ''}\${adActive ? ' is-ad-blocked' : ''}" \${!adActive && !isSessionActive ? 'disabled' : ''}\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : isLiveStream ? 'Reset live stream speed to 1.0×' : \`Reset session override to \${matchedRule ? 'Rule' : 'Default'} (\${formatDisplaySpeed(baselineSpeed)}×)\`}">Reset</button>
-          <span class="cadence-saved-time" style="display:none;"></span>
+          <span class="cadence-row3-saved-wrap" style="display:none;">
+            <span class="cadence-bar-divider" aria-hidden="true"></span>
+            <span class="cadence-saved-time" style="display:none;"></span>
+          </span>
         </div>
 
         <div class="cadence-row-bot-right">
@@ -9420,21 +9445,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   box-sizing: border-box;
   margin: 4px 0 10px 0;
-  padding: 7px 10px 6px;
-  border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
   font-family: Roboto, Arial, sans-serif;
   font-size: 12px;
-  color: inherit;
+  color: #0f172a;
+}
+
+.cadence-watch-bar button {
+  box-sizing: border-box;
 }
 
 .cadence-watch-bar.is-collapsed {
-  padding: 5px 10px;
+  padding: 6px 12px;
   gap: 0;
 }
 
@@ -9456,9 +9485,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 }
 
 html[dark] .cadence-watch-bar {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: #0b0f19;
+  border-color: rgba(51, 65, 85, 0.9);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   color: #f1f5f9;
+}
+
+html[dark] .cadence-watch-bar.is-collapsed {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
 .cadence-brand-sizer {
@@ -9471,7 +9505,7 @@ html[dark] .cadence-watch-bar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
@@ -9480,15 +9514,15 @@ html[dark] .cadence-watch-bar {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
 }
 
 html[dark] .cadence-row-top {
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-bottom-color: rgba(30, 41, 59, 0.95);
 }
 
 .cadence-row-top-left {
@@ -9502,11 +9536,28 @@ html[dark] .cadence-row-top {
 .cadence-source-readout {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-shrink: 0;
   white-space: nowrap;
-  opacity: 0.92;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+}
+
+.cadence-source-label {
+  font-weight: 500;
+  color: #475569;
+}
+
+html[dark] .cadence-source-label {
+  color: #94a3b8;
+}
+
+.cadence-source-sep {
+  color: #94a3b8;
+}
+
+html[dark] .cadence-source-sep {
+  color: #475569;
 }
 
 .cadence-rate-grid {
@@ -9519,6 +9570,7 @@ html[dark] .cadence-row-top {
 .cadence-rate-sizer,
 .cadence-rate-value {
   grid-area: 1 / 1;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -9528,6 +9580,38 @@ html[dark] .cadence-row-top {
   visibility: hidden;
   pointer-events: none;
   user-select: none;
+}
+
+.cadence-source-readout.is-live .cadence-source-label {
+  color: #334155;
+}
+
+html[dark] .cadence-source-readout.is-live .cadence-source-label {
+  color: #cbd5e1;
+}
+
+.cadence-source-readout.is-rule .cadence-source-label {
+  color: #0369a1;
+}
+
+html[dark] .cadence-source-readout.is-rule .cadence-source-label {
+  color: rgba(125, 211, 252, 0.95);
+}
+
+.cadence-source-readout.is-rule .cadence-rate-value {
+  color: #0284c7;
+}
+
+html[dark] .cadence-source-readout.is-rule .cadence-rate-value {
+  color: #7dd3fc;
+}
+
+.cadence-source-readout.is-highlighted .cadence-source-label {
+  color: #b45309;
+}
+
+html[dark] .cadence-source-readout.is-highlighted .cadence-source-label {
+  color: rgba(252, 211, 77, 0.9);
 }
 
 .cadence-source-readout.is-highlighted .cadence-rate-value {
@@ -9541,12 +9625,13 @@ html[dark] .cadence-source-readout.is-highlighted .cadence-rate-value {
 .cadence-ad-paused-note {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
+  font-weight: 500;
   color: #b45309;
   white-space: nowrap;
 }
 
 html[dark] .cadence-ad-paused-note {
-  color: rgba(252, 211, 77, 0.92);
+  color: rgba(252, 211, 77, 0.9);
 }
 
 .cadence-row-top-right {
@@ -9562,26 +9647,29 @@ html[dark] .cadence-ad-paused-note {
   align-items: center;
   gap: 6px;
   border: none;
+  border-radius: 5px;
   background: transparent;
-  padding: 0;
+  padding: 2px 6px;
   color: rgba(71, 85, 105, 0.92);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: color 140ms ease, opacity 140ms ease;
+  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
 html[dark] .cadence-brand-btn {
-  color: rgba(203, 213, 225, 0.88);
+  color: #cbd5e1;
 }
 
 .cadence-brand-btn:hover {
+  background: rgba(148, 163, 184, 0.14);
   color: #0f172a;
 }
 
 html[dark] .cadence-brand-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
   color: #ffffff;
 }
 
@@ -9592,6 +9680,7 @@ html[dark] .cadence-brand-btn:hover {
 }
 
 .cadence-brand-name {
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: -0.015em;
   color: #0f172a;
@@ -9632,6 +9721,10 @@ html[dark] .cadence-brand-tagline {
   color: #94a3b8;
 }
 
+html[dark] .cadence-brand-btn:hover .cadence-brand-tagline {
+  color: #cbd5e1;
+}
+
 .cadence-brand-btn.is-tagline-collapsed .cadence-brand-sep,
 .cadence-brand-btn.is-tagline-collapsed .cadence-brand-tagline {
   display: none;
@@ -9645,37 +9738,39 @@ html[dark] .cadence-brand-tagline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: rgba(71, 85, 105, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.04);
+  color: #475569;
   flex-shrink: 0;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 html[dark] .cadence-collapse-btn {
-  color: rgba(203, 213, 225, 0.84);
+  border-color: rgba(51, 65, 85, 0.85);
+  background: rgba(7, 10, 18, 0.9);
+  color: #cbd5e1;
 }
 
 .cadence-collapse-btn:hover {
   background: rgba(148, 163, 184, 0.2);
-  border-color: rgba(148, 163, 184, 0.28);
+  border-color: rgba(100, 116, 139, 0.45);
   color: #0f172a;
 }
 
 html[dark] .cadence-collapse-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: #1e293b;
+  border-color: #64748b;
   color: #ffffff;
 }
 
 .cadence-collapse-icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   display: block;
 }
 
@@ -9686,7 +9781,7 @@ html[dark] .cadence-collapse-btn:hover {
   justify-content: space-between;
   gap: 8px;
   min-height: 26px;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -9719,7 +9814,8 @@ html[dark] .cadence-collapse-btn:hover {
   display: inline;
 }
 
-.cadence-compact-saved-wrap {
+.cadence-compact-saved-wrap,
+.cadence-row3-saved-wrap {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -9727,7 +9823,8 @@ html[dark] .cadence-collapse-btn:hover {
   white-space: nowrap;
 }
 
-.cadence-watch-bar.is-collapsed .cadence-saved-time {
+.cadence-watch-bar.is-collapsed .cadence-saved-time,
+.cadence-row3-saved-wrap .cadence-saved-time {
   margin-left: 0;
 }
 
@@ -9746,18 +9843,19 @@ html[dark] .cadence-collapse-btn:hover {
 .cadence-compact-group-sep {
   width: 1px;
   height: 14px;
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.34);
   flex-shrink: 0;
 }
 
 html[dark] .cadence-compact-group-sep {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(51, 65, 85, 0.9);
 }
 
 .cadence-compact-capsule {
   display: inline-flex;
   align-items: center;
-  border-radius: 5px;
+  height: 24px;
+  border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
   overflow: hidden;
@@ -9765,33 +9863,27 @@ html[dark] .cadence-compact-group-sep {
 }
 
 html[dark] .cadence-compact-capsule {
-  border-color: rgba(148, 163, 184, 0.26);
-  background: rgba(255, 255, 255, 0.055);
-}
-
-.cadence-compact-seek-capsule {
-  background: rgba(15, 23, 42, 0.02);
-  border-color: rgba(148, 163, 184, 0.28);
-}
-
-html[dark] .cadence-compact-seek-capsule {
-  background: rgba(15, 23, 42, 0.45);
-  border-color: rgba(148, 163, 184, 0.22);
+  border-color: rgba(51, 65, 85, 0.75);
+  background: rgba(7, 10, 18, 0.9);
 }
 
 .cadence-compact-capsule > * + * {
-  border-left: 1px solid rgba(148, 163, 184, 0.24) !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.25) !important;
 }
 
 html[dark] .cadence-compact-capsule > * + * {
-  border-left-color: rgba(255, 255, 255, 0.12) !important;
+  border-left-color: #1e293b !important;
 }
 
 .cadence-compact-capsule-btn {
+  height: 100%;
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
-  padding: 2px 6px;
+  color: inherit;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .cadence-compact-capsule-btn:not(.is-ad-blocked):not(.is-live-blocked):hover,
@@ -9801,15 +9893,16 @@ html[dark] .cadence-compact-capsule > * + * {
 
 html[dark] .cadence-compact-capsule-btn:not(.is-ad-blocked):not(.is-live-blocked):hover,
 html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.is-live-blocked):hover {
-  background: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
   color: #ffffff;
 }
 
 .cadence-seek-btn-icon {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
+  gap: 4px;
+  height: 100%;
+  padding: 0 8px;
 }
 
 .cadence-row-compact.is-stop-compact .cadence-manual-stop-label {
@@ -9817,7 +9910,7 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
 }
 
 .cadence-row-compact.is-stop-compact .cadence-manual-stop-btn {
-  padding: 3px 6px;
+  padding: 0 6px;
   gap: 0;
 }
 
@@ -9837,10 +9930,10 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   visibility: hidden;
   pointer-events: none;
   user-select: none;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
-  padding-left: 4px;
+  padding-left: 6px;
 }
 
 .cadence-row-bot {
@@ -9850,12 +9943,12 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
 }
 
 html[dark] .cadence-row-bot {
-  border-top-color: rgba(255, 255, 255, 0.06);
+  border-top-color: rgba(30, 41, 59, 0.8);
 }
 
 .cadence-global-saved-sizer {
@@ -9866,7 +9959,8 @@ html[dark] .cadence-row-bot {
   pointer-events: none;
   user-select: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: 11.5px;
+  font-weight: 600;
   white-space: nowrap;
   padding-right: 16px;
 }
@@ -9874,14 +9968,14 @@ html[dark] .cadence-row-bot {
 .cadence-bar-buttons {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .cadence-fine-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -9889,7 +9983,7 @@ html[dark] .cadence-row-bot {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -9897,15 +9991,15 @@ html[dark] .cadence-row-bot {
 .cadence-bar-global-saved-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .cadence-bar-global-saved {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
   font-style: normal;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -9918,13 +10012,13 @@ html[dark] .cadence-bar-global-saved {
 
 .cadence-row3-sep {
   width: 1px;
-  height: 11px;
+  height: 12px;
   background: rgba(148, 163, 184, 0.34);
   flex-shrink: 0;
 }
 
 html[dark] .cadence-row3-sep {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(51, 65, 85, 0.9);
 }
 
 .cadence-row-bot.is-global-saved-hidden .cadence-bar-global-saved-wrap {
@@ -9939,52 +10033,73 @@ html[dark] .cadence-row3-sep {
 }
 
 html[dark] .cadence-bar-divider {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(51, 65, 85, 0.9);
 }
 
 .cadence-remaining-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .cadence-remaining-slot {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: inherit;
-  padding: 1px 5px;
+  color: #475569;
+  padding: 0;
   border-radius: 5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.2;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: default;
-  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+html[dark] .cadence-remaining-slot {
+  color: #94a3b8;
 }
 
 .cadence-remaining-slot:disabled {
-  opacity: 0.86;
   cursor: default;
 }
 
 .cadence-remaining-slot.is-live-head:disabled {
-  opacity: 0.96;
+  color: #0f172a;
   font-weight: 600;
 }
 
+html[dark] .cadence-remaining-slot.is-live-head:disabled {
+  color: #f1f5f9;
+}
+
 .cadence-remaining-slot.is-clickable {
-  border-color: rgba(148, 163, 184, 0.34);
+  height: 24px;
+  padding: 0 8px;
+  border-color: rgba(148, 163, 184, 0.36);
+  background: rgba(15, 23, 42, 0.04);
+  color: #0f172a;
   cursor: pointer;
-  opacity: 0.96;
+}
+
+html[dark] .cadence-remaining-slot.is-clickable {
+  border-color: #334155;
+  background: rgba(7, 10, 18, 0.9);
+  color: #e2e8f0;
 }
 
 .cadence-remaining-slot.is-clickable:hover {
   background: rgba(148, 163, 184, 0.2);
-  border-color: rgba(220, 38, 38, 0.55);
+  border-color: rgba(14, 165, 233, 0.6);
+}
+
+html[dark] .cadence-remaining-slot.is-clickable:hover {
+  background: #1e293b;
+  border-color: rgba(56, 189, 248, 0.6);
 }
 
 .cadence-remaining-slot.is-nodvr-warning {
@@ -9993,7 +10108,6 @@ html[dark] .cadence-bar-divider {
   color: #b45309;
   background: rgba(245, 158, 11, 0.1);
   border-color: rgba(245, 158, 11, 0.38);
-  opacity: 1;
 }
 
 html[dark] .cadence-remaining-slot.is-nodvr-warning {
@@ -10041,13 +10155,13 @@ html[dark] .cadence-remaining-warn-icon {
 }
 
 .cadence-live-dot.is-behind {
-  background: #f59e0b;
+  background: #fbbf24;
 }
 
 .cadence-remaining-time-grid {
   display: inline-grid;
   align-items: center;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -10055,7 +10169,7 @@ html[dark] .cadence-remaining-warn-icon {
 .cadence-remaining-sizer,
 .cadence-remaining-time {
   grid-area: 1 / 1;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -10067,25 +10181,63 @@ html[dark] .cadence-remaining-warn-icon {
 }
 
 .cadence-speed-chip {
-  border: none;
-  background: transparent;
-  color: inherit;
-  padding: 3px 6px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.025);
+  color: #475569;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+html[dark] .cadence-speed-chip {
+  border-color: rgba(51, 65, 85, 0.4);
+  background: rgba(30, 41, 59, 0.35);
+  color: #94a3b8;
 }
 
 .cadence-speed-chip:hover {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(100, 116, 139, 0.45);
+  color: #0f172a;
+}
+
+html[dark] .cadence-speed-chip:hover {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(100, 116, 139, 0.8);
+  color: #ffffff;
 }
 
 .cadence-speed-chip.active {
-  background: #dc2626;
+  border: 1.5px solid rgba(225, 29, 72, 0.72);
+  background: rgba(255, 241, 242, 0.92);
+  color: #9f1239;
+}
+
+html[dark] .cadence-speed-chip.active {
+  border: 1.5px solid rgba(251, 113, 133, 0.8);
+  background: rgba(30, 41, 59, 0.9);
+  color: #ffe4e6;
+}
+
+.cadence-speed-chip.active:hover {
+  background: #ffe4e6;
+  border-color: #be123c;
+  color: #881337;
+}
+
+html[dark] .cadence-speed-chip.active:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: #fda4af;
   color: #ffffff;
 }
 
@@ -10100,33 +10252,39 @@ html[dark] .cadence-remaining-warn-icon {
 .cadence-seek-capsule {
   display: inline-flex;
   align-items: center;
-  border-radius: 5px;
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  background: rgba(15, 23, 42, 0.03);
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.04);
   overflow: hidden;
   transition: opacity 140ms ease;
 }
 
 html[dark] .cadence-seek-capsule {
-  border-color: rgba(148, 163, 184, 0.25);
-  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(51, 65, 85, 0.75);
+  background: rgba(7, 10, 18, 0.9);
 }
 
 .cadence-seek-capsule > * + * {
-  border-left: 1px solid rgba(148, 163, 184, 0.24);
+  border-left: 1px solid rgba(148, 163, 184, 0.25);
 }
 
 html[dark] .cadence-seek-capsule > * + * {
-  border-left-color: rgba(255, 255, 255, 0.14);
+  border-left-color: #1e293b;
 }
 
 .cadence-seek-icon-cell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 4px;
-  opacity: 0.72;
+  height: 100%;
+  padding: 0 6px;
+  color: #64748b;
   user-select: none;
+}
+
+html[dark] .cadence-seek-icon-cell {
+  color: #94a3b8;
 }
 
 .cadence-seek-icon {
@@ -10136,18 +10294,25 @@ html[dark] .cadence-seek-capsule > * + * {
 }
 
 .cadence-seek-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
   border: none;
   background: transparent;
-  color: inherit;
-  padding: 2px 6px;
+  color: #1e293b;
+  padding: 0 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1.3;
+  font-size: 11.5px;
+  font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
+}
+
+html[dark] .cadence-seek-btn {
+  color: #e2e8f0;
 }
 
 .cadence-seek-capsule:not(.is-ad-blocked):not(.is-live-blocked) .cadence-seek-btn:hover {
@@ -10155,44 +10320,70 @@ html[dark] .cadence-seek-capsule > * + * {
 }
 
 html[dark] .cadence-seek-capsule:not(.is-ad-blocked):not(.is-live-blocked) .cadence-seek-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 
 .cadence-manual-stop-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border-radius: 5px;
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  background: rgba(15, 23, 42, 0.03);
-  color: inherit;
-  padding: 2px 7px;
+  justify-content: center;
+  height: 24px;
+  gap: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  background: rgba(15, 23, 42, 0.05);
+  color: #0f172a;
+  padding: 0 10px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
 html[dark] .cadence-manual-stop-btn {
-  border-color: rgba(148, 163, 184, 0.25);
-  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(71, 85, 105, 0.8);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f1f5f9;
+}
+
+.cadence-manual-stop-btn.is-resume-play {
+  border-color: rgba(16, 185, 129, 0.48);
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+html[dark] .cadence-manual-stop-btn.is-resume-play {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.1);
+  color: #a7f3d0;
+}
+
+.cadence-manual-stop-btn.is-resume-play:not(:disabled):hover {
+  background: rgba(16, 185, 129, 0.2);
 }
 
 .cadence-manual-stop-btn:disabled {
-  opacity: 0.42;
+  opacity: 0.45;
   cursor: default;
 }
 
-.cadence-manual-stop-btn:not(.is-ad-blocked):not(:disabled):hover {
-  background: rgba(148, 163, 184, 0.22);
+html[dark] .cadence-manual-stop-btn:disabled {
+  border-color: #1e293b;
+  background: rgba(15, 23, 42, 0.6);
+  color: #64748b;
 }
 
-html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.15);
+.cadence-manual-stop-btn:not(.is-ad-blocked):not(.is-resume-play):not(:disabled):hover {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):not(.is-resume-play):not(:disabled):hover {
+  border-color: rgba(239, 68, 68, 0.6);
+  background: rgba(239, 68, 68, 0.12);
   color: #ffffff;
 }
 
@@ -10208,44 +10399,51 @@ html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):not(:disabled):hover {
 }
 
 .cadence-row-mid.is-stop-compact .cadence-manual-stop-btn {
-  padding: 3px 6px;
+  padding: 0 6px;
   gap: 0;
 }
 
 .cadence-step-chip {
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  background: rgba(15, 23, 42, 0.03);
-  color: inherit;
-  padding: 2px 6px;
-  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.04);
+  color: #1e293b;
+  padding: 0 8px;
+  height: 24px;
+  border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1.3;
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: background 140ms ease, opacity 140ms ease, border-color 140ms ease;
+  transition: background 140ms ease, opacity 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 html[dark] .cadence-step-chip {
-  border-color: rgba(148, 163, 184, 0.25);
-  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
 }
 
 .cadence-reset-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: transparent;
-  color: inherit;
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
+  color: #64748b;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 1.3;
   cursor: pointer;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: background 140ms ease, opacity 140ms ease, border-color 140ms ease;
+  transition: background 140ms ease, opacity 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+html[dark] .cadence-reset-chip {
+  border-color: #1e293b;
+  color: #64748b;
 }
 
 .cadence-step-chip:hover {
@@ -10253,31 +10451,39 @@ html[dark] .cadence-step-chip {
 }
 
 html[dark] .cadence-step-chip:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 
 .cadence-reset-chip.is-active {
-  border-color: rgba(239, 68, 68, 0.65);
-  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(217, 119, 6, 0.5);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  opacity: 1;
+}
+
+html[dark] .cadence-reset-chip.is-active {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
 }
 
 .cadence-reset-chip.is-active:hover {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgba(245, 158, 11, 0.2);
 }
 
 .cadence-saved-time {
   margin-left: 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: 11.5px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  opacity: 0.72;
+  color: #64748b;
 }
 
 .cadence-saved-time.is-saved {
   color: #059669;
-  opacity: 1;
+  font-weight: 600;
 }
 
 html[dark] .cadence-saved-time.is-saved {
@@ -10289,60 +10495,99 @@ html[dark] .cadence-saved-time.is-saved {
   align-items: center;
   gap: 6px;
   font-style: italic;
+  font-size: 11.5px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .cadence-rule-status {
-  font-size: 10.5px;
-  opacity: 0.78;
+  font-size: 11.5px;
+  color: #64748b;
   font-variant-numeric: tabular-nums;
+}
+
+html[dark] .cadence-rule-status {
+  color: #94a3b8;
+}
+
+.cadence-rule-rate {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-style: normal;
+  font-weight: 600;
+  color: #0284c7;
+}
+
+html[dark] .cadence-rule-rate {
+  color: #7dd3fc;
 }
 
 .cadence-rule-action-btn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  background: rgba(15, 23, 42, 0.03);
-  color: inherit;
+  height: 24px;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.04);
+  color: #334155;
   font-family: inherit;
   font-style: italic;
-  font-size: 10.5px;
-  line-height: 1.3;
+  font-size: 11.5px;
+  font-weight: 500;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  opacity: 0.92;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
 html[dark] .cadence-rule-action-btn {
-  border-color: rgba(148, 163, 184, 0.25);
-  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(51, 65, 85, 0.85);
+  background: rgba(7, 10, 18, 0.8);
+  color: #cbd5e1;
 }
 
 .cadence-rule-action-btn:hover {
   background: rgba(148, 163, 184, 0.2);
-  opacity: 1;
 }
 
-html[dark] .cadence-rule-action-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+html[dark] .cadence-rule-action-btn.is-clear:hover {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fecaca;
+}
+
+.cadence-rule-action-btn.is-save {
+  border-color: rgba(14, 165, 233, 0.42);
+  background: rgba(14, 165, 233, 0.1);
+  color: #0369a1;
+}
+
+html[dark] .cadence-rule-action-btn.is-save {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(14, 165, 233, 0.1);
+  color: #bae6fd;
+}
+
+.cadence-rule-action-btn.is-save:not(.is-ad-blocked):hover {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(14, 165, 233, 0.6);
+}
+
+html[dark] .cadence-rule-action-btn.is-save:not(.is-ad-blocked):hover {
+  background: rgba(14, 165, 233, 0.2);
+  border-color: rgba(125, 211, 252, 0.6);
+  color: #e0f2fe;
 }
 
 .cadence-rule-action-btn.is-update {
   border-color: rgba(245, 158, 11, 0.45);
   background: rgba(245, 158, 11, 0.1);
   color: #b45309;
-  opacity: 1;
 }
 
 html[dark] .cadence-rule-action-btn.is-update {
-  border-color: rgba(251, 191, 36, 0.38);
+  border-color: rgba(245, 158, 11, 0.45);
   background: rgba(245, 158, 11, 0.1);
   color: #fde68a;
 }
@@ -10352,13 +10597,13 @@ html[dark] .cadence-rule-action-btn.is-update {
 }
 
 .cadence-rule-plus {
-  color: #ef4444;
+  color: #0284c7;
   font-style: normal;
   font-weight: 700;
 }
 
 html[dark] .cadence-rule-plus {
-  color: #f87171;
+  color: #38bdf8;
 }
 
 .cadence-rule-clear-x {
@@ -10379,8 +10624,15 @@ html[dark] .cadence-rule-plus {
 .cadence-seek-capsule.is-ad-blocked .cadence-seek-btn,
 .cadence-manual-stop-btn.is-ad-blocked,
 .cadence-rule-action-btn.is-ad-blocked {
-  opacity: 0.42;
+  opacity: 0.4;
   cursor: not-allowed;
+}
+
+html[dark] .cadence-speed-chip.is-live-blocked:not(.active),
+html[dark] .cadence-speed-chip.is-ad-blocked {
+  border-color: rgba(30, 41, 59, 0.75);
+  background: rgba(15, 23, 42, 0.4);
+  color: #64748b;
 }
 
 .cadence-speed-chip.is-live-blocked:not(.active):hover,
@@ -10394,12 +10646,12 @@ html[dark] .cadence-rule-plus {
 .cadence-seek-capsule.is-ad-blocked:hover,
 .cadence-manual-stop-btn.is-ad-blocked:hover,
 .cadence-rule-action-btn.is-ad-blocked:hover {
-  opacity: 0.68;
-  background: rgba(245, 158, 11, 0.14) !important;
+  opacity: 0.7;
+  background: rgba(245, 158, 11, 0.12) !important;
 }
 
 .cadence-reset-chip:disabled {
-  opacity: 0.42;
+  opacity: 0.55;
   cursor: default;
 }
 
