@@ -326,12 +326,66 @@ html[dark] .cadence-collapse-btn:hover {
   margin-left: auto;
 }
 
-.cadence-compact-steppers,
-.cadence-compact-seek-group {
+.cadence-compact-group-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(148, 163, 184, 0.28);
+  flex-shrink: 0;
+}
+
+html[dark] .cadence-compact-group-sep {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.cadence-compact-capsule {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.04);
+  overflow: hidden;
   flex-shrink: 0;
+}
+
+html[dark] .cadence-compact-capsule {
+  border-color: rgba(148, 163, 184, 0.26);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.cadence-compact-seek-capsule {
+  background: rgba(15, 23, 42, 0.02);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+html[dark] .cadence-compact-seek-capsule {
+  background: rgba(15, 23, 42, 0.45);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.cadence-compact-capsule > * + * {
+  border-left: 1px solid rgba(148, 163, 184, 0.24) !important;
+}
+
+html[dark] .cadence-compact-capsule > * + * {
+  border-left-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.cadence-compact-capsule-btn {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 2px 6px;
+}
+
+.cadence-compact-capsule-btn:not(.is-ad-blocked):not(.is-live-blocked):hover,
+.cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.is-live-blocked):hover {
+  background: rgba(148, 163, 184, 0.22) !important;
+}
+
+html[dark] .cadence-compact-capsule-btn:not(.is-ad-blocked):not(.is-live-blocked):hover,
+html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.is-live-blocked):hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff;
 }
 
 .cadence-seek-btn-icon {
@@ -897,10 +951,12 @@ html[dark] .cadence-rule-plus {
 
 .cadence-speed-chip.is-live-blocked:not(.active),
 .cadence-step-chip.is-live-blocked,
+.cadence-seek-btn.is-live-blocked,
 .cadence-seek-capsule.is-live-blocked,
 .cadence-seek-capsule.is-live-blocked .cadence-seek-btn,
 .cadence-speed-chip.is-ad-blocked,
 .cadence-step-chip.is-ad-blocked,
+.cadence-seek-btn.is-ad-blocked,
 .cadence-reset-chip.is-ad-blocked,
 .cadence-seek-capsule.is-ad-blocked,
 .cadence-seek-capsule.is-ad-blocked .cadence-seek-btn,
@@ -912,15 +968,17 @@ html[dark] .cadence-rule-plus {
 
 .cadence-speed-chip.is-live-blocked:not(.active):hover,
 .cadence-step-chip.is-live-blocked:hover,
+.cadence-seek-btn.is-live-blocked:hover,
 .cadence-seek-capsule.is-live-blocked:hover,
 .cadence-speed-chip.is-ad-blocked:hover,
 .cadence-step-chip.is-ad-blocked:hover,
+.cadence-seek-btn.is-ad-blocked:hover,
 .cadence-reset-chip.is-ad-blocked:hover,
 .cadence-seek-capsule.is-ad-blocked:hover,
 .cadence-manual-stop-btn.is-ad-blocked:hover,
 .cadence-rule-action-btn.is-ad-blocked:hover {
   opacity: 0.68;
-  background: rgba(245, 158, 11, 0.14);
+  background: rgba(245, 158, 11, 0.14) !important;
 }
 
 .cadence-reset-chip:disabled {

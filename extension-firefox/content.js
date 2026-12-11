@@ -1284,8 +1284,10 @@
   function syncCompactBarLayout(bar) {
     if (!bar || !bar.classList.contains('is-collapsed')) return;
     const compactRow = bar.querySelector('.cadence-row-compact');
+    const compactLeft = bar.querySelector('.cadence-compact-left');
     const brandBtn = bar.querySelector('.cadence-brand-btn');
     const savedEl = bar.querySelector('.cadence-saved-time');
+    const adNoteEl = bar.querySelector('.cadence-ad-paused-note');
     if (!compactRow || !brandBtn) return;
 
     const availableWidth = compactRow.clientWidth;
@@ -1295,17 +1297,22 @@
     let chosenTier = 4;
 
     const applyTierClasses = (tier) => {
-      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 1);
-      bar.classList.toggle('is-compact-saved-hidden', tier >= 2);
+      bar.classList.toggle('is-compact-saved-hidden', tier >= 1);
+      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 2);
       compactRow.classList.toggle('is-stop-compact', tier >= 3);
       bar.classList.toggle('is-compact-abbreviated', tier >= 3);
       bar.classList.toggle('is-compact-emblem-only', tier >= 4);
     };
 
     for (let tier = 0; tier <= 4; tier++) {
-      if (tier === 2 && !hasSavedVisible) continue;
+      if (tier === 1 && !hasSavedVisible) continue;
       applyTierClasses(tier);
-      if (compactRow.scrollWidth <= availableWidth + 1) {
+      const leftOverflow = Boolean(
+        compactLeft && compactLeft.scrollWidth > compactLeft.clientWidth + 1
+      );
+      const adOverflow = Boolean(adNoteEl && adNoteEl.scrollWidth > adNoteEl.clientWidth + 1);
+      const rowOverflow = compactRow.scrollWidth > availableWidth + 1;
+      if (!leftOverflow && !adOverflow && !rowOverflow) {
         chosenTier = tier;
         break;
       }
@@ -1379,7 +1386,11 @@
     barResizeObserver.observe(bar);
     if (isCollapsed) {
       const compactRow = bar.querySelector('.cadence-row-compact');
+      const compactLeft = bar.querySelector('.cadence-compact-left');
+      const compactControls = bar.querySelector('.cadence-compact-controls');
       if (compactRow) barResizeObserver.observe(compactRow);
+      if (compactLeft) barResizeObserver.observe(compactLeft);
+      if (compactControls) barResizeObserver.observe(compactControls);
       return;
     }
     const rowTop = bar.querySelector('.cadence-row-top');
@@ -2675,18 +2686,16 @@
           </div>
 
           <div class="cadence-compact-controls">
-            <div class="cadence-compact-steppers">
-              <button type="button" data-step="-0.05" class="cadence-step-chip${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
-              <button type="button" data-step="0.05" class="cadence-step-chip${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
+            <div class="cadence-compact-capsule cadence-compact-speed-capsule" role="group" aria-label="Adjust speed by 0.05×">
+              <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Decrease playback speed by 0.05× for this video session'}">−0.05</button>
+              <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase playback speed by 0.05× for this video session'}">+0.05</button>
             </div>
-            <div class="cadence-compact-seek-group">
-              <div class="cadence-seek-capsule${adActive ? ' is-ad-blocked' : dvrUnsupported ? ' is-live-blocked' : ''}">
-                <button type="button" data-seek="-10" class="cadence-seek-btn cadence-seek-btn-icon"${seekBackwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : 'Replay 10 seconds'}" aria-label="Replay 10 seconds">${REPLAY_ICON_SVG}<span>10</span></button>
-              </div>
-              <div class="cadence-seek-capsule${adActive ? ' is-ad-blocked' : liveAtHead || dvrUnsupported ? ' is-live-blocked' : ''}">
-                <button type="button" data-seek="10" class="cadence-seek-btn cadence-seek-btn-icon"${seekForwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : liveAtHead ? 'Stream is currently at live end' : 'Skip ahead 10 seconds'}" aria-label="Skip ahead 10 seconds"><span>10</span>${SKIP_ICON_SVG}</button>
-              </div>
+            <span class="cadence-compact-group-sep" aria-hidden="true"></span>
+            <div class="cadence-compact-capsule cadence-compact-seek-capsule" role="group" aria-label="Replay or skip ahead 10 seconds">
+              <button type="button" data-seek="-10" class="cadence-seek-btn cadence-seek-btn-icon${adActive ? ' is-ad-blocked' : dvrUnsupported ? ' is-live-blocked' : ''}"${seekBackwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : 'Replay 10 seconds'}" aria-label="Replay 10 seconds">${REPLAY_ICON_SVG}<span>10</span></button>
+              <button type="button" data-seek="10" class="cadence-seek-btn cadence-seek-btn-icon${adActive ? ' is-ad-blocked' : liveAtHead || dvrUnsupported ? ' is-live-blocked' : ''}"${seekForwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : liveAtHead ? 'Stream is currently at live end' : 'Skip ahead 10 seconds'}" aria-label="Skip ahead 10 seconds"><span>10</span>${SKIP_ICON_SVG}</button>
             </div>
+            <span class="cadence-compact-group-sep" aria-hidden="true"></span>
             ${stopBtnHtml}
           </div>
 

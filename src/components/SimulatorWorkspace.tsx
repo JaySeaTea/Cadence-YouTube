@@ -2175,6 +2175,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     const measureCompactTier = () => {
       if (!compactEl || compactEl.clientWidth <= 0) return;
 
+      const leftEl = compactEl.querySelector<HTMLElement>('[data-compact-left]');
       const savedEl = compactEl.querySelector<HTMLElement>('[data-compact-saved]');
       const brandSepEl = compactEl.querySelector<HTMLElement>('[data-compact-brand-sep]');
       const brandTagEl = compactEl.querySelector<HTMLElement>('[data-compact-brand-tagline]');
@@ -2188,18 +2189,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       let chosenTier = 4;
 
       for (let tier = 0; tier <= 4; tier++) {
-        if (tier === 2 && !hasSaved) continue;
+        if (tier === 1 && !hasSaved) continue;
 
-        if (brandSepEl) brandSepEl.style.display = tier >= 1 ? 'none' : 'inline-block';
-        if (brandTagEl) brandTagEl.style.display = tier >= 1 ? 'none' : 'inline';
-        if (savedEl) savedEl.style.display = tier >= 2 ? 'none' : 'inline-flex';
+        if (savedEl) savedEl.style.display = tier >= 1 ? 'none' : 'inline-flex';
+        if (brandSepEl) brandSepEl.style.display = tier >= 2 ? 'none' : 'inline-block';
+        if (brandTagEl) brandTagEl.style.display = tier >= 2 ? 'none' : 'inline';
         if (stopLabelEl) stopLabelEl.style.display = tier >= 3 ? 'none' : 'inline';
         if (sourceFullEl) sourceFullEl.style.display = tier >= 3 ? 'none' : 'inline';
         if (sourceShortEl) sourceShortEl.style.display = tier >= 3 ? 'inline' : 'none';
         if (brandNameEl) brandNameEl.style.display = tier >= 4 ? 'none' : 'inline';
 
+        const leftClipped = Boolean(leftEl && leftEl.scrollWidth > leftEl.clientWidth + 1);
         const adClipped = Boolean(adNoteEl && adNoteEl.scrollWidth > adNoteEl.clientWidth + 1);
-        if (!adClipped && compactEl.scrollWidth <= compactEl.clientWidth + 1) {
+        if (!leftClipped && !adClipped && compactEl.scrollWidth <= compactEl.clientWidth + 1) {
           chosenTier = tier;
           break;
         }
@@ -2219,6 +2221,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     measureCompactTier();
     const observer = new ResizeObserver(measureCompactTier);
     observer.observe(compactEl);
+    const leftObsEl = compactEl.querySelector<HTMLElement>('[data-compact-left]');
+    if (leftObsEl) observer.observe(leftObsEl);
     if (compactEl.parentElement) {
       observer.observe(compactEl.parentElement);
     }
@@ -3391,7 +3395,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         ref={compactRowRef}
                         className="relative flex flex-nowrap items-center justify-between gap-2 min-h-[26px] overflow-hidden"
                       >
-                        <div className="flex items-center gap-1.5 min-w-0">
+                        <div
+                          data-compact-left
+                          className="flex items-center gap-1.5 min-w-0 overflow-hidden"
+                        >
                           <span
                             className="inline-flex items-center gap-1 text-xs text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
                             title={
@@ -3541,7 +3548,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           {vodSavedTimeModel && vodSavedTimeModel.text && (
                             <span
                               data-compact-saved
-                              className={compactBarTier >= 2 ? 'hidden' : 'inline-flex items-center gap-1.5 shrink-0'}
+                              className={compactBarTier >= 1 ? 'hidden' : 'inline-flex items-center gap-1.5 shrink-0'}
                             >
                               <span className="w-px h-3 bg-white/10 shrink-0" aria-hidden="true" />
                               <span
@@ -3564,15 +3571,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         </div>
 
                         <div className="inline-flex items-center gap-1.5 shrink-0 ml-auto">
-                          <div className="inline-flex items-center gap-1 shrink-0">
+                          <div
+                            role="group"
+                            aria-label="Adjust speed by 0.05×"
+                            className="inline-flex items-center rounded-md bg-white/[0.06] border border-white/15 overflow-hidden divide-x divide-white/12 shrink-0"
+                          >
                             <button
                               type="button"
                               aria-disabled={isAdPlaying ? true : undefined}
                               onClick={() => handleSessionBarSpeedChange(effectiveSpeed - 0.05)}
-                              className={`px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              className={`px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 isAdPlaying
                                   ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                  : 'hover:bg-white/10 hover:text-white'
+                                  : 'hover:bg-white/12 hover:text-white'
                               }`}
                               title={
                                 isAdPlaying
@@ -3594,10 +3605,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   type="button"
                                   aria-disabled={isStepUpBlocked ? true : undefined}
                                   onClick={() => handleSessionBarSpeedChange(effectiveSpeed + 0.05)}
-                                  className={`px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  className={`px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     isStepUpBlocked
                                       ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                      : 'hover:bg-white/10 hover:text-white'
+                                      : 'hover:bg-white/12 hover:text-white'
                                   }`}
                                   title={
                                     isAdPlaying
@@ -3613,7 +3624,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             })()}
                           </div>
 
-                          <div className="inline-flex items-center gap-1 shrink-0">
+                          <span className="w-px h-3.5 bg-white/15 shrink-0" aria-hidden="true" />
+
+                          <div
+                            role="group"
+                            aria-label="Replay or skip ahead 10 seconds"
+                            className="inline-flex items-center rounded-md bg-slate-950/60 border border-white/12 overflow-hidden divide-x divide-white/12 shrink-0"
+                          >
                             {(() => {
                               const replayNoDvrBlocked =
                                 !isAdPlaying && isLiveStream && !liveDvrEnabled;
@@ -3623,10 +3640,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   type="button"
                                   aria-disabled={replayBlocked ? true : undefined}
                                   onClick={() => handleSeekBySeconds(-10)}
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     replayBlocked
                                       ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                      : 'hover:bg-white/10 hover:text-white'
+                                      : 'hover:bg-white/12 hover:text-white'
                                   }`}
                                   title={
                                     isAdPlaying
@@ -3654,10 +3671,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   type="button"
                                   aria-disabled={skipBlocked ? true : undefined}
                                   onClick={() => handleSeekBySeconds(10)}
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     skipBlocked
                                       ? 'opacity-40 hover:opacity-70 hover:bg-amber-500/10'
-                                      : 'hover:bg-white/10 hover:text-white'
+                                      : 'hover:bg-white/12 hover:text-white'
                                   }`}
                                   title={
                                     isAdPlaying
@@ -3677,6 +3694,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             })()}
                           </div>
 
+                          <span className="w-px h-3.5 bg-white/15 shrink-0" aria-hidden="true" />
+
                           <button
                             type="button"
                             disabled={isAutoStopDisabled}
@@ -3686,7 +3705,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 ? handleResumeFromManualStop
                                 : handleManualAutoStop
                             }
-                            className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/10 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 ${
+                            className={`inline-flex items-center rounded-md bg-white/[0.04] border border-white/12 text-[11px] font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 ${
                               compactBarTier >= 3 ? 'px-1.5 py-1 gap-0' : 'px-2 py-0.5 gap-1.5'
                             } ${
                               isAdPlaying
@@ -3712,15 +3731,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               <StopSquareIcon className="w-[11px] h-[11px] text-slate-200 shrink-0" />
                             )}
                             <span
-                              data-compact-stop-label
-                              className={compactBarTier >= 3 ? 'hidden' : ''}
-                            >
-                              {isManualResumeMode ? 'Play' : 'Stop'}
-                            </span>
-                          </button>
-                        </div>
+                            data-compact-stop-label
+                            className={compactBarTier >= 3 ? 'hidden' : ''}
+                          >
+                            {isManualResumeMode ? 'Play' : 'Stop'}
+                          </span>
+                        </button>
+                      </div>
 
-                        <div className="inline-flex items-center gap-1 shrink-0">
+                      <div className="inline-flex items-center gap-1 shrink-0 ml-auto">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -3745,7 +3764,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               data-compact-brand-sep
                               aria-hidden="true"
                               className={
-                                compactBarTier >= 1
+                                compactBarTier >= 2
                                   ? 'hidden'
                                   : 'inline-block w-[1.5px] h-3 rounded-full mx-0.5 bg-red-600 shrink-0'
                               }
@@ -3753,7 +3772,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             <span
                               data-compact-brand-tagline
                               className={
-                                compactBarTier >= 1
+                                compactBarTier >= 2
                                   ? 'hidden'
                                   : 'text-[10px] font-semibold tracking-[0.06em] italic text-slate-400'
                               }
