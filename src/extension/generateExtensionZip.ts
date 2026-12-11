@@ -9445,11 +9445,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   box-sizing: border-box;
   margin: 2px 0 6px 0;
-  padding: 8px 14px 7px;
+  padding: 7px 14px 6px;
   border-radius: 12px;
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
@@ -9505,7 +9505,7 @@ html[dark] .cadence-watch-bar.is-collapsed {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -9514,9 +9514,9 @@ html[dark] .cadence-watch-bar.is-collapsed {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 4px;
+  padding-bottom: 3px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -9539,7 +9539,7 @@ html[dark] .cadence-row-top {
   gap: 6px;
   flex-shrink: 0;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -9570,7 +9570,7 @@ html[dark] .cadence-source-sep {
 .cadence-rate-sizer,
 .cadence-rate-value {
   grid-area: 1 / 1;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -9646,13 +9646,14 @@ html[dark] .cadence-ad-paused-note {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: 20px;
   border: none;
   border-radius: 5px;
   background: transparent;
-  padding: 2px 6px;
+  padding: 0 6px;
   color: rgba(71, 85, 105, 0.92);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
@@ -9680,7 +9681,7 @@ html[dark] .cadence-brand-btn:hover {
 }
 
 .cadence-brand-name {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: -0.015em;
   color: #0f172a;
@@ -9738,8 +9739,8 @@ html[dark] .cadence-brand-btn:hover .cadence-brand-tagline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 1px solid rgba(148, 163, 184, 0.34);
   border-radius: 6px;
@@ -9769,8 +9770,8 @@ html[dark] .cadence-collapse-btn:hover {
 }
 
 .cadence-collapse-icon {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   display: block;
 }
 
@@ -9780,8 +9781,8 @@ html[dark] .cadence-collapse-btn:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 24px;
-  font-size: 11.5px;
+  min-height: 20px;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -9854,7 +9855,7 @@ html[dark] .cadence-compact-group-sep {
 .cadence-compact-capsule {
   display: inline-flex;
   align-items: center;
-  height: 24px;
+  height: 20px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
@@ -9881,8 +9882,8 @@ html[dark] .cadence-compact-capsule > * + * {
   border-radius: 0 !important;
   background: transparent !important;
   color: inherit;
-  padding: 0 8px;
-  font-size: 11.5px;
+  padding: 0 6px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -9902,7 +9903,7 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   align-items: center;
   gap: 4px;
   height: 100%;
-  padding: 0 8px;
+  padding: 0 7px;
 }
 
 .cadence-row-compact.is-stop-compact .cadence-manual-stop-label {
@@ -9930,7 +9931,7 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   visibility: hidden;
   pointer-events: none;
   user-select: none;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   padding-left: 6px;
@@ -9943,7 +9944,7 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid rgba(148, 163, 184, 0.2);
 }
 
@@ -9959,7 +9960,7 @@ html[dark] .cadence-row-bot {
   pointer-events: none;
   user-select: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   padding-right: 16px;
@@ -9998,7 +9999,7 @@ html[dark] .cadence-row-bot {
 
 .cadence-bar-global-saved {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   font-style: normal;
   white-space: nowrap;
@@ -10052,7 +10053,7 @@ html[dark] .cadence-bar-divider {
   padding: 0;
   border-radius: 5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.2;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -10078,8 +10079,8 @@ html[dark] .cadence-remaining-slot.is-live-head:disabled {
 }
 
 .cadence-remaining-slot.is-clickable {
-  height: 24px;
-  padding: 0 8px;
+  height: 20px;
+  padding: 0 7px;
   border-color: rgba(148, 163, 184, 0.36);
   background: rgba(15, 23, 42, 0.04);
   color: #0f172a;
@@ -10161,7 +10162,7 @@ html[dark] .cadence-remaining-warn-icon {
 .cadence-remaining-time-grid {
   display: inline-grid;
   align-items: center;
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -10169,7 +10170,7 @@ html[dark] .cadence-remaining-warn-icon {
 .cadence-remaining-sizer,
 .cadence-remaining-time {
   grid-area: 1 / 1;
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -10184,14 +10185,14 @@ html[dark] .cadence-remaining-warn-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
+  height: 20px;
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: rgba(15, 23, 42, 0.025);
   color: #475569;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -10252,7 +10253,7 @@ html[dark] .cadence-speed-chip.active:hover {
 .cadence-seek-capsule {
   display: inline-flex;
   align-items: center;
-  height: 24px;
+  height: 20px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
@@ -10303,7 +10304,7 @@ html[dark] .cadence-seek-icon-cell {
   color: #1e293b;
   padding: 0 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -10328,15 +10329,15 @@ html[dark] .cadence-seek-capsule:not(.is-ad-blocked):not(.is-live-blocked) .cade
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
-  gap: 6px;
+  height: 20px;
+  gap: 4px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.36);
   background: rgba(15, 23, 42, 0.05);
   color: #0f172a;
-  padding: 0 10px;
+  padding: 0 8px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -10388,8 +10389,8 @@ html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):not(.is-resume-play):not
 }
 
 .cadence-stop-icon {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   display: block;
   flex-shrink: 0;
 }
@@ -10407,11 +10408,11 @@ html[dark] .cadence-manual-stop-btn:not(.is-ad-blocked):not(.is-resume-play):not
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.04);
   color: #1e293b;
-  padding: 0 8px;
-  height: 24px;
+  padding: 0 6px;
+  height: 20px;
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -10427,13 +10428,13 @@ html[dark] .cadence-step-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
+  height: 20px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: transparent;
   color: #64748b;
   padding: 0 8px;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -10475,7 +10476,7 @@ html[dark] .cadence-reset-chip.is-active {
 .cadence-saved-time {
   margin-left: 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: #64748b;
@@ -10495,13 +10496,13 @@ html[dark] .cadence-saved-time.is-saved {
   align-items: center;
   gap: 6px;
   font-style: italic;
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .cadence-rule-status {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #64748b;
   font-variant-numeric: tabular-nums;
 }
@@ -10524,7 +10525,7 @@ html[dark] .cadence-rule-rate {
 .cadence-rule-action-btn {
   display: inline-flex;
   align-items: center;
-  height: 24px;
+  height: 20px;
   gap: 4px;
   padding: 0 8px;
   border-radius: 6px;
@@ -10533,7 +10534,7 @@ html[dark] .cadence-rule-rate {
   color: #334155;
   font-family: inherit;
   font-style: italic;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

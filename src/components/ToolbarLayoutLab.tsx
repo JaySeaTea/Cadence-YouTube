@@ -28,7 +28,7 @@ import thumbPodcast from '../assets/images/thumb_podcast_lecture_1792776984218.j
 import thumbSystems from '../assets/images/thumb_systems_lecture_1792776984438.jpg';
 import thumbLiveOrbital from '../assets/images/thumb_live_orbital_telemetry_1793158997775.jpg';
 
-type DesignThemeVersion = 'v180-unified' | 'v173-baseline';
+type DesignThemeVersion = 'v180-compact' | 'v180-unified' | 'v173-baseline';
 type DeckPreviewMode = 'stacked' | 'expanded' | 'collapsed';
 type ScenarioMode = 'vod' | 'live-dvr' | 'live-head' | 'ad';
 type ViewportMode = 'two-column' | 'half-split' | 'tight-split';
@@ -223,7 +223,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
   onBackToSimulator,
 }) => {
   const [designVersion, setDesignVersion] =
-    useState<DesignThemeVersion>('v180-unified');
+    useState<DesignThemeVersion>('v180-compact');
   const [deckMode, setDeckMode] = useState<DeckPreviewMode>('stacked');
   const [scenario, setScenario] = useState<ScenarioMode>('vod');
   const [viewportMode, setViewportMode] = useState<ViewportMode>('two-column');
@@ -250,10 +250,14 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
   const [videoImgError, setVideoImgError] = useState<boolean>(false);
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
   const [measuredBarWidth, setMeasuredBarWidth] = useState<number>(760);
+  const [measuredExpandedHeight, setMeasuredExpandedHeight] = useState<number>(95);
+  const [measuredCollapsedHeight, setMeasuredCollapsedHeight] = useState<number>(31);
   const [collapseTagline, setCollapseTagline] = useState<boolean>(false);
   const [compactBarTier, setCompactBarTier] = useState<number>(0);
 
   const barContainerRef = useRef<HTMLDivElement | null>(null);
+  const expandedDeckRef = useRef<HTMLDivElement | null>(null);
+  const collapsedDeckRef = useRef<HTMLDivElement | null>(null);
   const row1ContainerRef = useRef<HTMLDivElement | null>(null);
   const row1LeftRef = useRef<HTMLDivElement | null>(null);
   const brandFullMeasureRef = useRef<HTMLSpanElement | null>(null);
@@ -268,7 +272,9 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
     };
   }, []);
 
-  const isV180 = designVersion === 'v180-unified';
+  const isV180 =
+    designVersion === 'v180-compact' || designVersion === 'v180-unified';
+  const isCompactHeight = designVersion === 'v180-compact';
   const isAd = scenario === 'ad';
   const isLiveHead = scenario === 'live-head';
   const isLiveDvr = scenario === 'live-dvr';
@@ -282,6 +288,20 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
       const w = Math.round(barEl.getBoundingClientRect().width);
       if (w > 0) {
         setMeasuredBarWidth((prev) => (prev === w ? prev : w));
+      }
+    }
+    const expEl = expandedDeckRef.current;
+    if (expEl) {
+      const h = Math.round(expEl.getBoundingClientRect().height);
+      if (h > 0) {
+        setMeasuredExpandedHeight((prev) => (prev === h ? prev : h));
+      }
+    }
+    const colEl = collapsedDeckRef.current;
+    if (colEl) {
+      const h = Math.round(colEl.getBoundingClientRect().height);
+      if (h > 0) {
+        setMeasuredCollapsedHeight((prev) => (prev === h ? prev : h));
       }
     }
 
@@ -699,12 +719,17 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
   );
 
   // Shared Telemetry Strip Content (Used verbatim by both Expanded Row 1 and Collapsed Left)
+  const textScaleClass = isCompactHeight
+    ? 'text-[11px]'
+    : isV180
+      ? 'text-[11.5px]'
+      : 'text-[11px]';
+  const controlHeightClass = isCompactHeight ? 'h-5' : 'h-6';
+
   const renderSourceAndRate = (isCompactAbbreviated: boolean) => (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums">
       <span
-        className={`font-sans font-medium ${
-          isV180 ? 'text-[11.5px]' : 'text-[11px]'
-        } ${sourceSemantic.labelClass}`}
+        className={`font-sans font-medium ${textScaleClass} ${sourceSemantic.labelClass}`}
       >
         <span data-compact-source-full className={isCompactAbbreviated ? 'hidden' : ''}>
           {sourceSemantic.full}
@@ -717,9 +742,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         ·
       </span>
       <span
-        className={`inline-grid items-center font-mono font-semibold ${
-          isV180 ? 'text-[11.5px]' : 'text-[11px]'
-        }`}
+        className={`inline-grid items-center font-mono font-semibold ${textScaleClass}`}
       >
         <span
           aria-hidden="true"
@@ -755,12 +778,10 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
           if (durationBadge.clickable) handleJumpToLive();
         }}
         title={durationBadge.title || undefined}
-        className={`inline-flex items-center gap-1.5 rounded ${
-          isV180 ? 'text-[11.5px]' : 'text-[11px]'
-        } font-mono tabular-nums whitespace-nowrap shrink-0 transition-colors ${
+        className={`inline-flex items-center gap-1.5 rounded ${textScaleClass} font-mono tabular-nums whitespace-nowrap shrink-0 transition-colors ${
           durationBadge.clickable
             ? isV180
-              ? 'h-6 px-2 border border-slate-700 bg-[#070A12]/90 text-slate-200 hover:bg-slate-800 hover:border-sky-400/60 cursor-pointer'
+              ? `${controlHeightClass} px-2 border border-slate-700 bg-[#070A12]/90 text-slate-200 hover:bg-slate-800 hover:border-sky-400/60 cursor-pointer`
               : 'px-1.5 py-0.5 border border-slate-400/35 text-slate-100 hover:bg-white/15 hover:border-red-500/70 cursor-pointer'
             : durationBadge.mode === 'live-head'
               ? 'text-slate-100 font-semibold cursor-default'
@@ -793,9 +814,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
     return (
       <span
         title={savedTimeModel.title}
-        className={`font-mono tabular-nums whitespace-nowrap shrink-0 ${
-          isV180 ? 'text-[11.5px]' : 'text-[11px]'
-        } ${
+        className={`font-mono tabular-nums whitespace-nowrap shrink-0 ${textScaleClass} ${
           savedTimeModel.tone === 'positive'
             ? 'text-emerald-400 font-semibold'
             : savedTimeModel.tone === 'neutral'
@@ -816,13 +835,15 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
       aria-disabled={isAd ? true : undefined}
       onClick={handleStopButtonPress}
       className={`inline-flex items-center justify-center rounded-md font-sans font-semibold whitespace-nowrap shrink-0 transition-colors ${
-        isV180 ? 'h-6 text-[11.5px]' : 'text-[11px]'
+        isV180 ? `${controlHeightClass} ${textScaleClass}` : 'text-[11px]'
       } ${
         compactLabelOnly
           ? 'px-1.5 gap-0'
-          : isV180
-            ? 'px-2.5 gap-1.5'
-            : 'px-2 py-0.5 gap-1.5'
+          : isCompactHeight
+            ? 'px-2 gap-1'
+            : isV180
+              ? 'px-2.5 gap-1.5'
+              : 'px-2 py-0.5 gap-1.5'
       } ${
         isV180
           ? isAd
@@ -850,9 +871,9 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
       aria-label={isManualResume ? 'Resume Playback' : 'Manual Stop'}
     >
       {isManualResume ? (
-        <PlayTriangleIcon className="w-[11px] h-[11px] shrink-0" />
+        <PlayTriangleIcon className={`${isCompactHeight ? 'w-2.5 h-2.5' : 'w-[11px] h-[11px]'} shrink-0`} />
       ) : (
-        <StopSquareIcon className="w-[11px] h-[11px] shrink-0" />
+        <StopSquareIcon className={`${isCompactHeight ? 'w-2.5 h-2.5' : 'w-[11px] h-[11px]'} shrink-0`} />
       )}
       <span
         data-compact-stop-label={withCompactAttr ? true : undefined}
@@ -874,7 +895,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         aria-label="Adjust speed by 0.05×"
         className={
           isV180
-            ? 'inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0'
+            ? `inline-flex items-center ${controlHeightClass} rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0`
             : 'inline-flex items-center rounded-md bg-white/[0.06] border border-white/15 overflow-hidden divide-x divide-white/12 shrink-0'
         }
       >
@@ -886,8 +907,8 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
               ? 'Speed locked during ad'
               : 'Decrease playback speed by 0.05× for this video session'
           }
-          className={`h-full px-2 font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-            isV180 ? 'text-[11.5px]' : 'py-0.5 text-[11px]'
+          className={`h-full ${isCompactHeight ? 'px-1.5' : 'px-2'} font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            isV180 ? textScaleClass : 'py-0.5 text-[11px]'
           } ${
             blockedDown
               ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
@@ -906,8 +927,8 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                 ? 'Unavailable while synced at live end — rewind stream to speed up'
                 : 'Increase playback speed by 0.05× for this video session'
           }
-          className={`h-full px-2 font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-            isV180 ? 'text-[11.5px]' : 'py-0.5 text-[11px]'
+          className={`h-full ${isCompactHeight ? 'px-1.5' : 'px-2'} font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            isV180 ? textScaleClass : 'py-0.5 text-[11px]'
           } ${
             blockedUp
               ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
@@ -927,14 +948,16 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         type="button"
         onClick={() => triggerSeekNotice('Opens Cadence Options & Channel Rules')}
         title="Cadence - YouTube at your speed (Click to open Options)"
-        className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-white/[0.06] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer group"
+        className={`inline-flex items-center gap-1.5 px-1.5 ${
+          isCompactHeight ? 'py-0 h-5' : 'py-0.5'
+        } rounded hover:bg-white/[0.06] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer group`}
       >
         <CadenceEmblem />
         <span
           data-compact-brand-name={isCollapsedBar ? true : undefined}
-          className={`font-display font-bold tracking-[-0.015em] text-slate-50 group-hover:text-white ${
-            isV180 ? 'text-[11.5px]' : 'text-[11px]'
-          } ${isCollapsedBar && compactTier >= 4 ? 'hidden' : ''}`}
+          className={`font-display font-bold tracking-[-0.015em] text-slate-50 group-hover:text-white ${textScaleClass} ${
+            isCollapsedBar && compactTier >= 4 ? 'hidden' : ''
+          }`}
         >
           Cadence
         </span>
@@ -974,7 +997,9 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
             prev === 'collapsed' ? 'expanded' : prev === 'expanded' ? 'collapsed' : 'expanded'
           )
         }
-        className={`inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors shrink-0 cursor-pointer ${
+        className={`inline-flex items-center justify-center ${
+          isCompactHeight ? 'w-5 h-5' : 'w-6 h-6'
+        } rounded-md transition-colors shrink-0 cursor-pointer ${
           isV180
             ? 'border border-slate-700/85 bg-[#070A12]/90 text-slate-300 hover:bg-slate-800 hover:border-slate-500 hover:text-white'
             : 'border border-white/10 bg-white/[0.04] hover:bg-white/10 text-slate-300 hover:text-white'
@@ -983,9 +1008,9 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         aria-label={isCollapsedBar ? 'Expand Cadence toolbar' : 'Minimize Cadence toolbar'}
       >
         {isCollapsedBar ? (
-          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+          <ChevronDown className={`${isCompactHeight ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
         ) : (
-          <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+          <ChevronUp className={`${isCompactHeight ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
         )}
       </button>
     </div>
@@ -999,11 +1024,16 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
 
     return (
       <div
-        ref={attachMeasureRefs ? barContainerRef : undefined}
+        ref={(el) => {
+          expandedDeckRef.current = el;
+          if (attachMeasureRefs) barContainerRef.current = el;
+        }}
         className={`relative overflow-hidden w-full rounded-xl ${
-          isV180
-            ? 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pt-2 pb-[7px] shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
-            : 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pb-2.5 pt-3'
+          isCompactHeight
+            ? 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pt-[7px] pb-[6px] shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+            : isV180
+              ? 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pt-2 pb-[7px] shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+              : 'bg-[#0B0F19] border border-slate-700/90 px-3.5 pb-2.5 pt-3'
         } text-xs text-slate-100`}
       >
         <div
@@ -1035,7 +1065,11 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         <div
           ref={attachMeasureRefs ? row1ContainerRef : undefined}
           className={`flex items-center justify-between gap-2 border-b ${
-            isV180 ? 'pb-1 border-slate-800/95' : 'pb-1.5 border-white/[0.06]'
+            isCompactHeight
+              ? 'pb-[3px] border-slate-800/95'
+              : isV180
+                ? 'pb-1 border-slate-800/95'
+                : 'pb-1.5 border-white/[0.06]'
           } whitespace-nowrap overflow-hidden`}
         >
           <div
@@ -1055,7 +1089,11 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         </div>
 
         {/* ROW 2: Presets Well (Left) | Seek Capsules + Stop (Right) */}
-        <div className={`flex flex-nowrap items-center justify-between gap-2 ${isV180 ? 'pt-1.5' : 'pt-2'}`}>
+        <div
+          className={`flex flex-nowrap items-center justify-between gap-2 ${
+            isCompactHeight ? 'pt-[5px]' : isV180 ? 'pt-1.5' : 'pt-2'
+          }`}
+        >
           <div className="inline-flex items-center gap-1 shrink-0">
             {presets.map((spd) => {
               const active = !isAd && Math.abs(effectiveSpeed - spd) < 0.015;
@@ -1065,8 +1103,10 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                   key={spd}
                   type="button"
                   onClick={() => handleSpeedClick(spd)}
-                  className={`h-6 px-2 rounded-md font-mono tabular-nums font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isV180 ? 'text-[11.5px]' : 'text-xs'
+                  className={`${controlHeightClass} ${
+                    isCompactHeight ? 'px-2' : 'px-2'
+                  } rounded-md font-mono tabular-nums font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isV180 ? textScaleClass : 'text-xs'
                   } ${
                     active
                       ? isV180
@@ -1090,7 +1130,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
           <div className="ml-auto inline-flex items-center gap-1.5 shrink-0">
             {/* Replay 60|30|10 Capsule */}
             <div
-              className={`inline-flex items-center h-6 rounded-md overflow-hidden divide-x ${
+              className={`inline-flex items-center ${controlHeightClass} rounded-md overflow-hidden divide-x ${
                 isV180
                   ? 'bg-[#070A12]/90 border border-slate-700/75 divide-slate-800'
                   : 'bg-white/[0.04] border border-white/10 divide-white/10'
@@ -1110,7 +1150,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                   onClick={() => handleSkipDelta(sec)}
                   title={`Replay ${Math.abs(sec)} seconds`}
                   className={`h-full px-1.5 font-mono font-semibold tabular-nums text-slate-200 whitespace-nowrap cursor-pointer transition-colors ${
-                    isV180 ? 'text-[11.5px]' : 'text-[11px]'
+                    isV180 ? textScaleClass : 'text-[11px]'
                   } ${blockedBack ? '' : 'hover:bg-white/10 hover:text-white'}`}
                 >
                   {Math.abs(sec)}
@@ -1120,7 +1160,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
 
             {/* Skip Ahead 10|30|60 Capsule */}
             <div
-              className={`inline-flex items-center h-6 rounded-md overflow-hidden divide-x ${
+              className={`inline-flex items-center ${controlHeightClass} rounded-md overflow-hidden divide-x ${
                 isV180
                   ? 'bg-[#070A12]/90 border border-slate-700/75 divide-slate-800'
                   : 'bg-white/[0.04] border border-white/10 divide-white/10'
@@ -1133,7 +1173,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                   onClick={() => handleSkipDelta(sec)}
                   title={`Skip ahead ${sec} seconds`}
                   className={`h-full px-1.5 font-mono font-semibold tabular-nums text-slate-200 whitespace-nowrap cursor-pointer transition-colors ${
-                    isV180 ? 'text-[11.5px]' : 'text-[11px]'
+                    isV180 ? textScaleClass : 'text-[11px]'
                   } ${blockedForward ? '' : 'hover:bg-white/10 hover:text-white'}`}
                 >
                   {sec}
@@ -1156,7 +1196,11 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         {/* ROW 3: Fine Steppers + Reset + Video Saved (Left) | Global Saved + Rule Slot (Right) */}
         <div
           className={`flex flex-nowrap items-center justify-between gap-2 border-t ${
-            isV180 ? 'pt-1.5 mt-1.5 border-slate-800/80' : 'pt-2 mt-2 border-white/[0.05]'
+            isCompactHeight
+              ? 'pt-[5px] mt-[5px] border-slate-800/80'
+              : isV180
+                ? 'pt-1.5 mt-1.5 border-slate-800/80'
+                : 'pt-2 mt-2 border-white/[0.05]'
           }`}
         >
           <div className="inline-flex items-center gap-1.5 shrink-0">
@@ -1168,8 +1212,8 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
               title={`Reset session override to ${
                 baselineSource === 'rule' ? 'Channel Rule' : 'Default'
               } (${formatSpeed(baselineSpeed)}×)`}
-              className={`h-6 px-2 rounded-md border font-sans font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                isV180 ? 'text-[11.5px]' : 'text-[11px]'
+              className={`${controlHeightClass} px-2 rounded-md border font-sans font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                isV180 ? textScaleClass : 'text-[11px]'
               } ${
                 isAd
                   ? 'border-slate-700/70 bg-slate-900/75 text-slate-300 opacity-40 cursor-pointer'
@@ -1196,7 +1240,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
               <>
                 <span
                   className={`font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap shrink-0 ${
-                    isV180 ? 'text-[11.5px]' : 'text-[11px]'
+                    isV180 ? textScaleClass : 'text-[11px]'
                   }`}
                   title="Daily time saved today"
                 >
@@ -1209,7 +1253,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
             {/* Channel Rule Slot */}
             <div
               className={`inline-flex items-center gap-1.5 italic whitespace-nowrap shrink-0 ${
-                isV180 ? 'text-[11.5px]' : 'text-[11px]'
+                isV180 ? textScaleClass : 'text-[11px]'
               }`}
             >
               {baselineSource === 'default' ? (
@@ -1218,7 +1262,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveOrUpdateChannelRule}
-                    className={`h-6 inline-flex items-center gap-1 px-2 rounded-md border italic font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`${controlHeightClass} inline-flex items-center gap-1 px-2 rounded-md border italic font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       isAd
                         ? 'border-slate-700/70 bg-slate-900/75 text-slate-300 opacity-40'
                         : isV180
@@ -1245,7 +1289,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveOrUpdateChannelRule}
-                    className="h-6 inline-flex items-center px-2 rounded-md border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 italic font-medium text-amber-200 transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                    className={`${controlHeightClass} inline-flex items-center px-2 rounded-md border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 italic font-medium text-amber-200 transition-colors whitespace-nowrap cursor-pointer tabular-nums`}
                   >
                     Update → {formatCompactSpeed(effectiveSpeed)}×
                   </button>
@@ -1265,7 +1309,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                   <button
                     type="button"
                     onClick={handleClearChannelRule}
-                    className={`h-6 inline-flex items-center gap-1 px-2 rounded-md border italic font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`${controlHeightClass} inline-flex items-center gap-1 px-2 rounded-md border italic font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       isAd
                         ? 'border-slate-700/70 bg-slate-900/75 text-slate-300 opacity-40'
                         : isV180
@@ -1291,11 +1335,16 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
 
     return (
       <div
-        ref={attachMeasureRefs ? barContainerRef : undefined}
+        ref={(el) => {
+          collapsedDeckRef.current = el;
+          if (attachMeasureRefs) barContainerRef.current = el;
+        }}
         className={`relative overflow-hidden w-full rounded-xl ${
-          isV180
-            ? 'bg-[#0B0F19] border border-slate-700/90 px-3 pt-[5px] pb-1 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
-            : 'bg-[#0B0F19] border border-slate-700/90 px-3 py-1.5'
+          isCompactHeight
+            ? 'bg-[#0B0F19] border border-slate-700/90 px-3 pt-[5px] pb-[4px] shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
+            : isV180
+              ? 'bg-[#0B0F19] border border-slate-700/90 px-3 pt-[5px] pb-1 shadow-[0_6px_18px_rgba(0,0,0,0.4)]'
+              : 'bg-[#0B0F19] border border-slate-700/90 px-3 py-1.5'
         } text-xs text-slate-100`}
       >
         <div
@@ -1311,7 +1360,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
         <div
           ref={compactRowRef}
           className={`relative flex flex-nowrap items-center justify-between gap-2 ${
-            isV180 ? 'min-h-6' : 'min-h-[26px]'
+            isCompactHeight ? 'min-h-5' : isV180 ? 'min-h-6' : 'min-h-[26px]'
           } overflow-hidden`}
         >
           {/* Left Telemetry Cluster */}
@@ -1351,7 +1400,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
               aria-label="Replay or skip ahead 10 seconds"
               className={
                 isV180
-                  ? 'inline-flex items-center h-6 rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0'
+                  ? `inline-flex items-center ${controlHeightClass} rounded-md bg-[#070A12]/90 border border-slate-700/75 overflow-hidden divide-x divide-slate-800 shrink-0`
                   : 'inline-flex items-center rounded-md bg-slate-950/60 border border-white/12 overflow-hidden divide-x divide-white/12 shrink-0'
               }
             >
@@ -1361,7 +1410,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                 title={isAd ? 'Skip locked during ad' : 'Replay 10 seconds'}
                 aria-label="Replay 10 seconds"
                 className={`h-full inline-flex items-center gap-1 px-2 font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isV180 ? 'text-[11.5px]' : 'py-0.5 text-[11px]'
+                  isV180 ? textScaleClass : 'py-0.5 text-[11px]'
                 } ${
                   blockedBack
                     ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
@@ -1383,7 +1432,7 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                 }
                 aria-label="Skip ahead 10 seconds"
                 className={`h-full inline-flex items-center gap-1 px-2 font-mono font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isV180 ? 'text-[11.5px]' : 'py-0.5 text-[11px]'
+                  isV180 ? textScaleClass : 'py-0.5 text-[11px]'
                 } ${
                   blockedForward
                     ? 'text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10'
@@ -1456,48 +1505,65 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
           <div className="xl:col-span-6 space-y-1.5">
             <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
               <Palette className="w-3.5 h-3.5 text-sky-400" />
-              <span>Style Proposal vs. Current Extension Baseline</span>
+              <span>Sizing &amp; Theme Comparison (Fits Above 103px CWS Fold)</span>
             </div>
             <div
-              className="grid grid-cols-2 gap-1.5 p-1 bg-[#0B0F19] border border-slate-800 rounded-lg"
+              className="grid grid-cols-3 gap-1.5 p-1 bg-[#0B0F19] border border-slate-800 rounded-lg"
               role="group"
-              aria-label="Design theme version"
+              aria-label="Design sizing and theme version"
             >
               <button
                 type="button"
-                onClick={() => setDesignVersion('v180-unified')}
-                className={`px-3 py-2 rounded-md text-left transition-colors cursor-pointer ${
-                  designVersion === 'v180-unified'
+                onClick={() => setDesignVersion('v180-compact')}
+                className={`px-2.5 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                  designVersion === 'v180-compact'
                     ? 'bg-red-600 text-white'
                     : 'text-slate-300 hover:bg-slate-800/70'
                 }`}
               >
-                <div className="text-xs font-semibold leading-tight">
-                  v1.8.0 Proposed (Options Palette)
+                <div className="text-xs font-semibold leading-tight truncate">
+                  Proposed Compact (~95px)
                 </div>
                 <div
                   className={`text-[10px] font-mono mt-0.5 truncate ${
-                    designVersion === 'v180-unified' ? 'text-red-100' : 'text-slate-400'
+                    designVersion === 'v180-compact' ? 'text-red-100' : 'text-slate-400'
                   }`}
                 >
-                  Sky Rules · Unified 24px capsules · Crisp obsidian wells
+                  20px controls · Fits CWS fold
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDesignVersion('v180-unified')}
+                className={`px-2.5 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                  designVersion === 'v180-unified'
+                    ? 'bg-slate-700 text-white border border-slate-500/80'
+                    : 'text-slate-300 hover:bg-slate-800/70'
+                }`}
+              >
+                <div className="text-xs font-semibold leading-tight truncate">
+                  Current v1.8.0 (~113px)
+                </div>
+                <div className="text-[10px] font-mono mt-0.5 truncate text-slate-400">
+                  24px controls · Spills ~10px
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setDesignVersion('v173-baseline')}
-                className={`px-3 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                className={`px-2.5 py-2 rounded-md text-left transition-colors cursor-pointer ${
                   designVersion === 'v173-baseline'
                     ? 'bg-slate-700 text-white border border-slate-500/80'
                     : 'text-slate-300 hover:bg-slate-800/70'
                 }`}
               >
-                <div className="text-xs font-semibold leading-tight">
-                  v1.7.3 Current Baseline
+                <div className="text-xs font-semibold leading-tight truncate">
+                  Prior Baseline
                 </div>
                 <div className="text-[10px] font-mono mt-0.5 truncate text-slate-400">
-                  White Rules = Default · Mixed 11px/11.5px chips
+                  Old red chips · 24px rows
                 </div>
               </button>
             </div>
@@ -1756,9 +1822,28 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
             </button>
           </div>
 
-          <div className="text-xs font-mono tabular-nums text-slate-400">
+          <div className="text-xs font-mono tabular-nums text-slate-400 flex items-center gap-3">
             <span>
-              Bar: <strong className="text-slate-200">{measuredBarWidth}px</strong> · Compact Tier{' '}
+              Bar: <strong className="text-slate-200">{measuredBarWidth}px</strong>
+            </span>
+            <span>
+              Exp:{' '}
+              <strong
+                className={
+                  measuredExpandedHeight <= 103 ? 'text-emerald-400' : 'text-amber-300'
+                }
+              >
+                {measuredExpandedHeight}px
+              </strong>
+              <span className="text-slate-500">
+                {' '}
+                ({measuredExpandedHeight <= 103
+                  ? `+${103 - measuredExpandedHeight}px inside 103px fold`
+                  : `${measuredExpandedHeight - 103}px past 103px fold`})
+              </span>
+            </span>
+            <span>
+              Col: <strong className="text-sky-300">{measuredCollapsedHeight}px</strong> · Tier{' '}
               <strong className="text-sky-300">{compactBarTier}</strong>/4
             </span>
           </div>
@@ -1924,17 +2009,27 @@ export const ToolbarLayoutLab: React.FC<ToolbarLayoutLabProps> = ({
                     <>
                       <div>
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-                          <span>EXPANDED STATE (3-ROW FULL DECK · {isV180 ? '~113px' : '~128px'})</span>
                           <span>
-                            {isV180 ? 'v1.8.0 Options-Matched Tokens' : 'v1.7.3 Baseline'}
+                            EXPANDED STATE (3-ROW FULL DECK · {measuredExpandedHeight}px{' '}
+                            {measuredExpandedHeight <= 103
+                              ? `· Fits 103px CWS fold with ${103 - measuredExpandedHeight}px clearance`
+                              : `· Spills ${measuredExpandedHeight - 103}px past 103px fold`}
+                            )
+                          </span>
+                          <span>
+                            {isCompactHeight
+                              ? 'v1.8.0 Proposed Compact (20px controls)'
+                              : isV180
+                                ? 'v1.8.0 Current (24px controls)'
+                                : 'Prior Baseline'}
                           </span>
                         </div>
                         {renderExpandedWatchDeck(true)}
                       </div>
                       <div>
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-                          <span>COLLAPSED STATE (1-ROW STATUS STRIP · {isV180 ? '~35px' : '~40px'})</span>
-                          <span>Identical font sizes, capsule wells &amp; semantic colors</span>
+                          <span>COLLAPSED STATE (1-ROW STATUS STRIP · {measuredCollapsedHeight}px)</span>
+                          <span>Identical {isCompactHeight ? '20px' : '24px'} control heights &amp; {isCompactHeight ? '11px' : '11.5px'} typography</span>
                         </div>
                         {renderCollapsedWatchDeck(false)}
                       </div>
