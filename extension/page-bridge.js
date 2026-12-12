@@ -2154,7 +2154,7 @@
       visible: true,
       tone: 'saved',
       text: 'Saved ' + durLabel + ' (DVR)',
-      title: 'Time saved so far catching up during Live DVR playback on this stream',
+      title: 'Time saved catching up in Live DVR',
     };
   }
 
@@ -2203,7 +2203,7 @@
         title:
           'Adds ' +
           formatExactMinutesSecondsBridge(diffSec) +
-          ' to total video duration at ' +
+          ' to total duration at ' +
           formatDisplaySpeedBridge(rate) +
           '×',
       };
@@ -2280,7 +2280,7 @@
         visible: true,
         tone: 'neutral',
         text: '0s saved',
-        title: 'Increase playback speed to unlock Cadence time savings',
+        title: 'Increase speed above 1.0× to save time',
       };
     }
 
@@ -2288,8 +2288,7 @@
       visible: true,
       tone: 'saved',
       text: 'Saves ' + formatExactMinutesSecondsBridge(totalSaved),
-      title:
-        'Total potential wall-clock time saved based on previous playback acceleration and potential savings at current playback setting',
+      title: 'Estimated wall-clock time saved on this video',
     };
   }
 

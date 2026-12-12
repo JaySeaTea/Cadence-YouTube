@@ -4,6 +4,21 @@ All notable changes to **Cadence — YouTube Speed Controller & Autoplay Stop** 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-12
+
+### Added
+- **Collapsible Watch Bar with Compact `~95px` Expanded Mode**: Added a collapse/expand toggle chevron directly in Row 1 of the below-video Watch Bar (`watchBarCollapsed`, synced across tabs via `chrome.storage.local`) and tightened vertical spacing (`~95px` expanded height) so both collapsed and expanded states stay cleanly above the fold on standard desktop viewports.
+- **Default Theater Mode in Extension Toolbar Popup**: Promoted **Default Theater Mode** (`Off` / `Shorts Only` / `Always`) into the Extension Toolbar Popup right below the reordered quick toggles (**Stop Playback After Video Ends**, **Disable Video Previews**, **Convert Shorts to Standard Player**), accompanied by non-shifting floating confirmation toasts inside both the Popup and Options page.
+- **Watch Bar Saved-Time Analytics Deep-Link**: Unified the below-video Watch Bar's global saved-time readout (`Saved Xm today` / `Saved Xh Ym`) as a clickable link matching the Toolbar Popup footer—opening the Cadence Options page directly with **Panel `02` (`Lifetime Time Saved`)** expanded.
+
+### Changed
+- **Unified Visual Hierarchy, Active Borders & Tabular Typography**:
+  - Replaced bright saturated red active borders with subtle rose rims (`rgba(251, 113, 133, 0.8)` over obsidian `#1e293b`), applied consistent semantic accent colors (`#7dd3fc` sky for Channel Rules, `#fcd34d` amber for Session Overrides, `#fda4af` rose for Ad Locks), standardized numeric elements with `tabular-nums`, and translucentized the **Buy Me a Coffee** button across Popup and Options.
+- **Simplified Options Page & Panel Reorganization**:
+  - Streamlined the top Options header to feature a prominent **`Expand All Settings Panels`** button and translucent **Buy Me a Coffee** link, moving **Import JSON**, **Backup JSON**, and **`Reset to Default Settings`** (which preserves Saved Channel Rules and Lifetime Saved Count) to a clean footer bar below Panel `04`.
+  - Updated **Panel `01`** wording (*"Enable the interactive, collapsible Cadence speed and skip toolbar above the video title."*), reordered **Panel `02`** to anchor **Lifetime Time Saved** + **Reset Counter** at the top with historical charts in the middle and compact **Toolbar Popup Readout** / **Below-Video Bar Readout** cards below, upgraded **Panel `03`** to a 3-column layout with an **Unlisted Channel Default** input and unified **`Podcast & Lecture`** naming, and updated **Panel `04`** to remove redundant version text from the header and show **`Recently added:`** channel rules when collapsed.
+- **Unified Tooltips Across All Surfaces**: Standardized action-oriented hover tooltips across the Watch Bar, Stopped Banner, Live DVR controls, Toolbar Popup, and Options page (`Lifetime time saved — Click to open analytics`, `Daily time saved today — Click to open analytics`, `Erase Global Lifetime Saved Count and daily history`, `Previous 4 weeks` / `Next 4 weeks`, and rule deletion confirmations), while removing decorative `title` text from non-interactive icons.
+
 ## [1.7.3] - 2026-12-05
 
 ### Added

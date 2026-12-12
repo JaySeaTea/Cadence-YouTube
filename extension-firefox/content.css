@@ -556,6 +556,9 @@ html[dark] .cadence-row-bot {
 }
 
 .cadence-bar-global-saved {
+  border: none;
+  background: transparent;
+  padding: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   font-weight: 600;
@@ -563,10 +566,20 @@ html[dark] .cadence-row-bot {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: #059669;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.cadence-bar-global-saved:hover {
+  color: #047857;
 }
 
 html[dark] .cadence-bar-global-saved {
   color: #34d399;
+}
+
+html[dark] .cadence-bar-global-saved:hover {
+  color: #6ee7b7;
 }
 
 .cadence-row3-sep {

@@ -271,8 +271,8 @@ export const InstallGuide: React.FC<InstallGuideProps> = ({
             <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded">
               /watch
             </code>{' '}
-            player, locks in saved channel speeds, mounts the full-width 3-row speed, skip &amp;
-            rule deck directly above the video title, and stops playback cleanly when any video
+            player, locks in saved channel speeds, mounts the collapsible speed, skip &amp;
+            rule toolbar directly above the video title, and stops playback cleanly when any video
             finishes—even inside Watch Later (
             <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded">
               list=WL
@@ -290,10 +290,10 @@ export const InstallGuide: React.FC<InstallGuideProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5 text-sm text-slate-400 leading-relaxed">
           <div className="space-y-1.5">
             <h3 className="font-semibold text-slate-100">
-              Full-Width 3-Row Below-Video Control Bar, 10s/30s/60s Seek &amp; 1-Click Channel Rules
+              Collapsible Below-Video Watch Bar, 10s/30s/60s Seek &amp; 1-Click Channel Rules
             </h3>
             <p>
-              Cadence mounts its below-video control bar full-width inside{' '}
+              Cadence mounts its collapsible below-video Watch Bar full-width inside{' '}
               <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded">
                 #above-the-fold
               </code>{' '}
@@ -302,8 +302,8 @@ export const InstallGuide: React.FC<InstallGuideProps> = ({
                 #title
               </code>{' '}
               so YouTube’s Subscribe, Like, and Share controls are never squeezed—even in narrow
-              split-screen windows. Includes 10s/30s/60s Replay &amp; Skip capsules, VOD wall-clock
-              saved time, and a 1-click italic Channel Rule slot.
+              split-screen windows. Includes 10s/30s/60s Replay &amp; Skip capsules, clickable saved
+              time analytics, and a 1-click Channel Rule slot.
             </p>
           </div>
           <div className="space-y-1.5">

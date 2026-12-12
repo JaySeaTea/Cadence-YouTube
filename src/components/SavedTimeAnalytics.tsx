@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   BarChart3,
   Calendar,
-  Check,
   ChevronLeft,
   ChevronRight,
   Flame,
@@ -40,6 +39,7 @@ interface SavedTimeAnalyticsProps {
   onChangeBarDisplayMode: (mode: SavedTimeDisplayMode) => void;
   onResetTimeSaved: () => void;
   onRestoreSampleHistory?: (sampleMap: SavedTimeByDay, totalSec: number, since?: number) => void;
+  onNotify?: (message: string) => void;
 }
 
 type ChartViewMode = 'weekly' | 'four_week' | 'monthly_trend' | 'consistency';
@@ -68,6 +68,7 @@ export const SavedTimeAnalytics: React.FC<SavedTimeAnalyticsProps> = ({
   onChangeBarDisplayMode,
   onResetTimeSaved,
   onRestoreSampleHistory,
+  onNotify,
 }) => {
   const [chartView, setChartView] = useState<ChartViewMode>('weekly');
   const [weekOffset, setWeekOffset] = useState<number>(0);
@@ -82,7 +83,6 @@ export const SavedTimeAnalytics: React.FC<SavedTimeAnalyticsProps> = ({
 
   const [isResetBoxOpen, setIsResetBoxOpen] = useState<boolean>(false);
   const [resetConfirmInput, setResetConfirmInput] = useState<string>('');
-  const [resetSuccessNotice, setResetSuccessNotice] = useState<boolean>(false);
 
   const todaySec = useMemo(() => getTodaySavedSec(savedTimeByDay), [savedTimeByDay]);
   const sinceDateStr = useMemo(
@@ -164,8 +164,7 @@ export const SavedTimeAnalytics: React.FC<SavedTimeAnalyticsProps> = ({
     onResetTimeSaved();
     setIsResetBoxOpen(false);
     setResetConfirmInput('');
-    setResetSuccessNotice(true);
-    window.setTimeout(() => setResetSuccessNotice(false), 3500);
+    onNotify?.('Lifetime and daily saved-time counters reset to 0s.');
   };
 
   const handleChartModeChange = (nextMode: ChartViewMode) => {
@@ -208,199 +207,69 @@ export const SavedTimeAnalytics: React.FC<SavedTimeAnalyticsProps> = ({
   const barReadoutSample = formatReadoutSample(barDisplayMode);
 
   const readoutOptions = [
-    { id: 'total', label: 'Total Time Saved' },
-    { id: 'daily', label: 'Daily Time Saved' },
+    { id: 'total', label: 'Total' },
+    { id: 'daily', label: 'Daily' },
     { id: 'off', label: 'Off' },
   ] as const;
 
   return (
-    <div className="space-y-5 pt-4">
-      {/* Row 1: Popup & Below-Video Readout Settings + Reset Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="flex flex-col sm:flex-row flex-wrap gap-4 sm:gap-6">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-xs font-bold tracking-wide text-slate-100">
-                Toolbar Popup Readout
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                Bottom-right:{' '}
-                <strong
-                  className={
-                    popupDisplayMode === 'off' ? 'text-slate-500 font-medium' : 'text-emerald-400'
-                  }
-                >
-                  {popupReadoutSample}
-                </strong>
-              </span>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Toolbar Popup Time Saved Display"
-              className="inline-flex items-center p-1 bg-[#0B0F19] border border-slate-800 rounded-lg self-start"
-            >
-              {readoutOptions.map((opt) => {
-                const active = popupDisplayMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => onChangePopupDisplayMode(opt.id)}
-                    className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-800 border border-slate-600/90 text-slate-100 font-semibold'
-                        : 'border border-transparent text-slate-400 hover:text-slate-200 font-medium'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-xs font-bold tracking-wide text-slate-100">
-                Below-Video Bar Readout
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                Before Rule:{' '}
-                <strong
-                  className={
-                    barDisplayMode === 'off' ? 'text-slate-500 font-medium' : 'text-emerald-400'
-                  }
-                >
-                  {barReadoutSample}
-                </strong>
-              </span>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Below-Video Bar Time Saved Display"
-              className="inline-flex items-center p-1 bg-[#0B0F19] border border-slate-800 rounded-lg self-start"
-            >
-              {readoutOptions.map((opt) => {
-                const active = barDisplayMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => onChangeBarDisplayMode(opt.id)}
-                    className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-800 border border-slate-600/90 text-slate-100 font-semibold'
-                        : 'border border-transparent text-slate-400 hover:text-slate-200 font-medium'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {!isResetBoxOpen && (
-          <div className="flex items-center gap-2 self-start lg:self-end">
-            {totalTimeSavedSec === 0 && onRestoreSampleHistory && (
-              <button
-                type="button"
-                onClick={() => {
-                  const nextSample = buildSampleSavedTimeByDay(52340);
-                  onRestoreSampleHistory(nextSample, 52340);
-                }}
-                className="px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 bg-[#0B0F19] border border-emerald-800/60 hover:border-emerald-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Load 6M Sample
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsResetBoxOpen(true)}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-red-400 bg-[#0B0F19] border border-slate-800 hover:border-red-900/60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Reset Counter
-            </button>
-          </div>
-        )}
-      </div>
-
-      {resetSuccessNotice && (
-        <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 text-xs rounded-lg">
-          <Check className="w-4 h-4 shrink-0" />
-          <span>Lifetime and daily saved-time buckets have been reset to 0s.</span>
-        </div>
-      )}
-
-      {isResetBoxOpen && (
-        <div className="p-4 bg-[#0B0F19] border border-red-900/60 rounded-lg space-y-3">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-300 leading-relaxed">
-              Resetting clears both your lifetime counter and historical daily buckets back to zero. Type{' '}
-              <span className="font-mono font-semibold text-amber-300 select-all">
-                Forget Time Saved
-              </span>{' '}
-              to confirm:
-            </div>
-          </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <input
-              type="text"
-              value={resetConfirmInput}
-              onChange={(e) => setResetConfirmInput(e.target.value)}
-              placeholder='Type "Forget Time Saved"'
-              className="flex-1 px-3 py-1.5 text-xs font-mono bg-[#111827] border border-slate-700 rounded-md text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-red-500"
-            />
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={resetConfirmInput.trim() !== 'Forget Time Saved'}
-                onClick={handleExecuteReset}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-40 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
-              >
-                Confirm Reset
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsResetBoxOpen(false);
-                  setResetConfirmInput('');
-                }}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-md transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Row 2: Option B — Merged Hero Total + 4-Column KPI Strip in One Unified Band */}
+    <div className="space-y-4 pt-4">
+      {/* Row 1: Merged Hero Total (with Consistent Reset Counter Slot) + 4-Column KPI Strip */}
       <div className="border border-slate-800 rounded-lg bg-[#0B0F19] grid grid-cols-1 xl:grid-cols-12 divide-y xl:divide-y-0 xl:divide-x divide-slate-800">
-        {/* Left Anchor: Single Green Lifetime Focal Metric */}
-        <div className="xl:col-span-5 p-4 flex flex-col justify-center">
-          <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-3xl font-extrabold font-mono tabular-nums tracking-tight text-emerald-400">
-              {formatSavedDurationFull(totalTimeSavedSec)}
-            </span>
-            <span className="text-xs font-mono tabular-nums text-slate-300 font-medium">
-              Since {sinceDateStr}
-            </span>
-          </div>
-          <div className="text-xs font-mono tabular-nums text-slate-400 mt-1">
-            {heatmap.totalActiveDays} tracked days - {(storageBytes / 1024).toFixed(1)} KB local store
-          </div>
-          {unattributedPriorSec > 0 && (
-            <div className="text-[11px] text-amber-300/90 mt-1">
-              Includes {formatSavedDurationFull(unattributedPriorSec)} recorded prior to daily tracking.
+        {/* Left Anchor: Lifetime Focal Metric + Pinned Reset Counter */}
+        <div className="xl:col-span-5 p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">
+                  Lifetime Time Saved
+                </div>
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <span className="text-3xl font-extrabold font-mono tabular-nums tracking-tight text-emerald-400">
+                    {formatSavedDurationFull(totalTimeSavedSec)}
+                  </span>
+                  <span className="text-xs font-mono tabular-nums text-slate-300 font-medium">
+                    Since {sinceDateStr}
+                  </span>
+                </div>
+              </div>
+              {!isResetBoxOpen && (
+                <button
+                  type="button"
+                  onClick={() => setIsResetBoxOpen(true)}
+                  title="Erase Global Lifetime Saved Count and daily history"
+                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-rose-200 bg-[#111827] border border-slate-700/90 hover:border-rose-400/70 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Reset Counter
+                </button>
+              )}
             </div>
-          )}
+
+            <div className="flex items-center justify-between gap-2 flex-wrap mt-1.5">
+              <div className="text-xs font-mono tabular-nums text-slate-400">
+                {heatmap.totalActiveDays} tracked days · {(storageBytes / 1024).toFixed(1)} KB local store
+              </div>
+              {!isResetBoxOpen && totalTimeSavedSec === 0 && onRestoreSampleHistory && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextSample = buildSampleSavedTimeByDay(52340);
+                    onRestoreSampleHistory(nextSample, 52340);
+                    onNotify?.('Loaded 6-month sample saved-time history.');
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 bg-[#111827] border border-emerald-800/60 hover:border-emerald-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Load 6M Sample
+                </button>
+              )}
+            </div>
+
+            {unattributedPriorSec > 0 && (
+              <div className="text-[11px] text-amber-300/90 mt-1.5">
+                Includes {formatSavedDurationFull(unattributedPriorSec)} recorded prior to daily tracking.
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right 4 KPI Columns in Calm High-Contrast Neutral */}
@@ -453,6 +322,50 @@ export const SavedTimeAnalytics: React.FC<SavedTimeAnalyticsProps> = ({
           </div>
         </div>
       </div>
+
+      {isResetBoxOpen && (
+        <div className="p-4 bg-[#181216] border border-red-900/70 rounded-lg space-y-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-slate-300 leading-relaxed">
+              This permanently erases your Global Lifetime Saved Count and daily history unless you have a JSON backup. Type{' '}
+              <span className="font-mono font-semibold text-amber-300 select-all">
+                Forget Time Saved
+              </span>{' '}
+              to confirm:
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="text"
+              value={resetConfirmInput}
+              onChange={(e) => setResetConfirmInput(e.target.value)}
+              placeholder='Type "Forget Time Saved"'
+              className="flex-1 px-3 py-1.5 text-xs font-mono bg-[#0B0F19] border border-slate-700 rounded-md text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={resetConfirmInput.trim() !== 'Forget Time Saved'}
+                onClick={handleExecuteReset}
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-40 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                Confirm Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsResetBoxOpen(false);
+                  setResetConfirmInput('');
+                }}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-md transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Row 3: Unified Single-Column Chart Stage with View Dropdown & Click Drill-Down */}
       <div className="border border-slate-800 rounded-lg bg-[#0B0F19] p-4 space-y-4">
@@ -1162,6 +1075,103 @@ export const SavedTimeAnalytics: React.FC<SavedTimeAnalyticsProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Row 3: Readout Configuration (Below Historical Analytics) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-[#0B0F19] border border-slate-800 rounded-lg">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-100">
+              Toolbar Popup Readout
+            </div>
+            <div
+              title="Shown in the bottom-right of the Toolbar Popup"
+              className="text-[11px] font-mono tabular-nums mt-0.5 truncate"
+            >
+              <span
+                className={
+                  popupDisplayMode === 'off'
+                    ? 'text-slate-500 font-medium'
+                    : 'text-emerald-400 font-semibold'
+                }
+              >
+                {popupReadoutSample}
+              </span>
+            </div>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Toolbar Popup Time Saved Display"
+            className="inline-flex items-center p-1 bg-[#111827] border border-slate-800 rounded-lg shrink-0"
+          >
+            {readoutOptions.map((opt) => {
+              const active = popupDisplayMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onChangePopupDisplayMode(opt.id)}
+                  className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-slate-800 border border-slate-500/80 text-slate-100 font-semibold'
+                      : 'border border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-[#0B0F19] border border-slate-800 rounded-lg">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-100">
+              Below-Video Bar Readout
+            </div>
+            <div
+              title="Shown next to Channel Rule status in the Watch Bar"
+              className="text-[11px] font-mono tabular-nums mt-0.5 truncate"
+            >
+              <span
+                className={
+                  barDisplayMode === 'off'
+                    ? 'text-slate-500 font-medium'
+                    : 'text-emerald-400 font-semibold'
+                }
+              >
+                {barReadoutSample}
+              </span>
+            </div>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Below-Video Bar Time Saved Display"
+            className="inline-flex items-center p-1 bg-[#111827] border border-slate-800 rounded-lg shrink-0"
+          >
+            {readoutOptions.map((opt) => {
+              const active = barDisplayMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onChangeBarDisplayMode(opt.id)}
+                  className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-slate-800 border border-slate-500/80 text-slate-100 font-semibold'
+                      : 'border border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

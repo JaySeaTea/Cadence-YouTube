@@ -227,7 +227,7 @@ function formatTimeSavedDetail(
     return {
       text: `+${formatCompactDuration(diffSec)}`,
       tone: 'slower',
-      title: `Adds ${formatCompactDuration(diffSec)} to total video duration at ${formatSpeed(safeRate)}×`,
+      title: `Adds ${formatCompactDuration(diffSec)} to total duration at ${formatSpeed(safeRate)}×`,
     };
   }
   const totalSaved = Math.max(0, Math.round(stabilizedTotalSec));
@@ -235,13 +235,13 @@ function formatTimeSavedDetail(
     return {
       text: '0s saved',
       tone: 'neutral',
-      title: 'Increase playback speed to unlock Cadence time savings',
+      title: 'Increase speed above 1.0× to save time',
     };
   }
   return {
     text: `Saves ${formatCompactDuration(totalSaved)}`,
     tone: 'positive',
-    title: 'Wall-clock time saved across the full video at your active playback speed',
+    title: 'Estimated wall-clock time saved on this video',
   };
 }
 
@@ -275,7 +275,7 @@ function formatLiveDvrSavedDetail(
   return {
     text: `Saved ${durLabel} (DVR)`,
     tone: 'positive',
-    title: 'Time saved so far catching up during Live DVR playback on this stream',
+    title: 'Time saved catching up in Live DVR',
   };
 }
 
@@ -315,7 +315,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const [playerToastWarning, setPlayerToastWarning] = useState<boolean>(false);
   const [barToast, setBarToast] = useState<string | null>(null);
   const [barToastReason, setBarToastReason] = useState<'live' | 'ad' | null>(null);
-  const [popupToast, setPopupToast] = useState<string | null>(null);
+  const [popupToast, setPopupToast] = useState<{
+    message: string;
+    tone: 'success' | 'warning';
+  } | null>(null);
   const [adRemainingSec, setAdRemainingSec] = useState<number>(0);
   const [showNativeGearMenu, setShowNativeGearMenu] = useState<boolean>(false);
   const [audioMuted, setAudioMuted] = useState<boolean>(true);
@@ -466,12 +469,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     }, 2400);
   };
 
-  const triggerPopupToast = (message: string) => {
-    setPopupToast(message);
+  const triggerPopupToast = (
+    message: string,
+    tone: 'success' | 'warning' = 'warning'
+  ) => {
+    setPopupToast({ message, tone });
     if (popupToastTimerRef.current) window.clearTimeout(popupToastTimerRef.current);
     popupToastTimerRef.current = window.setTimeout(() => {
       setPopupToast(null);
-    }, 2600);
+    }, 2800);
   };
 
   useEffect(() => {
@@ -1318,7 +1324,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   const handleAssignChannelSpeed = (speed: number, presetId: CategoryPresetId, origin: string) => {
     const clean = clampSpeed(speed);
     if (isAdPlaying) {
-      triggerPopupToast('Speed locked during ad');
+      triggerPopupToast('Speed locked during ad', 'warning');
       triggerBarToast('Speed locked during ad', 'ad');
       triggerToast('Speed locked during ad', true, true);
       onAddLog(
@@ -1332,7 +1338,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         setSessionOverrideSpeed(null);
         setPlaybackSpeed(1.0);
       }
-      triggerPopupToast('Stream is currently at live end');
+      triggerPopupToast('Stream is currently at live end', 'warning');
       triggerBarToast('Stream is currently at live end', 'live');
       triggerToast('Stream is currently at live end', true, true);
       onAddLog(
@@ -1344,10 +1350,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     clearBarToast();
     setNonDvrRuleClamped(false);
     nonDvrRuleClampedRef.current = false;
-    setPopupToast(null);
     setSessionOverrideSpeed(isLiveStream && Math.abs(clean - 1.0) > 0.015 ? clean : null);
     setPlaybackSpeed(clean);
     onSaveChannelRule(currentVideo, clean, presetId, origin);
+    triggerPopupToast(
+      `Saved ${formatSpeed(clean)}× rule for ${currentVideo.channelName}`,
+      'success'
+    );
     triggerToast(`Saved ${formatSpeed(clean)}× for ${currentVideo.channelName}`);
   };
 
@@ -1841,7 +1850,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
       return {
         mode: 'ad' as const,
         text: 'Controls paused until ad ends',
-        title: 'Playback speed and skip controls are locked until the sponsored ad finishes',
+        title: 'Controls locked during ad',
         clickable: false,
       };
     }
@@ -1851,7 +1860,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
           mode: 'live-nodvr-slow' as const,
           text: 'Rewind unavailable on this live stream',
           title:
-            'Rewind unavailable on this live stream — slowed playback continues until the stream catches up and resets to 1.0× (click to return to 1.0× now)',
+            'Rewind disabled by stream — slowed playback resets to 1.0× on catch-up (click to sync now)',
           clickable: true,
         };
       }
@@ -1860,8 +1869,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
           mode: 'live-head' as const,
           text: 'Live',
           title: liveDvrEnabled
-            ? 'Live broadcast · Synced at live edge'
-            : 'Live broadcast · Rewind disabled by creator',
+            ? 'Live stream — synced at live edge'
+            : 'Live stream — rewind disabled by creator',
           clickable: false,
         };
       }
@@ -1872,14 +1881,14 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         return {
           mode: 'live-catchup' as const,
           text: `−${lagLabel} · Live in ${catchUpLabel}`,
-          title: `Catching up at ${formatSpeed(playbackSpeed)}× · Click to jump to live edge`,
+          title: `Catching up at ${formatSpeed(playbackSpeed)}× — Click to jump to live edge`,
           clickable: true,
         };
       }
       return {
         mode: 'live-behind' as const,
         text: `${lagLabel} behind Live`,
-        title: 'Behind live · Increase speed above 1× to catch up, or click to jump to live edge',
+        title: 'Behind live — speed up (> 1.0×) to catch up, or click to jump to live edge',
         clickable: true,
       };
     }
@@ -1888,7 +1897,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
     return {
       mode: 'vod' as const,
       text: vodText,
-      title: 'Real wall-clock time remaining at active playback speed',
+      title: 'Estimated time remaining at active speed',
       clickable: false,
     };
   })();
@@ -2368,9 +2377,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
             Interactive YouTube &amp; Extension Workbench
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-slate-400">
-            Test the full-width v1.4.0 3-row watch deck above the video title, 10s/30s/60s replay
-            &amp; skip capsules, 1-click italic channel rules, automatic Shorts-to-Watch conversion,
-            and playlist end-of-video stopping.
+            Test the collapsible v1.8.0 watch deck above the video title, 10s/30s/60s replay
+            &amp; skip capsules, 1-click channel rules, automatic Shorts-to-Watch conversion,
+            Default Theater Mode, and playlist end-of-video stopping.
           </p>
         </div>
 
@@ -2956,13 +2965,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           disabled={watchLaterRemoved}
                           title={
                             watchLaterRemoved
-                              ? 'Removed from your Watch Later playlist'
-                              : 'Remove this video from your Watch Later playlist'
+                              ? 'Removed from Watch Later'
+                              : 'Remove video from Watch Later'
                           }
                           aria-label={
                             watchLaterRemoved
-                              ? 'Removed from your Watch Later playlist'
-                              : 'Remove this video from your Watch Later playlist'
+                              ? 'Removed from Watch Later'
+                              : 'Remove video from Watch Later'
                           }
                           onClick={() => {
                             setWatchLaterRemoved(true);
@@ -3032,8 +3041,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           setStoppedBannerReason('auto');
                           setStoppedByCadence(false);
                         }}
-                        aria-label="Dismiss"
-                        title="Dismiss"
+                        aria-label="Dismiss banner"
+                        title="Dismiss banner"
                         className="inline-flex items-center justify-center px-1.5 py-1.5 rounded-md border border-white/15 bg-transparent hover:bg-white/15 text-slate-200 hover:text-white transition-colors shrink-0 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5 shrink-0" />
@@ -3405,29 +3414,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
                             title={
                               isAdPlaying
-                                ? `Speed locked during ad${
-                                    isSessionActive
-                                      ? ` · Session ${formatSpeed(sessionOverrideSpeed!)}× restores after ad`
-                                      : ''
-                                  }`
+                                ? 'Speed locked during ad'
                                 : isLiveStream
                                   ? isAtLiveHead
-                                    ? matchedRule
-                                      ? `Live stream broadcast · Active playback is 1.0× at live edge (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)`
-                                      : 'Live stream broadcast · Active playback is 1.0× at live broadcast edge'
+                                    ? 'Live stream — 1.0× at live edge'
                                     : isSessionActive
-                                      ? `Live stream DVR catch-up · Session ${formatSpeed(effectiveSpeed)}× active${
-                                          matchedRule
-                                            ? ` (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)`
-                                            : ''
-                                        }`
-                                      : `Live stream DVR playback · Locked at 1.0× until accelerated${
-                                          matchedRule
-                                            ? ` (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)`
-                                            : ''
-                                        }`
+                                      ? 'Live DVR catch-up active'
+                                      : 'Live DVR — 1.0× until accelerated'
                                   : isSessionActive
-                                    ? `Session override active · Baseline is ${formatSpeed(baselineSpeed)}×`
+                                    ? `Session Override — Baseline ${formatSpeed(baselineSpeed)}×`
                                     : 'Active playback speed source'
                             }
                           >
@@ -3579,7 +3574,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 }`}
                                 title={
                                   vodSavedTimeModel.title ||
-                                  'Wall-clock time saved across the full video at your active playback speed'
+                                  'Estimated wall-clock time saved on this video'
                                 }
                               >
                                 {vodSavedTimeModel.text}
@@ -3606,7 +3601,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               title={
                                 isAdPlaying
                                   ? 'Speed locked during ad'
-                                  : 'Decrease playback speed by 0.05× for this video session'
+                                  : 'Decrease speed by 0.05× (this video)'
                               }
                             >
                               −0.05
@@ -3632,8 +3627,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                     isAdPlaying
                                       ? 'Speed locked during ad'
                                       : isStepUpLiveBlocked
-                                        ? 'Unavailable while synced at live end — rewind stream to speed up'
-                                        : 'Increase playback speed by 0.05× for this video session'
+                                        ? 'Live edge locked — rewind stream to speed up'
+                                        : 'Increase speed by 0.05× (this video)'
                                   }
                                 >
                                   +0.05
@@ -3667,8 +3662,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                     isAdPlaying
                                       ? 'Skip locked during ad'
                                       : replayNoDvrBlocked
-                                        ? 'Rewind unavailable on this live stream'
-                                        : 'Replay 10 seconds'
+                                        ? 'Rewind disabled on this live stream'
+                                        : 'Replay 10s'
                                   }
                                   aria-label="Replay 10 seconds"
                                 >
@@ -3698,10 +3693,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                     isAdPlaying
                                       ? 'Skip locked during ad'
                                       : skipNoDvrBlocked
-                                        ? 'Rewind unavailable on this live stream'
+                                        ? 'Rewind disabled on this live stream'
                                         : skipLiveBlocked
-                                          ? 'Stream is currently at live end'
-                                          : 'Skip ahead 10 seconds'
+                                          ? 'Stream is at live edge'
+                                          : 'Skip ahead 10s'
                                   }
                                   aria-label="Skip ahead 10 seconds"
                                 >
@@ -3738,10 +3733,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               isAdPlaying
                                 ? 'Stop locked during ad'
                                 : isAutoStopDisabled
-                                  ? 'Playback already stopped at video end (Autoplay prevented)'
+                                  ? 'Playback already stopped at video end'
                                   : isManualResumeMode
-                                    ? 'Resume playback (Cadence Manual Stop active)'
-                                    : 'Stop playback now & suppress autoplay (Cadence Manual Stop)'
+                                    ? 'Resume playback'
+                                    : 'Stop playback now and block autoplay'
                             }
                             aria-label={isManualResumeMode ? 'Resume Playback' : 'Manual Stop'}
                           >
@@ -3767,7 +3762,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               onNavigateToRules();
                             }}
                             className="inline-flex items-center gap-1.5 px-1.5 py-0 h-5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer group"
-                            title="Cadence - YouTube at your speed · Click to manage Channel Rules"
+                            title="Open Cadence Options"
                           >
                             <CadenceEmblem className="w-4 h-4 shrink-0" />
                             <span
@@ -3808,8 +3803,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               onUpdateSettings({ watchBarCollapsed: false });
                             }}
                             className="inline-flex items-center justify-center w-5 h-5 rounded-md border border-slate-700/85 bg-[#070A12]/90 text-slate-300 hover:bg-slate-800 hover:border-slate-500 hover:text-white transition-colors shrink-0 cursor-pointer"
-                            title="Expand full Cadence toolbar"
-                            aria-label="Expand Cadence toolbar"
+                            title="Expand Watch Bar"
+                            aria-label="Expand Watch Bar"
                             aria-expanded={false}
                           >
                             <ChevronDown className="w-3 h-3 shrink-0" />
@@ -3843,25 +3838,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 whitespace-nowrap shrink-0 tabular-nums"
                           title={
                             isAdPlaying
-                              ? `Speed locked during ad${
-                                  isSessionActive
-                                    ? ` · Session ${formatSpeed(sessionOverrideSpeed!)}× restores after ad`
-                                    : ''
-                                }`
+                              ? 'Speed locked during ad'
                               : isLiveStream
                                 ? isAtLiveHead
-                                  ? matchedRule
-                                    ? `Live stream broadcast · Active playback is 1.0× at live edge (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)`
-                                    : 'Live stream broadcast · Active playback is 1.0× at live broadcast edge'
+                                  ? 'Live stream — 1.0× at live edge'
                                   : isSessionActive
-                                    ? `Live stream DVR catch-up · Session ${formatSpeed(effectiveSpeed)}× active${
-                                        matchedRule ? ` (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)` : ''
-                                      }`
-                                    : `Live stream DVR playback · Locked at 1.0× until accelerated${
-                                        matchedRule ? ` (Channel Rule ${formatSpeed(baselineSpeed)}× preserved for VODs)` : ''
-                                      }`
+                                    ? 'Live DVR catch-up active'
+                                    : 'Live DVR — 1.0× until accelerated'
                                 : isSessionActive
-                                  ? `Session override active · Baseline is ${formatSpeed(baselineSpeed)}×`
+                                  ? `Session Override — Baseline ${formatSpeed(baselineSpeed)}×`
                                   : 'Active playback speed source'
                           }
                         >
@@ -3989,7 +3974,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             onNavigateToRules();
                           }}
                           className="inline-flex items-center gap-1.5 px-1.5 py-0 h-5 rounded hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400/85 transition-colors whitespace-nowrap shrink-0 cursor-pointer group"
-                          title="Cadence - YouTube at your speed · Click to manage Channel Rules"
+                          title="Open Cadence Options"
                         >
                           <CadenceEmblem className="w-4 h-4 shrink-0" />
                           <span className="text-[11px] font-bold tracking-[-0.015em] text-slate-50 group-hover:text-white font-display">
@@ -4014,8 +3999,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             onUpdateSettings({ watchBarCollapsed: true });
                           }}
                           className="inline-flex items-center justify-center w-5 h-5 rounded-md border border-slate-700/85 bg-[#070A12]/90 text-slate-300 hover:bg-slate-800 hover:border-slate-500 hover:text-white transition-colors shrink-0 cursor-pointer"
-                          title="Minimize Cadence toolbar"
-                          aria-label="Minimize Cadence toolbar"
+                          title="Collapse Watch Bar"
+                          aria-label="Collapse Watch Bar"
                           aria-expanded={true}
                         >
                           <ChevronUp className="w-3 h-3 shrink-0" />
@@ -4058,8 +4043,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 isAdPlaying
                                   ? 'Speed locked during ad'
                                   : isLiveBlocked
-                                    ? 'Unavailable while synced at live end — rewind stream to speed up'
-                                    : `Set ${formatSpeed(spd)}× for this video session only`
+                                    ? 'Live edge locked — rewind stream to speed up'
+                                    : `Set ${formatSpeed(spd)}× for this video session`
                               }
                             >
                               {formatSpeed(spd)}×
@@ -4084,7 +4069,6 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                         >
                           <span
                             aria-hidden="true"
-                            title="Replay seconds"
                             className="px-1.5 h-full text-slate-400 inline-flex items-center justify-center select-none"
                           >
                             <ReplayArcIcon className="w-3 h-3" />
@@ -4106,8 +4090,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   isAdPlaying
                                     ? 'Skip locked during ad'
                                     : replayNoDvrBlocked
-                                      ? 'Rewind unavailable on this live stream'
-                                      : `Replay ${sec} seconds`
+                                      ? 'Rewind disabled on this live stream'
+                                      : `Replay ${sec}s`
                                 }
                               >
                                 {sec}
@@ -4145,10 +4129,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   isAdPlaying
                                     ? 'Skip locked during ad'
                                     : skipNoDvrBlocked
-                                      ? 'Rewind unavailable on this live stream'
+                                      ? 'Rewind disabled on this live stream'
                                       : skipLiveBlocked
-                                        ? 'Stream is currently at live end'
-                                        : `Skip ahead ${sec} seconds`
+                                        ? 'Stream is at live edge'
+                                        : `Skip ahead ${sec}s`
                                 }
                               >
                                 {sec}
@@ -4157,7 +4141,6 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           })}
                           <span
                             aria-hidden="true"
-                            title="Skip ahead seconds"
                             className="px-1.5 h-full text-slate-400 inline-flex items-center justify-center select-none"
                           >
                             <SkipArcIcon className="w-3 h-3" />
@@ -4188,10 +4171,10 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             isAdPlaying
                               ? 'Stop locked during ad'
                               : isAutoStopDisabled
-                                ? 'Playback already stopped at video end (Autoplay prevented)'
+                                ? 'Playback already stopped at video end'
                                 : isManualResumeMode
-                                  ? 'Resume playback (Cadence Manual Stop active)'
-                                  : 'Stop playback now & suppress autoplay (Cadence Manual Stop)'
+                                  ? 'Resume playback'
+                                  : 'Stop playback now and block autoplay'
                           }
                           aria-label={isManualResumeMode ? 'Resume Playback' : 'Manual Stop'}
                         >
@@ -4238,7 +4221,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             title={
                               isAdPlaying
                                 ? 'Speed locked during ad'
-                                : 'Decrease playback speed by 0.05× for this video session'
+                                : 'Decrease speed by 0.05× (this video)'
                             }
                           >
                             −0.05
@@ -4264,8 +4247,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                   isAdPlaying
                                     ? 'Speed locked during ad'
                                     : isStepUpLiveBlocked
-                                      ? 'Unavailable while synced at live end — rewind stream to speed up'
-                                      : 'Increase playback speed by 0.05× for this video session'
+                                      ? 'Live edge locked — rewind stream to speed up'
+                                      : 'Increase speed by 0.05× (this video)'
                                 }
                               >
                                 +0.05
@@ -4290,7 +4273,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             isAdPlaying
                               ? 'Speed locked during ad'
                               : isLiveStream
-                                ? 'Reset live stream speed to 1.0×'
+                                ? 'Reset to Live (1.0×)'
                                 : `Reset to ${matchedRule ? 'Channel Rule' : 'Default'} (${formatSpeed(
                                     baselineSpeed
                                   )}×)`
@@ -4312,7 +4295,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               }`}
                               title={
                                 vodSavedTimeModel.title ||
-                                'Wall-clock time saved across the full video at your active playback speed'
+                                'Estimated wall-clock time saved on this video'
                               }
                             >
                               {vodSavedTimeModel.text}
@@ -4324,15 +4307,19 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       {/* Right Group: Optional Global Saved Time Readout (dropped on narrow width) + Channel Rule Slot */}
                       <div className="inline-flex items-center gap-2 shrink-0 ml-auto">
                         {barSavedMode !== 'off' && !hideRow3GlobalSaved && (
-                          <span
-                            className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap shrink-0 select-none"
-                            title={
-                              barSavedMode === 'daily'
-                                ? 'Daily time saved today — configure in Options → Panel 02'
-                                : 'Total lifetime time saved — configure in Options → Panel 02'
-                            }
-                          >
-                            <span>{barGlobalSavedLabel}</span>
+                          <span className="inline-flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={onNavigateToSavedAnalytics || onNavigateToRules}
+                              title={
+                                barSavedMode === 'daily'
+                                  ? 'Daily time saved today — Click to open analytics'
+                                  : 'Lifetime time saved — Click to open analytics'
+                              }
+                              className="text-[11px] font-mono font-semibold tabular-nums text-emerald-400 hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {barGlobalSavedLabel}
+                            </button>
                             <span className="h-3 w-px bg-slate-700/90" aria-hidden="true" />
                           </span>
                         )}
@@ -4363,7 +4350,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               title={
                                 isAdPlaying
                                   ? 'Speed locked during ad'
-                                  : `Save ${formatSpeed(ruleActionSpeed)}× as permanent Channel Rule for ${currentVideo.channelName}`
+                                  : `Save ${formatSpeed(ruleActionSpeed)}× Rule for ${currentVideo.channelName}`
                               }
                             >
                               <span className="text-sky-400 not-italic font-bold leading-none" aria-hidden="true">+</span>
@@ -4391,7 +4378,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 );
                               }}
                               className="h-5 inline-flex items-center italic px-2 rounded-md border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-medium text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-                              title={`Update ${currentVideo.channelName} rule from ${formatSpeed(baselineSpeed)}× to ${formatSpeed(ruleActionSpeed)}×`}
+                              title={`Update ${currentVideo.channelName} Rule (${formatSpeed(baselineSpeed)}× → ${formatSpeed(ruleActionSpeed)}×)`}
                             >
                               Update → {formatCompactSpeed(ruleActionSpeed)}×
                             </button>
@@ -4416,7 +4403,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               title={
                                 isAdPlaying
                                   ? 'Speed locked during ad'
-                                  : `Clear saved Channel Rule for ${currentVideo.channelName}`
+                                  : `Remove ${currentVideo.channelName} Channel Rule`
                               }
                             >
                               Clear ×
@@ -4571,11 +4558,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
               : 'lg:col-span-4 space-y-6'
           }
         >
-          {/* Compact Simulator-only Master Toggle & Badge Strip */}
+          {/* Compact Simulator-only Master Toggle & Quick Engine Strip */}
           <div
             className={`${
               playerWidthMode === 'theater' ? 'lg:col-span-2 ' : ''
-            }flex items-center justify-between gap-3 px-4 py-2.5 bg-[#111827] border border-slate-800/90 rounded-xl text-xs`}
+            }flex items-center justify-between gap-2.5 flex-wrap px-4 py-2.5 bg-[#111827] border border-slate-800/90 rounded-xl text-xs`}
           >
             <div className="text-slate-400 tabular-nums">
               Toolbar Badge:{' '}
@@ -4583,37 +4570,61 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                 {badgeText || 'cleared'}
               </span>
             </div>
-            <label className="inline-flex items-center gap-2 font-medium text-slate-300 cursor-pointer">
-              <span>Extension Active</span>
-              <input
-                type="checkbox"
-                checked={settings.enabled}
-                onChange={(e) => onUpdateSettings({ enabled: e.target.checked })}
-                className="w-4 h-4 accent-red-600 rounded cursor-pointer"
-              />
-            </label>
+            <div className="flex items-center gap-3.5 flex-wrap">
+              <label className="inline-flex items-center gap-1.5 font-medium text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.perChannelSpeedEnabled}
+                  onChange={(e) =>
+                    onUpdateSettings({ perChannelSpeedEnabled: e.target.checked })
+                  }
+                  className="w-3.5 h-3.5 accent-red-600 rounded cursor-pointer"
+                />
+                <span>Channel Rules</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-medium text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.showInPageControlBar}
+                  onChange={(e) =>
+                    onUpdateSettings({ showInPageControlBar: e.target.checked })
+                  }
+                  className="w-3.5 h-3.5 accent-red-600 rounded cursor-pointer"
+                />
+                <span>Watch Bar</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-medium text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.enabled}
+                  onChange={(e) => onUpdateSettings({ enabled: e.target.checked })}
+                  className="w-3.5 h-3.5 accent-red-600 rounded cursor-pointer"
+                />
+                <span>Active</span>
+              </label>
+            </div>
           </div>
 
-          <div className="relative overflow-hidden bg-[#111827] border border-slate-800/90 rounded-xl p-5 space-y-5">
+          <div className="relative overflow-hidden bg-[#0B0F19] border border-slate-800/90 rounded-xl">
             {/* Fading Cadence-Red Top Accent Line (v1.7.0) */}
             <div
               aria-hidden="true"
-              className="absolute top-0 left-0 right-0 h-[2.5px]"
+              className="absolute top-0 left-0 right-0 h-[2.5px] z-10"
               style={{
                 background:
                   'linear-gradient(90deg, #dc2626 0%, rgba(220, 38, 38, 0.72) 45%, rgba(220, 38, 38, 0.16) 80%, rgba(220, 38, 38, 0) 100%)',
               }}
             />
 
-            {/* Extension Popup Top Header: Brand Left + Buy Me a Coffee & Version Top Right */}
-            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-slate-800">
+            {/* Extension Popup Top Header: Brand Left + Translucent Buy Me a Coffee & Version Top Right */}
+            <div className="flex items-center justify-between gap-3 bg-[#111827] px-4 pt-3.5 pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2.5 min-w-0">
-                <CadenceEmblem className="w-7 h-7 shrink-0" />
+                <CadenceEmblem className="w-8 h-8 shrink-0" />
                 <div className="flex flex-col leading-tight min-w-0">
-                  <span className="text-sm font-bold tracking-[-0.015em] text-slate-50 font-display truncate">
+                  <span className="text-[15px] font-bold tracking-[-0.015em] text-slate-50 font-display truncate">
                     Cadence
                   </span>
-                  <span className="text-[9.5px] font-semibold tracking-[0.08em] italic text-slate-400 mt-0.5 truncate">
+                  <span className="text-[9.5px] font-semibold tracking-[0.09em] italic text-slate-400 mt-0.5 truncate">
                     YOUTUBE AT YOUR SPEED
                   </span>
                 </div>
@@ -4625,332 +4636,455 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   title="Support Cadence on Buy Me a Coffee"
-                  className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#0B0F19] border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800 text-xs transition-colors"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-500/10 border border-amber-500/30 hover:border-amber-400/50 hover:bg-amber-500/20 text-xs transition-colors"
                 >
                   <span aria-hidden="true">☕</span>
                   <span className="sr-only">Buy Me a Coffee</span>
                 </a>
-                <span className="text-xs font-mono font-semibold tabular-nums text-slate-300">
+                <span className="text-[11px] font-mono font-semibold tabular-nums text-slate-400">
                   v{EXTENSION_VERSION}
                 </span>
               </div>
             </div>
 
-            {/* Active Channel Speed Assignment */}
-            {isHomeBrowseMode ? (
-              <div className="space-y-1.5 pb-4 border-b border-slate-800">
-                <div className="text-xs text-slate-400">Active YouTube Tab</div>
-                <div className="text-sm font-semibold text-slate-100">
-                  Open a YouTube video
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  While browsing YouTube Home, Cadence clears the toolbar icon badge and keeps
-                  playback idle at {formatSpeed(settings.defaultSpeed || 1.0)}× until a video opens.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3 pb-4 border-b border-slate-800">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-slate-400">
-                    {isAdPlaying
-                      ? sessionOverrideSpeed !== null
-                        ? `Ad Playing (1.0×) · Session ${formatSpeed(sessionOverrideSpeed)}× queued`
-                        : 'Ad Playing · Speed Locked (1.0×)'
+            <div className="p-4 space-y-3">
+              {/* Now Playing Bordered Box with Semantic Speed Colors */}
+              {(() => {
+                const isOverrideState = !isAdPlaying && sessionOverrideSpeed !== null;
+                const isRuleState =
+                  !isAdPlaying &&
+                  !isOverrideState &&
+                  Boolean(matchedRule) &&
+                  (!isLiveStream || !isAtLiveHead);
+                const statusToneClass = isAdPlaying
+                  ? 'text-rose-300 font-medium'
+                  : isOverrideState
+                    ? 'text-amber-300 font-semibold'
+                    : isRuleState
+                      ? 'text-sky-300 font-semibold'
                       : isLiveStream && isAtLiveHead
-                        ? sessionOverrideSpeed !== null && sessionOverrideSpeed < 0.99
-                          ? `Live Stream · Session (${formatSpeed(sessionOverrideSpeed)}×)`
-                          : matchedRule && Math.abs(baselineSpeed - 1.0) > 0.015
-                            ? `Live End (1.0×) · Rule ${formatSpeed(baselineSpeed)}× for VOD`
-                            : 'Live Broadcast · At Live End'
-                        : isLiveStream
-                          ? sessionOverrideSpeed !== null
-                            ? matchedRule
-                              ? `Live DVR Catch-Up · Rule ${formatSpeed(baselineSpeed)}× for VOD`
-                              : 'Live DVR Catch-Up · This Stream Only'
-                            : matchedRule && Math.abs(baselineSpeed - 1.0) > 0.015
-                              ? `Live DVR (1.0×) · Rule ${formatSpeed(baselineSpeed)}× for VOD`
-                              : 'Live Broadcast · DVR Mode (1.0×)'
-                          : sessionOverrideSpeed !== null
-                            ? `Session Override · ${
-                                matchedRule
-                                  ? `Rule is ${formatSpeed(baselineSpeed)}×`
-                                  : `Default ${formatSpeed(baselineSpeed)}×`
-                              }`
-                            : matchedRule
-                              ? 'Saved Channel Rule'
-                              : 'Detected Channel · Default'}
-                  </span>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-slate-100">
-                    {formatSpeed(effectiveSpeed)}×
-                  </span>
-                </div>
+                        ? 'text-slate-300'
+                        : 'text-slate-400';
+                const speedToneClass = isAdPlaying
+                  ? 'text-rose-200'
+                  : isOverrideState
+                    ? 'text-amber-300'
+                    : isRuleState
+                      ? 'text-sky-300'
+                      : 'text-slate-100';
 
-                <div>
-                  <div className="text-sm font-semibold text-slate-100">
-                    {currentVideo.channelName}
-                  </div>
-                  <div className="text-xs text-slate-400">{currentVideo.handle}</div>
-                </div>
-
-                {popupToast && (
+                return (
                   <div
-                    role="status"
-                    aria-live="polite"
-                    className="px-2.5 py-1.5 rounded-md bg-amber-500/10 border border-amber-500/40 text-[11px] font-medium text-amber-200"
+                    className={`relative mt-1 px-3 pt-4 pb-3 rounded-lg border-[1.5px] transition-colors ${
+                      isHomeBrowseMode
+                        ? 'border-slate-700 bg-[#111827]/55'
+                        : 'border-rose-500/55 bg-rose-950/10'
+                    }`}
                   >
-                    {popupToast}
-                  </div>
-                )}
-
-                {/* Preset Profile Buttons (Saves Persistent Channel Rule) */}
-                <div className="grid grid-cols-3 gap-1.5 pt-1">
-                  {presets.map((preset) => {
-                    const isSelected =
-                      !isAdPlaying &&
-                      (isLiveStream
-                        ? Math.abs(effectiveSpeed - preset.speed) < 0.02
-                        : sessionOverrideSpeed === null &&
-                          matchedRule?.presetId === preset.id &&
-                          Math.abs(effectiveSpeed - preset.speed) < 0.02);
-                    const isBlocked =
-                      isAdPlaying || (isLiveStream && isAtLiveHead && preset.speed > 1.01);
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-disabled={isBlocked ? true : undefined}
-                        onClick={() =>
-                          handleAssignChannelSpeed(
-                            preset.speed,
-                            preset.id,
-                            `Popup (${preset.label})`
-                          )
-                        }
-                        className={`px-2.5 py-2 rounded-md border text-left transition-all duration-150 cursor-pointer ${
-                          isSelected
-                            ? 'bg-red-600 border-red-600 text-white'
-                            : isBlocked
-                              ? 'bg-[#0B0F19] border-slate-700/90 text-slate-300 opacity-45 hover:opacity-75 hover:border-amber-500/40'
-                              : 'bg-[#0B0F19] border-slate-700/90 text-slate-200 hover:bg-slate-800'
+                    <span className="absolute -top-2 left-2.5 inline-flex items-center gap-1.5 px-1.5 bg-[#0B0F19] text-[10px] font-bold tracking-[0.06em] uppercase leading-tight">
+                      <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isHomeBrowseMode ? 'bg-slate-600' : 'bg-red-500'
                         }`}
-                      >
-                        <div className="text-[11px] font-medium truncate">
-                          {preset.id === 'music'
-                            ? 'Music'
-                            : preset.id === 'educational'
-                              ? 'Educational'
-                              : 'Podcast'}
-                        </div>
-                        <div className="text-xs font-mono font-semibold tabular-nums mt-0.5">
-                          {formatSpeed(preset.speed)}×
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Quick Speeds Row (1.0x - 2.0x) */}
-                <div className="grid grid-cols-5 gap-1.5">
-                  {[1.0, 1.25, 1.5, 1.75, 2.0].map((spd) => {
-                    const active =
-                      !isAdPlaying &&
-                      (isLiveStream
-                        ? Math.abs(effectiveSpeed - spd) < 0.015
-                        : sessionOverrideSpeed === null && Math.abs(effectiveSpeed - spd) < 0.015);
-                    const isBlocked =
-                      isAdPlaying || (isLiveStream && isAtLiveHead && spd > 1.01);
-                    const matchingPreset = presets.find((p) => Math.abs(p.speed - spd) < 0.01);
-                    return (
-                      <button
-                        key={spd}
-                        type="button"
-                        aria-disabled={isBlocked ? true : undefined}
-                        onClick={() =>
-                          handleAssignChannelSpeed(
-                            spd,
-                            matchingPreset ? matchingPreset.id : 'custom',
-                            'Popup quick speed'
-                          )
-                        }
-                        className={`py-1.5 rounded-md border text-xs font-mono font-semibold tabular-nums transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                          active
-                            ? 'bg-red-600 border-red-600 text-white'
-                            : isBlocked
-                              ? 'bg-[#0B0F19] border-slate-700/90 text-slate-300 opacity-45 hover:opacity-75 hover:border-amber-500/40'
-                              : 'bg-[#0B0F19] border-slate-700/90 text-slate-200 hover:bg-slate-800'
-                        }`}
-                      >
-                        {formatSpeed(spd)}×
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Fine-Grained ±0.05x Custom Channel Rule Stepper */}
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-xs text-slate-400">Channel Rule Fine Stepper</span>
-                  <div className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-disabled={isAdPlaying ? true : undefined}
-                      onClick={() =>
-                        handleAssignChannelSpeed(
-                          Math.max(0.25, effectiveSpeed - 0.05),
-                          'custom',
-                          'Popup fine stepper'
-                        )
-                      }
-                      className={`px-2 py-1 rounded border border-slate-700 bg-[#0B0F19] text-slate-200 text-xs font-mono tabular-nums transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                        isAdPlaying
-                          ? 'opacity-45 hover:opacity-75 hover:border-amber-500/40'
-                          : 'hover:bg-slate-800'
-                      }`}
-                    >
-                      −0.05×
-                    </button>
-                    <span className="w-14 text-center text-xs font-mono font-semibold tabular-nums text-slate-100">
-                      {formatSpeed(effectiveSpeed)}×
+                      />
+                      <span className={isHomeBrowseMode ? 'text-slate-500' : 'text-rose-300'}>
+                        Now Playing
+                      </span>
                     </span>
-                    <button
-                      type="button"
-                      aria-disabled={
-                        isAdPlaying ||
-                        (isLiveStream && isAtLiveHead && effectiveSpeed + 0.05 > 1.01)
-                          ? true
-                          : undefined
-                      }
-                      onClick={() =>
-                        handleAssignChannelSpeed(
-                          Math.min(4.0, effectiveSpeed + 0.05),
-                          'custom',
-                          'Popup fine stepper'
-                        )
-                      }
-                      className={`px-2 py-1 rounded border border-slate-700 bg-[#0B0F19] text-slate-200 text-xs font-mono tabular-nums transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                        isAdPlaying ||
-                        (isLiveStream && isAtLiveHead && effectiveSpeed + 0.05 > 1.01)
-                          ? 'opacity-45 hover:opacity-75 hover:border-amber-500/40'
-                          : 'hover:bg-slate-800'
+
+                    {isHomeBrowseMode ? (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] text-slate-400">Active YouTube Tab</div>
+                        <div className="text-sm font-semibold text-slate-100">
+                          Open a YouTube video
+                        </div>
+                        <p className="text-xs text-slate-400 leading-relaxed">
+                          While browsing YouTube Home, Cadence clears the toolbar icon badge and
+                          keeps playback idle at{' '}
+                          <span className="font-mono tabular-nums text-slate-300">
+                            {formatSpeed(settings.defaultSpeed || 1.0)}×
+                          </span>{' '}
+                          until a video opens.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className={`text-[11px] truncate ${statusToneClass}`}>
+                            {isAdPlaying
+                              ? sessionOverrideSpeed !== null
+                                ? `Ad Playing (1.0×) · Session ${formatSpeed(sessionOverrideSpeed)}× queued`
+                                : 'Ad Playing · Speed Locked (1.0×)'
+                              : isLiveStream && isAtLiveHead
+                                ? sessionOverrideSpeed !== null && sessionOverrideSpeed < 0.99
+                                  ? `Live Stream · Session (${formatSpeed(sessionOverrideSpeed)}×)`
+                                  : matchedRule && Math.abs(baselineSpeed - 1.0) > 0.015
+                                    ? `Live End (1.0×) · Rule ${formatSpeed(baselineSpeed)}× for VOD`
+                                    : 'Live Broadcast · At Live End'
+                                : isLiveStream
+                                  ? sessionOverrideSpeed !== null
+                                    ? matchedRule
+                                      ? `Live DVR Catch-Up · Rule ${formatSpeed(baselineSpeed)}× for VOD`
+                                      : 'Live DVR Catch-Up · This Stream Only'
+                                    : matchedRule && Math.abs(baselineSpeed - 1.0) > 0.015
+                                      ? `Live DVR (1.0×) · Rule ${formatSpeed(baselineSpeed)}× for VOD`
+                                      : 'Live Broadcast · DVR Mode (1.0×)'
+                                  : sessionOverrideSpeed !== null
+                                    ? `Session Override · ${
+                                        matchedRule
+                                          ? `Rule ${formatSpeed(baselineSpeed)}×`
+                                          : `Default ${formatSpeed(baselineSpeed)}×`
+                                      }`
+                                    : matchedRule
+                                      ? 'Saved Channel Rule'
+                                      : 'Detected Channel · Default'}
+                          </span>
+                          <span
+                            className={`text-xs font-mono tabular-nums font-bold shrink-0 ${speedToneClass}`}
+                          >
+                            {formatSpeed(effectiveSpeed)}×
+                          </span>
+                        </div>
+
+                        <div>
+                          <div className="text-sm font-semibold text-slate-100">
+                            {currentVideo.channelName}
+                          </div>
+                          <div className="text-[11px] text-slate-400">{currentVideo.handle}</div>
+                        </div>
+
+                        {/* Preset Profile Buttons (Subtle Active Rose Rim Inside Now Playing) */}
+                        <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                          {presets.map((preset) => {
+                            const isSelected =
+                              !isAdPlaying &&
+                              (isLiveStream
+                                ? Math.abs(effectiveSpeed - preset.speed) < 0.02
+                                : sessionOverrideSpeed === null &&
+                                  matchedRule?.presetId === preset.id &&
+                                  Math.abs(effectiveSpeed - preset.speed) < 0.02);
+                            const isBlocked =
+                              isAdPlaying || (isLiveStream && isAtLiveHead && preset.speed > 1.01);
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                aria-disabled={isBlocked ? true : undefined}
+                                title={
+                                  isAdPlaying
+                                    ? 'Speed locked during ad'
+                                    : isBlocked
+                                      ? 'Live edge locked — rewind stream to speed up'
+                                      : `Assign ${preset.label} (${formatSpeed(preset.speed)}×) to ${currentVideo.channelName}`
+                                }
+                                onClick={() =>
+                                  handleAssignChannelSpeed(
+                                    preset.speed,
+                                    preset.id,
+                                    `Popup (${preset.label})`
+                                  )
+                                }
+                                className={`px-2 py-2 rounded-md text-left transition-all duration-150 cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-slate-800/90 border-[1.5px] border-rose-400/80 text-rose-100'
+                                    : isBlocked
+                                      ? 'bg-[#111827] border border-slate-700/90 text-slate-300 opacity-45 hover:opacity-75 hover:border-amber-500/40'
+                                      : 'bg-[#111827] border border-slate-700/90 text-slate-200 hover:bg-slate-800 hover:border-slate-500'
+                                }`}
+                              >
+                                <div className="text-[11px] font-medium truncate">
+                                  {preset.id === 'music'
+                                    ? 'Music'
+                                    : preset.id === 'educational'
+                                      ? 'Educational'
+                                      : 'Podcast'}
+                                </div>
+                                <div
+                                  className={`text-xs font-mono font-bold tabular-nums mt-0.5 ${
+                                    isSelected ? 'text-rose-100' : 'text-sky-300'
+                                  }`}
+                                >
+                                  {formatSpeed(preset.speed)}×
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Fine-Grained ±0.05x Custom Channel Rule Stepper */}
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[11px] text-slate-400">
+                            Channel Rule Fine Stepper
+                          </span>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-disabled={isAdPlaying ? true : undefined}
+                              title={
+                                isAdPlaying
+                                  ? 'Speed locked during ad'
+                                  : 'Decrease Channel Rule by 0.05×'
+                              }
+                              onClick={() =>
+                                handleAssignChannelSpeed(
+                                  Math.max(0.25, effectiveSpeed - 0.05),
+                                  'custom',
+                                  'Popup fine stepper'
+                                )
+                              }
+                              className={`px-2 py-1 rounded border border-slate-700 bg-[#111827] text-slate-200 text-[11px] font-mono font-semibold tabular-nums transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                                isAdPlaying
+                                  ? 'opacity-45 hover:opacity-75 hover:border-amber-500/40'
+                                  : 'hover:bg-slate-800'
+                              }`}
+                            >
+                              −0.05×
+                            </button>
+                            <span
+                              className={`w-13 text-center text-xs font-mono font-bold tabular-nums ${speedToneClass}`}
+                            >
+                              {formatSpeed(effectiveSpeed)}×
+                            </span>
+                            <button
+                              type="button"
+                              aria-disabled={
+                                isAdPlaying ||
+                                (isLiveStream && isAtLiveHead && effectiveSpeed + 0.05 > 1.01)
+                                  ? true
+                                  : undefined
+                              }
+                              title={
+                                isAdPlaying
+                                  ? 'Speed locked during ad'
+                                  : isLiveStream && isAtLiveHead && effectiveSpeed + 0.05 > 1.01
+                                    ? 'Live edge locked — rewind stream to speed up'
+                                    : 'Increase Channel Rule by 0.05×'
+                              }
+                              onClick={() =>
+                                handleAssignChannelSpeed(
+                                  Math.min(4.0, effectiveSpeed + 0.05),
+                                  'custom',
+                                  'Popup fine stepper'
+                                )
+                              }
+                              className={`px-2 py-1 rounded border border-slate-700 bg-[#111827] text-slate-200 text-[11px] font-mono font-semibold tabular-nums transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                                isAdPlaying ||
+                                (isLiveStream && isAtLiveHead && effectiveSpeed + 0.05 > 1.01)
+                                  ? 'opacity-45 hover:opacity-75 hover:border-amber-500/40'
+                                  : 'hover:bg-slate-800'
+                              }`}
+                            >
+                              +0.05×
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Focused Popup Controls: Stop -> Disable Previews -> Convert Shorts -> Theater Mode */}
+              <div className="pt-1 divide-y divide-slate-800/80">
+                <div className="py-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-slate-100">
+                      Stop Playback After Video Ends
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Blocks Up Next, Watch Later &amp; Playlists
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.stopAfterVideoEnds}
+                    aria-label="Stop Playback After Video Ends"
+                    onClick={() => {
+                      const next = !settings.stopAfterVideoEnds;
+                      onUpdateSettings({ stopAfterVideoEnds: next });
+                      triggerPopupToast(
+                        `Stop Playback After Video Ends: ${next ? 'Enabled' : 'Disabled'}`,
+                        'success'
+                      );
+                    }}
+                    className={`relative inline-flex h-6 w-10.5 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 ${
+                      settings.stopAfterVideoEnds
+                        ? 'bg-red-600 border-red-500/80'
+                        : 'bg-slate-700/90 border-slate-600/80'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                        settings.stopAfterVideoEnds ? 'translate-x-5' : 'translate-x-0.5'
                       }`}
-                    >
-                      +0.05×
-                    </button>
+                    />
+                  </button>
+                </div>
+
+                <div className="py-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-slate-100">
+                      Disable Video Previews
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Blocks hover previews on Home, Search &amp; Feeds
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.disableVideoPreviews !== false}
+                    aria-label="Disable Video Previews"
+                    onClick={() => {
+                      const next = settings.disableVideoPreviews === false;
+                      onUpdateSettings({ disableVideoPreviews: next });
+                      triggerPopupToast(
+                        `Disable Video Previews: ${next ? 'Enabled' : 'Disabled'}`,
+                        'success'
+                      );
+                    }}
+                    className={`relative inline-flex h-6 w-10.5 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 ${
+                      settings.disableVideoPreviews !== false
+                        ? 'bg-red-600 border-red-500/80'
+                        : 'bg-slate-700/90 border-slate-600/80'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                        settings.disableVideoPreviews !== false
+                          ? 'translate-x-5'
+                          : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="py-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-slate-100">
+                      Convert Shorts to Standard Player
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Auto-redirect /shorts/ &amp; rewrite feed links
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.convertShortsToWatch !== false}
+                    aria-label="Convert Shorts to Standard Player"
+                    onClick={() => {
+                      const next = settings.convertShortsToWatch === false;
+                      onUpdateSettings({ convertShortsToWatch: next });
+                      triggerPopupToast(
+                        `Convert Shorts to Standard Player: ${next ? 'Enabled' : 'Disabled'}`,
+                        'success'
+                      );
+                    }}
+                    className={`relative inline-flex h-6 w-10.5 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 ${
+                      settings.convertShortsToWatch !== false
+                        ? 'bg-red-600 border-red-500/80'
+                        : 'bg-slate-700/90 border-slate-600/80'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                        settings.convertShortsToWatch !== false
+                          ? 'translate-x-5'
+                          : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* 4th Always-Displayed Option: Default Theater Mode */}
+                <div className="pt-2.5 pb-1 space-y-1.5">
+                  <div>
+                    <div className="text-[13px] font-medium text-slate-100">
+                      Default Theater Mode
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Auto-Theater for converted Shorts or all watch videos
+                    </div>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Default Theater Mode"
+                    className="grid grid-cols-3 gap-0.5 p-1 bg-[#111827] border border-slate-800 rounded-lg"
+                  >
+                    {(
+                      [
+                        { id: 'off', label: 'Off' },
+                        { id: 'shorts', label: 'Shorts Only' },
+                        { id: 'always', label: 'Always' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (settings.defaultTheaterMode || 'off') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            onUpdateSettings({ defaultTheaterMode: opt.id });
+                            triggerPopupToast(
+                              `Default Theater Mode: ${opt.label}`,
+                              'success'
+                            );
+                          }}
+                          className={`py-1 px-2 text-[11px] rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? opt.id === 'off'
+                                ? 'bg-slate-800 border border-slate-500/80 text-slate-100 font-semibold'
+                                : 'bg-slate-800/90 border-[1.5px] border-rose-400/80 text-rose-100 font-semibold'
+                              : 'border border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Popup Non-Shifting Floating Confirmation Toast */}
+            {popupToast && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`absolute bottom-13 left-3 right-3 z-30 pointer-events-none flex items-center gap-2 px-3 py-2 rounded-lg bg-[#111827]/95 text-xs font-medium shadow-2xl shadow-black/70 backdrop-blur-sm ${
+                  popupToast.tone === 'warning'
+                    ? 'border border-amber-500/50 text-amber-200'
+                    : 'border border-emerald-500/45 text-slate-100'
+                }`}
+              >
+                {popupToast.tone === 'warning' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                ) : (
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                )}
+                <span className="truncate">{popupToast.message}</span>
               </div>
             )}
 
-            {/* Core Background Behavior Toggles */}
-            <div className="space-y-3.5 pb-4 border-b border-slate-800">
-              <label className="flex items-start justify-between gap-3 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-slate-100">
-                    Per-Channel Playback Speed
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Auto-apply saved speed on channel load
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.perChannelSpeedEnabled}
-                  onChange={(e) =>
-                    onUpdateSettings({ perChannelSpeedEnabled: e.target.checked })
-                  }
-                  className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-                />
-              </label>
-
-              <label className="flex items-start justify-between gap-3 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-slate-100">
-                    Stop Playback After Video Ends
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Blocks Up Next, Watch Later &amp; Playlists
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.stopAfterVideoEnds}
-                  onChange={(e) =>
-                    onUpdateSettings({ stopAfterVideoEnds: e.target.checked })
-                  }
-                  className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-                />
-              </label>
-
-              <label className="flex items-start justify-between gap-3 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-slate-100">
-                    Show Speed Bar Below Video
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Full-width speed, skip &amp; rule deck above title
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.showInPageControlBar}
-                  onChange={(e) =>
-                    onUpdateSettings({ showInPageControlBar: e.target.checked })
-                  }
-                  className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-                />
-              </label>
-
-              <label className="flex items-start justify-between gap-3 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-slate-100">
-                    Convert Shorts to Standard Player
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Auto-redirect /shorts/ &amp; rewrite feed links
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.convertShortsToWatch !== false}
-                  onChange={(e) =>
-                    onUpdateSettings({ convertShortsToWatch: e.target.checked })
-                  }
-                  className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-                />
-              </label>
-
-              <label className="flex items-start justify-between gap-3 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-slate-100">
-                    Disable Video Previews
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Blocks hover previews on Home, Search &amp; Feeds
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.disableVideoPreviews !== false}
-                  onChange={(e) =>
-                    onUpdateSettings({ disableVideoPreviews: e.target.checked })
-                  }
-                  className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-                />
-              </label>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 text-xs pt-0.5">
-              <div className="inline-flex items-center gap-2 min-w-0">
+            {/* Popup Footer */}
+            <div className="flex items-center justify-between gap-3 bg-[#111827] px-4 py-3 border-t border-slate-800 text-xs">
+              <div className="inline-flex items-center gap-1.5 min-w-0">
                 <button
                   type="button"
                   onClick={onNavigateToRules}
-                  className="font-semibold text-red-400 hover:text-red-300 underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Open Cadence Options"
+                  className="font-semibold text-slate-200 hover:text-white underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   All Cadence Options
                 </button>
                 <span className="text-slate-600" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-slate-400 tabular-nums truncate">
+                <span className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
                   {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
                 </span>
               </div>
@@ -4965,8 +5099,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     : `Saved ${formatCompactDuration(totalTimeSavedSec || 0)}`;
                 const title =
                   mode === 'daily'
-                    ? 'Daily time saved today — Click to view analytics in Options'
-                    : 'Total lifetime time saved — Click to view analytics in Options';
+                    ? 'Daily time saved today — Click to open analytics'
+                    : 'Lifetime time saved — Click to open analytics';
                 return (
                   <button
                     type="button"

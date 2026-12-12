@@ -27,7 +27,7 @@ body:
         - label: Below-video speed bar on YouTube watch pages
         - label: Extension toolbar popup
         - label: Keyboard shortcut
-        - label: Extension Options page (All Channel Rules)
+        - label: Extension Options page (Cadence Options)
         - label: Web Simulator / Workbench
 
   - type: textarea

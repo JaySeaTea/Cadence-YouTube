@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -54,7 +55,7 @@ interface ChannelRulesManagerProps {
   onUpdateSettings: (patch: Partial<ExtensionSettings>) => void;
   onAddRule: (rule: Omit<ChannelRule, 'id' | 'updatedAt'>) => void;
   onImportRules: (importedRules: ChannelRule[]) => void;
-  onResetSampleRules: () => void;
+  onResetDefaultSettings: () => void;
   onUpdateRule: (id: string, patch: Partial<ChannelRule>) => void;
   onDeleteRule: (id: string) => void;
   focusRequest?: { panel: PanelId; nonce: number } | null;
@@ -69,6 +70,31 @@ function formatSpeed(speed: number): string {
   return speed.toFixed(2).replace(/\.00$/, '.0').replace(/(\.\d)0$/, '$1');
 }
 
+const ToggleSwitch: React.FC<{
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel?: string;
+}> = ({ checked, onChange, ariaLabel }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={ariaLabel}
+    onClick={() => onChange(!checked)}
+    className={`relative inline-flex h-6 w-10.5 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 ${
+      checked
+        ? 'bg-red-600 border-red-500/80'
+        : 'bg-slate-700/90 border-slate-600/80'
+    }`}
+  >
+    <span
+      className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+        checked ? 'translate-x-5' : 'translate-x-0.5'
+      }`}
+    />
+  </button>
+);
+
 export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
   settings,
   presets,
@@ -82,7 +108,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
   onUpdateSettings,
   onAddRule,
   onImportRules,
-  onResetSampleRules,
+  onResetDefaultSettings,
   onUpdateRule,
   onDeleteRule,
   focusRequest,
@@ -95,6 +121,29 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     '03': false,
     '04': false,
   });
+
+  // Non-shifting floating confirmation toast
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Add Rule form state
   const [channelName, setChannelName] = useState('');
@@ -184,12 +233,17 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
         ? 'Theater: Shorts Only'
         : null;
 
-  const ruleCategoryCounts = useMemo(() => {
-    const counts = { music: 0, educational: 0, podcast: 0, custom: 0 };
-    for (const r of rules) {
-      counts[r.presetId] = (counts[r.presetId] || 0) + 1;
-    }
-    return counts;
+  const recentlyAddedRules = useMemo(() => {
+    const withIndex = rules.map((r, index) => ({
+      rule: r,
+      index,
+      ts: r.updatedAt ? new Date(r.updatedAt).getTime() : 0,
+    }));
+    withIndex.sort((a, b) => {
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return a.index - b.index;
+    });
+    return withIndex.map((item) => item.rule);
   }, [rules]);
 
   const handlePresetSelectionInForm = (presetId: CategoryPresetId) => {
@@ -200,6 +254,14 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     }
   };
 
+  const handleSettingUpdateWithToast = (
+    patch: Partial<ExtensionSettings>,
+    label: string
+  ) => {
+    onUpdateSettings(patch);
+    showToast(`Updated ${label}`);
+  };
+
   const handleCreateRule = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = channelName.trim();
@@ -208,18 +270,20 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     const normalizedHandle = handleInput.trim()
       ? normalizeHandle(handleInput)
       : normalizeHandle(trimmedName);
+    const cleanSpeed = Math.min(4.0, Math.max(0.25, Number(customSpeed) || 1.0));
 
     onAddRule({
       channelName: trimmedName,
       handle: normalizedHandle,
       channelId: '',
       presetId: selectedPreset,
-      customSpeed: Math.min(4.0, Math.max(0.25, Number(customSpeed) || 1.0)),
+      customSpeed: cleanSpeed,
     });
 
     setChannelName('');
     setHandleInput('');
     setCurrentPage(1);
+    showToast(`Saved ${trimmedName} (${formatSpeed(cleanSpeed)}×)`);
   };
 
   const handleExportJson = () => {
@@ -246,6 +310,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast(`Exported ${rules.length} ${rules.length === 1 ? 'rule' : 'rules'} to JSON backup`);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -313,8 +378,9 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
           );
         }
       }
+      showToast(`Imported backup (${sanitized.length} ${sanitized.length === 1 ? 'rule' : 'rules'})`);
     } catch {
-      // Ignore malformed JSON files safely
+      showToast('Could not parse JSON backup file.');
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -372,72 +438,90 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-slate-800/90">
-        <div className="max-w-2xl">
-          <div className="text-xs font-mono tabular-nums text-slate-400 mb-1">
-            Cadence Options Prototype · v{EXTENSION_VERSION}
+      {/* Simplified Header: Emblem + Brand Left | Prominent Expand All + Translucent Buy Me a Coffee Right */}
+      <div className="relative pb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="max-w-xl">
+          <div className="flex items-center gap-3.5 mb-2.5">
+            <svg
+              className="w-10 h-10 shrink-0"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect
+                x="0.75"
+                y="0.75"
+                width="18.5"
+                height="18.5"
+                rx="4.5"
+                fill="#0F172A"
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth="1"
+              />
+              <path d="M7.1 4.1L14.3 8.2L7.1 12.3V4.1Z" fill="#EF4444" />
+              <rect x="3.5" y="14.2" width="13" height="2.4" rx="1.2" fill="#F8FAFC" />
+              <path d="M4.7 14.2H9.35V16.6H4.7A1.2 1.2 0 0 1 4.7 14.2Z" fill="#DC2626" />
+            </svg>
+            <div>
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-50 font-display leading-none">
+                  Cadence
+                </h1>
+                <span className="text-xs font-mono font-medium tabular-nums text-slate-400">
+                  · v{EXTENSION_VERSION}
+                </span>
+              </div>
+              <div className="text-[11px] font-semibold tracking-[0.11em] italic text-slate-400 mt-1.5">
+                YOUTUBE AT YOUR SPEED
+              </div>
+            </div>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-100 [text-wrap:balance]">
-            Channel Speed Rules &amp; Playback Settings
-          </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
-            All four sections start compact for an instant overview—expand any panel to configure
-            controls, inspect Option A saved-time graphs, or edit your channel library.
+          <p className="text-sm leading-relaxed text-slate-400">
+            Configure category speed profiles, inspect your daily and monthly time saved analytics,
+            manage per-channel rules, or back up your setup as JSON.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           <button
             type="button"
             onClick={handleToggleExpandAll}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-200 bg-slate-800/90 border border-slate-700 rounded-lg hover:bg-slate-700/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-100 bg-slate-800/90 border border-slate-600/90 rounded-lg hover:bg-slate-700/85 hover:border-slate-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
           >
             {allExpanded ? (
               <>
-                <ChevronsDownUp className="w-3.5 h-3.5 text-slate-300" />
-                Collapse All
+                <ChevronsDownUp className="w-4 h-4 text-slate-300" />
+                Collapse All Settings Panels
               </>
             ) : (
               <>
-                <ChevronsUpDown className="w-3.5 h-3.5 text-slate-300" />
-                Expand All
+                <ChevronsUpDown className="w-4 h-4 text-slate-300" />
+                Expand All Settings Panels
               </>
             )}
           </button>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          <a
+            href="https://buymeacoffee.com/jayseatea"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Support Cadence on Buy Me a Coffee"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg hover:bg-amber-500/20 hover:border-amber-400/50 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
           >
-            <Upload className="w-3.5 h-3.5" />
-            Import JSON
-          </button>
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Backup JSON
-          </button>
-          <button
-            type="button"
-            onClick={onResetSampleRules}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Samples
-          </button>
+            <span aria-hidden="true">☕</span>
+            <span>Buy Me a Coffee</span>
+          </a>
         </div>
+
+        {/* Fading Cadence-Red Accent Divider */}
+        <div
+          aria-hidden="true"
+          className="absolute bottom-0 left-0 right-0 h-[2.5px] rounded-full"
+          style={{
+            background:
+              'linear-gradient(90deg, #dc2626 0%, rgba(220, 38, 38, 0.72) 45%, rgba(220, 38, 38, 0.16) 80%, rgba(220, 38, 38, 0) 100%)',
+          }}
+        />
       </div>
 
       {/* Panel 01: Playback & Feed Controls */}
@@ -450,15 +534,20 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
             className="flex-1 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0 cursor-pointer group"
           >
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-red-500 shrink-0" />
+              <div className="flex items-center gap-2.5">
+                <span className="w-7 h-7 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 inline-flex items-center justify-center shrink-0">
+                  <Sliders className="w-3.5 h-3.5" />
+                </span>
                 <h2 className="text-base font-bold text-slate-100 group-hover:text-white transition-colors">
                   01. Playback &amp; Feed Controls
                 </h2>
+                <span className="text-xs text-slate-500 hidden sm:inline">
+                  Global player defaults
+                </span>
               </div>
               {!expandedPanels['01'] && (
-                <p className="text-xs text-slate-400 mt-1 truncate">
-                  <span className="font-mono tabular-nums text-slate-200 font-semibold">
+                <p className="text-xs text-slate-400 mt-1.5 font-mono tabular-nums truncate">
+                  <span className="text-slate-200 font-semibold">
                     {activeControlLabels.length}/7
                   </span>{' '}
                   active
@@ -493,186 +582,223 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
         </div>
 
         {expandedPanels['01'] && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5 mt-4 border-t border-slate-800">
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Per-Channel Playback Speed
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Automatically applies saved target speeds when navigating to subscribed channels.
-                </div>
+          <div className="pt-4 mt-4 border-t border-slate-800 space-y-3.5">
+            {/* Group 1: Quick Playback & Feed Toggles (Mirrors Extension Popup Order) */}
+            <div className="bg-[#0B0F19] border border-slate-800 rounded-lg px-4 divide-y divide-slate-800/90">
+              <div className="py-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                  Quick Playback &amp; Feed Toggles
+                </span>
               </div>
-              <input
-                type="checkbox"
-                checked={settings.perChannelSpeedEnabled}
-                onChange={(e) =>
-                  onUpdateSettings({ perChannelSpeedEnabled: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
 
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Stop Playback After Video Ends
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Stop Playback After Video Ends
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Pause when current video completes and prevent autoplay queues, Watch Later, or playlist leaps.
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Strictly pauses at video completion; blocks auto-advance in Watch Later &amp; creator playlists.
-                </div>
+                <ToggleSwitch
+                  checked={settings.stopAfterVideoEnds}
+                  ariaLabel="Stop Playback After Video Ends"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { stopAfterVideoEnds: checked },
+                      `Stop Playback After Video Ends: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={settings.stopAfterVideoEnds}
-                onChange={(e) =>
-                  onUpdateSettings({ stopAfterVideoEnds: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
 
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Show Speed Bar Below Video
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Disable Video Previews
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Block autoplay hover previews on Home, Search, and Feeds while keeping channel trailers intact.
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Mounts the full-width Cadence speed, skip capsules &amp; time deck directly above video titles.
-                </div>
+                <ToggleSwitch
+                  checked={settings.disableVideoPreviews !== false}
+                  ariaLabel="Disable Video Previews"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { disableVideoPreviews: checked },
+                      `Disable Video Previews: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={settings.showInPageControlBar}
-                onChange={(e) =>
-                  onUpdateSettings({ showInPageControlBar: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
 
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Convert Shorts to Standard Player
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Convert Shorts to Standard Player
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Automatically redirect vertical Shorts into YouTube&apos;s full-featured desktop player and rewrite feed links.
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Automatically opens YouTube Shorts in the full desktop watch player with timeline controls.
-                </div>
+                <ToggleSwitch
+                  checked={settings.convertShortsToWatch !== false}
+                  ariaLabel="Convert Shorts to Standard Player"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { convertShortsToWatch: checked },
+                      `Convert Shorts to Standard Player: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={settings.convertShortsToWatch !== false}
-                onChange={(e) =>
-                  onUpdateSettings({ convertShortsToWatch: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Default Theater Mode
+              <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Default Theater Mode
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Automatically switch to Theater view on converted Shorts &amp; vertical 9:16 videos (restoring standard view on 16:9 videos), or enable Always Theater.
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Automatically switch to Theater view on converted Shorts &amp; vertical 9:16 videos (restoring standard view on 16:9 videos), or enable Always Theater.
+                <div
+                  role="group"
+                  aria-label="Default Theater Mode"
+                  className="inline-flex items-center p-1 bg-[#111827] border border-slate-800 rounded-lg shrink-0 self-start sm:self-center gap-0.5"
+                >
+                  {(
+                    [
+                      { id: 'off', label: 'Off' },
+                      { id: 'shorts', label: 'Converted Shorts Only' },
+                      { id: 'always', label: 'Always' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (settings.defaultTheaterMode || 'off') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          handleSettingUpdateWithToast(
+                            { defaultTheaterMode: opt.id },
+                            `Default Theater Mode: ${opt.label}`
+                          )
+                        }
+                        className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? opt.id === 'off'
+                              ? 'bg-slate-800 border border-slate-500/80 text-slate-100 font-semibold'
+                              : 'bg-slate-800/90 border-[1.5px] border-rose-400/80 text-rose-100 font-semibold'
+                            : 'text-slate-400 hover:text-slate-200 border border-transparent font-medium'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-              <div
-                role="group"
-                aria-label="Default Theater Mode"
-                className="inline-flex items-center p-1 bg-[#111827] border border-slate-800 rounded-lg shrink-0 self-start sm:self-center"
-              >
-                {(
-                  [
-                    { id: 'off', label: 'Off' },
-                    { id: 'shorts', label: 'Converted Shorts Only' },
-                    { id: 'always', label: 'Always' },
-                  ] as const
-                ).map((opt) => {
-                  const active = (settings.defaultTheaterMode || 'off') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onUpdateSettings({ defaultTheaterMode: opt.id })}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        active
-                          ? opt.id === 'off'
-                            ? 'bg-slate-700 text-slate-100 border border-slate-500/80'
-                            : 'bg-red-600 text-white border border-red-500'
-                          : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
               </div>
             </div>
 
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Disable Video Previews
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Blocks thumbnail hover previews on Home, Search, and Feeds while preserving creator featured trailers.
-                </div>
+            {/* Group 2: Core Cadence & End-of-Video Controls */}
+            <div className="bg-[#0B0F19] border border-slate-800 rounded-lg px-4 divide-y divide-slate-800/90">
+              <div className="py-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                  Core Cadence &amp; End-of-Video Controls
+                </span>
               </div>
-              <input
-                type="checkbox"
-                checked={settings.disableVideoPreviews !== false}
-                onChange={(e) =>
-                  onUpdateSettings({ disableVideoPreviews: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
 
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Show &ldquo;Remove from Watch Later&rdquo; on Video End
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Per-Channel Playback Speed
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Remember and restore custom playback speeds automatically for individual creators.
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Displays the Watch Later removal action on the end-of-video overlay when watching from Watch Later.
-                </div>
+                <ToggleSwitch
+                  checked={settings.perChannelSpeedEnabled}
+                  ariaLabel="Per-Channel Playback Speed"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { perChannelSpeedEnabled: checked },
+                      `Per-Channel Playback Speed: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={settings.showWatchLaterRemoveAction !== false}
-                onChange={(e) =>
-                  onUpdateSettings({ showWatchLaterRemoveAction: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
 
-            <label className="flex items-start justify-between gap-3 p-3.5 bg-[#0B0F19] border border-slate-800 rounded-lg hover:border-slate-700 transition-colors cursor-pointer">
-              <div>
-                <div className="text-sm font-semibold text-slate-200">
-                  Show End-of-Video Banner Early on End Cards
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Show Speed Bar Below Video
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Enable the interactive, collapsible Cadence speed and skip toolbar above the video title.
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Pop up the End-of-Video action bar as soon as YouTube displays end-screen cards while the video finishes playing.
-                </div>
+                <ToggleSwitch
+                  checked={settings.showInPageControlBar}
+                  ariaLabel="Show Speed Bar Below Video"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { showInPageControlBar: checked },
+                      `Show Speed Bar Below Video: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={Boolean(settings.showEndBannerOnEndCards)}
-                onChange={(e) =>
-                  onUpdateSettings({ showEndBannerOnEndCards: e.target.checked })
-                }
-                className="mt-0.5 w-4 h-4 accent-red-600 rounded cursor-pointer shrink-0"
-              />
-            </label>
+
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Show &ldquo;Remove from Watch Later&rdquo; on Video End
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Check your logged-in Watch Later playlist when a video ends so you can remove it directly from the player pop-up.
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={settings.showWatchLaterRemoveAction !== false}
+                  ariaLabel="Show Remove from Watch Later on Video End"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { showWatchLaterRemoveAction: checked },
+                      `Watch Later End Action: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
+              </div>
+
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-semibold text-slate-100">
+                    Show End-of-Video Banner Early on End Cards
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Pop up the End-of-Video action bar as soon as YouTube displays end-screen cards while the video finishes playing.
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={Boolean(settings.showEndBannerOnEndCards)}
+                  ariaLabel="Show End-of-Video Banner Early on End Cards"
+                  onChange={(checked) =>
+                    handleSettingUpdateWithToast(
+                      { showEndBannerOnEndCards: checked },
+                      `Early End Cards Banner: ${checked ? 'Enabled' : 'Disabled'}`
+                    )
+                  }
+                />
+              </div>
+            </div>
           </div>
         )}
       </section>
 
-      {/* Panel 02: Saved Time & Historical Analytics (Option A Prototype + Popup Readout Setting) */}
+      {/* Panel 02: Lifetime Time Saved & Analytics */}
       <section
         ref={(el) => {
           panelRefs.current['02'] = el;
@@ -686,14 +812,19 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
             onClick={() => togglePanel('02')}
             className="flex-1 text-left min-w-0 cursor-pointer group"
           >
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 inline-flex items-center justify-center shrink-0">
+                <Clock className="w-3.5 h-3.5" />
+              </span>
               <h2 className="text-base font-bold text-slate-100 group-hover:text-white transition-colors">
-                02. Saved Time &amp; Historical Analytics
+                02. Lifetime Time Saved
               </h2>
+              <span className="text-xs text-slate-500 hidden sm:inline">
+                Accelerated playback analytics &amp; readout
+              </span>
             </div>
             {!expandedPanels['02'] && (
-              <p className="text-xs text-slate-400 mt-1 font-mono tabular-nums truncate">
+              <p className="text-xs text-slate-400 mt-1.5 font-mono tabular-nums truncate">
                 <span className="text-emerald-400 font-semibold">
                   {formatSavedDurationFull(totalTimeSavedSec)}
                 </span>{' '}
@@ -739,19 +870,26 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
               popupDisplayMode={popupDisplayMode}
               barDisplayMode={barDisplayMode}
               onChangePopupDisplayMode={(mode) =>
-                onUpdateSettings({ popupTimeSavedDisplay: mode })
+                handleSettingUpdateWithToast(
+                  { popupTimeSavedDisplay: mode },
+                  `Toolbar Popup Readout: ${formatReadoutModeLabel(mode)}`
+                )
               }
               onChangeBarDisplayMode={(mode) =>
-                onUpdateSettings({ barTimeSavedDisplay: mode })
+                handleSettingUpdateWithToast(
+                  { barTimeSavedDisplay: mode },
+                  `Below-Video Bar Readout: ${formatReadoutModeLabel(mode)}`
+                )
               }
               onResetTimeSaved={onResetTimeSaved}
               onRestoreSampleHistory={onRestoreSavedTimeData}
+              onNotify={showToast}
             />
           </div>
         )}
       </section>
 
-      {/* Panel 03: Category Playback Profiles */}
+      {/* Panel 03: Category Speed Profiles */}
       <section className="bg-[#111827] border border-slate-800/90 rounded-xl px-5 py-4 transition-colors hover:border-slate-700/80">
         <div className="flex items-center justify-between gap-4">
           <button
@@ -760,14 +898,19 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
             onClick={() => togglePanel('03')}
             className="flex-1 text-left min-w-0 cursor-pointer group"
           >
-            <div className="flex items-center gap-2">
-              <Gauge className="w-4 h-4 text-sky-400 shrink-0" />
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-lg bg-sky-500/10 border border-sky-500/30 text-sky-400 inline-flex items-center justify-center shrink-0">
+                <Gauge className="w-3.5 h-3.5" />
+              </span>
               <h2 className="text-base font-bold text-slate-100 group-hover:text-white transition-colors">
-                03. Category Playback Profiles
+                03. Category Speed Profiles
               </h2>
+              <span className="text-xs text-slate-500 hidden sm:inline">
+                Applies to linked channels
+              </span>
             </div>
             {!expandedPanels['03'] && (
-              <p className="text-xs text-slate-400 mt-1 font-mono tabular-nums truncate">
+              <p className="text-xs text-slate-400 mt-1.5 font-mono tabular-nums truncate">
                 {presets
                   .map((p) => {
                     const short =
@@ -816,15 +959,14 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                   max={4.0}
                   step={0.05}
                   value={settings.defaultSpeed}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      defaultSpeed: Math.min(
-                        4.0,
-                        Math.max(0.25, Number(e.target.value) || 1.0)
-                      ),
-                    })
-                  }
-                  className="w-20 px-2.5 py-1 bg-[#0B0F19] border border-slate-700 rounded-md font-mono text-xs font-semibold tabular-nums text-right text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+                  onChange={(e) => {
+                    const clean = Math.min(4.0, Math.max(0.25, Number(e.target.value) || 1.0));
+                    handleSettingUpdateWithToast(
+                      { defaultSpeed: clean },
+                      `Unlisted Channel Default: ${formatSpeed(clean)}×`
+                    );
+                  }}
+                  className="w-20 px-2.5 py-1 bg-[#0B0F19] border border-slate-700 rounded-md font-mono text-xs font-semibold tabular-nums text-right text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-400/70"
                 />
               </div>
             </div>
@@ -846,7 +988,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                       <h3 className="text-sm font-semibold text-slate-100">
                         {preset.label}
                       </h3>
-                      <span className="text-lg font-mono font-bold tabular-nums text-slate-100">
+                      <span className="text-lg font-mono font-bold tabular-nums text-sky-300">
                         {formatSpeed(preset.speed)}×
                       </span>
                     </div>
@@ -857,20 +999,28 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
 
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <div className="inline-flex items-center gap-1 flex-wrap">
-                      {[1.0, 1.25, 1.5, 1.75, 2.0, 2.5].map((val) => (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => onUpdatePresetSpeed(preset.id, val)}
-                          className={`px-2 py-1 rounded text-xs font-mono tabular-nums transition-colors cursor-pointer ${
-                            Math.abs(preset.speed - val) < 0.02
-                              ? 'bg-red-600 text-white font-semibold'
-                              : 'bg-[#0B0F19] border border-slate-800 text-slate-300 hover:bg-slate-800'
-                          }`}
-                        >
-                          {formatSpeed(val)}×
-                        </button>
-                      ))}
+                      {[1.0, 1.25, 1.5, 1.75, 2.0, 2.5].map((val) => {
+                        const isActive = Math.abs(preset.speed - val) < 0.02;
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => {
+                              onUpdatePresetSpeed(preset.id, val);
+                              showToast(
+                                `Updated ${preset.label} speed to ${formatSpeed(val)}×`
+                              );
+                            }}
+                            className={`px-2 py-1 rounded text-xs font-mono tabular-nums transition-colors cursor-pointer ${
+                              isActive
+                                ? 'bg-slate-800/90 border-[1.5px] border-rose-400/80 text-rose-100 font-semibold'
+                                : 'bg-[#0B0F19] border border-slate-800 text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 hover:border-slate-600'
+                            }`}
+                          >
+                            {formatSpeed(val)}×
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -880,7 +1030,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
         )}
       </section>
 
-      {/* Panel 04: Per-Channel Speed Rules */}
+      {/* Panel 04: Saved Channel Speed Rules */}
       <section className="bg-[#111827] border border-slate-800/90 rounded-xl px-5 py-4 transition-colors hover:border-slate-700/80">
         <div className="flex items-center justify-between gap-4">
           <button
@@ -889,18 +1039,44 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
             onClick={() => togglePanel('04')}
             className="flex-1 text-left min-w-0 cursor-pointer group"
           >
-            <div className="flex items-center gap-2">
-              <ListVideo className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 inline-flex items-center justify-center shrink-0">
+                <ListVideo className="w-3.5 h-3.5" />
+              </span>
               <h2 className="text-base font-bold text-slate-100 group-hover:text-white transition-colors">
-                04. Per-Channel Speed Rules
+                04. Saved Channel Speed Rules
               </h2>
+              <span className="text-xs font-mono tabular-nums text-slate-400">
+                {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
+              </span>
             </div>
             {!expandedPanels['04'] && (
-              <p className="text-xs text-slate-400 mt-1 font-mono tabular-nums truncate">
-                <span className="text-slate-200 font-semibold">{rules.length}</span> saved{' '}
-                {rules.length === 1 ? 'rule' : 'rules'} · {ruleCategoryCounts.music} Music ·{' '}
-                {ruleCategoryCounts.educational} Educational · {ruleCategoryCounts.podcast} Podcast
-                {ruleCategoryCounts.custom > 0 ? ` · ${ruleCategoryCounts.custom} Custom` : ''}
+              <p className="text-xs text-slate-400 mt-1.5 truncate">
+                <span className="text-slate-300 font-medium">Recently added:</span>{' '}
+                {recentlyAddedRules.length === 0 ? (
+                  'No rules saved yet — add a channel or import JSON'
+                ) : (
+                  <>
+                    {recentlyAddedRules.slice(0, 3).map((r, i) => {
+                      const spd = resolveRuleSpeed(r, presets, settings.defaultSpeed);
+                      return (
+                        <React.Fragment key={r.id}>
+                          {i > 0 ? ', ' : ''}
+                          <span className="text-slate-200">{r.channelName}</span>{' '}
+                          <span className="font-mono tabular-nums text-sky-300">
+                            ({formatSpeed(spd)}×)
+                          </span>
+                        </React.Fragment>
+                      );
+                    })}
+                    {recentlyAddedRules.length > 3 && (
+                      <span className="font-mono tabular-nums text-slate-500">
+                        {' '}
+                        +{recentlyAddedRules.length - 3} more
+                      </span>
+                    )}
+                  </>
+                )}
               </p>
             )}
           </button>
@@ -937,7 +1113,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                   value={channelName}
                   onChange={(e) => setChannelName(e.target.value)}
                   placeholder="e.g. Veritasium, 3Blue1Brown, Lex Fridman"
-                  className="w-full px-3 py-2 text-sm bg-[#0B0F19] border border-slate-700/90 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0B0F19] border border-slate-700/90 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-400/70"
                 />
               </div>
 
@@ -950,7 +1126,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                   value={handleInput}
                   onChange={(e) => setHandleInput(e.target.value)}
                   placeholder="e.g. @veritasium"
-                  className="w-full px-3 py-2 text-sm bg-[#0B0F19] border border-slate-700/90 rounded-lg font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0B0F19] border border-slate-700/90 rounded-lg font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-400/70"
                 />
               </div>
 
@@ -961,7 +1137,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                   onChange={(e) =>
                     handlePresetSelectionInForm(e.target.value as CategoryPresetId)
                   }
-                  className="w-full px-3 py-2 text-sm bg-[#0B0F19] border border-slate-700/90 rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0B0F19] border border-slate-700/90 rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-400/70 font-mono tabular-nums"
                 >
                   <option value="music">
                     Music ({formatSpeed(presets.find((p) => p.id === 'music')?.speed ?? 1.0)}×)
@@ -971,7 +1147,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                     {formatSpeed(presets.find((p) => p.id === 'educational')?.speed ?? 1.5)}×)
                   </option>
                   <option value="podcast">
-                    Podcast / Lecture (
+                    Podcast &amp; Lecture (
                     {formatSpeed(presets.find((p) => p.id === 'podcast')?.speed ?? 2.0)}×)
                   </option>
                   <option value="custom">Custom Speed</option>
@@ -1067,7 +1243,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="inline-flex items-center p-1 bg-[#0B0F19] border border-slate-800 rounded-lg overflow-x-auto">
+                <div className="inline-flex items-center p-1 bg-[#0B0F19] border border-slate-800 rounded-lg overflow-x-auto gap-0.5">
                   {(
                     [
                       { id: 'all', label: 'All Channels' },
@@ -1084,10 +1260,10 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                         setFilterCategory(tab.id);
                         setCurrentPage(1);
                       }}
-                      className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         filterCategory === tab.id
-                          ? 'bg-slate-800 text-slate-100 font-semibold'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-sky-500/15 border border-sky-400/60 text-sky-200 font-semibold'
+                          : 'border border-transparent text-slate-400 hover:text-slate-200 font-medium'
                       }`}
                     >
                       {tab.label}
@@ -1199,18 +1375,20 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                                   max={4.0}
                                   step={0.05}
                                   value={rule.customSpeed}
-                                  onChange={(e) =>
-                                    onUpdateRule(rule.id, {
-                                      customSpeed: Math.min(
-                                        4.0,
-                                        Math.max(0.25, Number(e.target.value) || 1.0)
-                                      ),
-                                    })
-                                  }
+                                  onChange={(e) => {
+                                    const nextSpd = Math.min(
+                                      4.0,
+                                      Math.max(0.25, Number(e.target.value) || 1.0)
+                                    );
+                                    onUpdateRule(rule.id, { customSpeed: nextSpd });
+                                    showToast(
+                                      `Updated ${rule.channelName} (${formatSpeed(nextSpd)}×)`
+                                    );
+                                  }}
                                   className="w-20 px-2 py-1 text-right font-mono text-xs font-semibold tabular-nums bg-[#0B0F19] text-slate-100 border border-slate-700 rounded-md"
                                 />
                               ) : (
-                                <span className="font-mono text-sm font-semibold tabular-nums text-slate-100">
+                                <span className="font-mono text-sm font-semibold tabular-nums text-sky-300">
                                   {formatSpeed(effectiveSpeed)}×
                                 </span>
                               )}
@@ -1218,10 +1396,13 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                             <td className="py-2.5 pl-4 text-right">
                               <button
                                 type="button"
-                                onClick={() => onDeleteRule(rule.id)}
-                                className="p-1.5 text-slate-500 hover:text-red-400 rounded-md transition-colors cursor-pointer"
-                                title={`Remove ${rule.channelName}`}
-                                aria-label={`Remove ${rule.channelName}`}
+                                onClick={() => {
+                                  onDeleteRule(rule.id);
+                                  showToast(`Removed rule for ${rule.channelName}`);
+                                }}
+                                className="p-1.5 text-slate-500 hover:text-rose-300 rounded-md transition-colors cursor-pointer"
+                                title={`Remove ${rule.channelName} Channel Rule`}
+                                aria-label={`Remove ${rule.channelName} Channel Rule`}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1252,9 +1433,9 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                             key={pageNum}
                             type="button"
                             onClick={() => setCurrentPage(pageNum)}
-                            className={`w-7 h-7 flex items-center justify-center text-xs font-mono font-semibold rounded-md transition-colors cursor-pointer ${
+                            className={`w-7 h-7 flex items-center justify-center text-xs font-mono tabular-nums font-semibold rounded-md transition-colors cursor-pointer ${
                               safeCurrentPage === pageNum
-                                ? 'bg-red-600 text-white'
+                                ? 'bg-slate-800/90 border-[1.5px] border-rose-400/80 text-rose-100'
                                 : 'bg-[#0B0F19] border border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
                             }`}
                           >
@@ -1280,6 +1461,65 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
           </div>
         )}
       </section>
+
+      {/* Bottom Data & Setup Bar (Moved out of Top Header) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 px-1 border-t border-slate-800/70">
+        <span className="text-xs text-slate-500">
+          Backup, restore, or reset your local Cadence configuration
+        </span>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Import JSON
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Backup JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onResetDefaultSettings();
+              showToast(
+                'Restored default settings & category profiles (Channel Rules and Lifetime Saved Count preserved).'
+              );
+            }}
+            title="Resets settings and category profiles to defaults. Preserves Saved Channel Rules and Lifetime Saved Count."
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-300 bg-[#111827] border border-slate-700/90 rounded-lg hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Reset to Default Settings
+          </button>
+        </div>
+      </div>
+
+      {/* Non-Shifting Floating Confirmation Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 pointer-events-none inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#111827]/95 border border-emerald-500/45 text-slate-100 text-xs font-medium shadow-2xl shadow-black/60 backdrop-blur-sm animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

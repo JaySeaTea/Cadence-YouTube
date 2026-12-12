@@ -21,7 +21,7 @@ body:
         - Livestream / Livestream DVR
         - YouTube Home / Channel / Subscriptions Feed
         - Extension Toolbar Popup
-        - Extension Options Page (All Channel Rules)
+        - Extension Options Page (Cadence Options)
     validations:
       required: true
 
@@ -68,8 +68,8 @@ body:
     id: version
     attributes:
       label: Cadence Version
-      placeholder: v1.7.3
-      value: v1.7.3
+      placeholder: v1.8.0
+      value: v1.8.0
 
   - type: textarea
     id: logs-or-screenshots

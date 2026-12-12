@@ -194,6 +194,8 @@
 
   // DOM elements
   const expandAllBtnEl = document.getElementById('btn-toggle-expand-all');
+  const expandAllLabelEl = document.getElementById('expand-all-label');
+  const defaultSpeedInputEl = document.getElementById('input-default-speed');
   const presetsEl = document.getElementById('presets-list');
   const rulesEl = document.getElementById('rules-list');
   const rulesCountEl = document.getElementById('rules-count');
@@ -674,14 +676,21 @@
     return '@' + String(fallbackName || 'channel').toLowerCase().replace(/[^a-z0-9_.-]/g, '');
   }
 
+  const TOAST_CHECK_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
   function showStatus(message) {
     if (!statusBannerEl) return;
-    statusBannerEl.textContent = message;
+    const safeMsg = String(message || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    statusBannerEl.innerHTML = `${TOAST_CHECK_SVG}<span>${safeMsg}</span>`;
     statusBannerEl.classList.add('visible');
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => {
       statusBannerEl.classList.remove('visible');
-    }, 3600);
+    }, 3400);
   }
 
   // Panel collapse / expand controls
@@ -699,7 +708,12 @@
   function syncExpandAllBtn() {
     if (!expandAllBtnEl) return;
     const allExpanded = Object.values(expandedPanels).every(Boolean);
-    expandAllBtnEl.textContent = allExpanded ? 'Collapse All' : 'Expand All';
+    const labelText = allExpanded ? 'Collapse All Settings Panels' : 'Expand All Settings Panels';
+    if (expandAllLabelEl) {
+      expandAllLabelEl.textContent = labelText;
+    } else {
+      expandAllBtnEl.textContent = labelText;
+    }
   }
 
   document.querySelectorAll('button[data-panel-toggle]').forEach((btn) => {
@@ -787,33 +801,48 @@
     }
 
     if (summary03El) {
-      summary03El.textContent = presets
-        .map((p) => `${p.id === 'podcast' ? 'Podcast' : p.label} ${formatSpeed(p.speed)}×`)
+      const defSpd = Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0));
+      const presetsLine = presets
+        .map((p) => `${p.id === 'podcast' ? 'Podcast' : p.id === 'educational' ? 'Educational' : p.id === 'music' ? 'Music' : p.label} ${formatSpeed(p.speed)}×`)
         .join(' · ');
+      summary03El.textContent = `${presetsLine} · Unlisted Default ${formatSpeed(defSpd)}×`;
     }
 
     if (summary04El) {
       if (rules.length === 0) {
-        summary04El.textContent = 'No channel rules saved yet — add or import JSON rules';
+        summary04El.innerHTML = '<span style="color:#cbd5e1;font-weight:500;">Recently added:</span> No rules saved yet — add a channel or import JSON';
       } else {
-        const preview = rules
+        const recentSorted = rules
+          .map((r, index) => ({ r, index, ts: r.updatedAt ? new Date(r.updatedAt).getTime() : 0 }))
+          .sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : a.index - b.index))
+          .map((item) => item.r);
+        const preview = recentSorted
           .slice(0, 3)
-          .map((r) => `${r.channelName} (${formatSpeed(resolveSpeed(r))}×)`)
+          .map((r) => {
+            const safeName = String(r.channelName || '')
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+            return `<span style="color:#e2e8f0;">${safeName}</span> <span class="text-sky">(${formatSpeed(resolveSpeed(r))}×)</span>`;
+          })
           .join(', ');
-        const extra = rules.length > 3 ? ` +${rules.length - 3} more` : '';
-        summary04El.textContent = `${rules.length} ${rules.length === 1 ? 'channel' : 'channels'} · ${preview}${extra}`;
+        const extra = recentSorted.length > 3 ? ` <span class="text-muted">+${recentSorted.length - 3} more</span>` : '';
+        summary04El.innerHTML = `<span style="color:#cbd5e1;font-weight:500;">Recently added:</span> ${preview}${extra}`;
       }
     }
   }
 
   function renderToggles() {
     if (toggleStopEl) toggleStopEl.checked = Boolean(settings.stopAfterVideoEnds);
-    if (toggleShortsEl) toggleShortsEl.checked = settings.convertShortsToWatch !== false;
     if (togglePreviewsEl) togglePreviewsEl.checked = settings.disableVideoPreviews !== false;
+    if (toggleShortsEl) toggleShortsEl.checked = settings.convertShortsToWatch !== false;
     if (toggleSpeedEl) toggleSpeedEl.checked = Boolean(settings.perChannelSpeedEnabled);
     if (toggleBarEl) toggleBarEl.checked = settings.showInPageControlBar !== false;
     if (toggleWatchLaterEl) toggleWatchLaterEl.checked = settings.showWatchLaterRemoveAction !== false;
     if (toggleEndCardsEl) toggleEndCardsEl.checked = Boolean(settings.showEndBannerOnEndCards);
+    if (defaultSpeedInputEl) {
+      defaultSpeedInputEl.value = String(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
+    }
     if (theaterModeControlsEl) {
       const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
         ? settings.defaultTheaterMode
@@ -836,6 +865,7 @@
     showEndBannerOnEndCards: 'Show End-of-Video Banner Early on End Cards',
     popupTimeSavedDisplay: 'Toolbar Popup Readout',
     barTimeSavedDisplay: 'Below-Video Bar Readout',
+    defaultSpeed: 'Unlisted Channel Default',
   };
 
   async function updateSetting(key, val) {
@@ -851,21 +881,36 @@
           : val === 'shorts'
             ? 'Converted Shorts Only'
             : 'Off'
-        : typeof val === 'boolean'
-          ? val
-            ? 'Enabled'
-            : 'Disabled'
-          : val;
+        : key === 'defaultSpeed'
+          ? `${formatSpeed(val)}×`
+          : key === 'popupTimeSavedDisplay' || key === 'barTimeSavedDisplay'
+            ? val === 'total'
+              ? 'Total'
+              : val === 'daily'
+                ? 'Daily'
+                : 'Off'
+            : typeof val === 'boolean'
+              ? val
+                ? 'Enabled'
+                : 'Disabled'
+              : val;
     showStatus(`Updated ${SETTING_STATUS_LABELS[key] || key}: ${displayVal}`);
   }
 
   if (toggleStopEl) toggleStopEl.addEventListener('change', () => updateSetting('stopAfterVideoEnds', toggleStopEl.checked));
-  if (toggleShortsEl) toggleShortsEl.addEventListener('change', () => updateSetting('convertShortsToWatch', toggleShortsEl.checked));
   if (togglePreviewsEl) togglePreviewsEl.addEventListener('change', () => updateSetting('disableVideoPreviews', togglePreviewsEl.checked));
+  if (toggleShortsEl) toggleShortsEl.addEventListener('change', () => updateSetting('convertShortsToWatch', toggleShortsEl.checked));
   if (toggleSpeedEl) toggleSpeedEl.addEventListener('change', () => updateSetting('perChannelSpeedEnabled', toggleSpeedEl.checked));
   if (toggleBarEl) toggleBarEl.addEventListener('change', () => updateSetting('showInPageControlBar', toggleBarEl.checked));
   if (toggleWatchLaterEl) toggleWatchLaterEl.addEventListener('change', () => updateSetting('showWatchLaterRemoveAction', toggleWatchLaterEl.checked));
   if (toggleEndCardsEl) toggleEndCardsEl.addEventListener('change', () => updateSetting('showEndBannerOnEndCards', toggleEndCardsEl.checked));
+  if (defaultSpeedInputEl) {
+    defaultSpeedInputEl.addEventListener('change', () => {
+      const clean = Math.round(Math.min(4.0, Math.max(0.25, Number(defaultSpeedInputEl.value) || 1.0)) * 100) / 100;
+      defaultSpeedInputEl.value = String(clean);
+      updateSetting('defaultSpeed', clean);
+    });
+  }
 
   if (theaterModeControlsEl) {
     theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
@@ -1070,9 +1115,9 @@
       chartControlsRightEl.innerHTML = `
         <span class="chart-hint-inline">${summary.monthLabel}</span>
         <div class="nav-capsule">
-          <button type="button" class="nav-step-btn" id="btn-prev-4wk" title="Earlier 4 weeks">&lt;</button>
+          <button type="button" class="nav-step-btn" id="btn-prev-4wk" title="Previous 4 weeks">&lt;</button>
           <button type="button" class="nav-period-btn" id="btn-curr-4wk" ${endWeekOffset === 0 ? 'disabled' : ''}>${endWeekOffset === 0 ? 'Last 4 Wks' : 'Latest 4 Wks'}</button>
-          <button type="button" class="nav-step-btn" id="btn-next-4wk" ${endWeekOffset >= 0 ? 'disabled' : ''} title="Later 4 weeks">&gt;</button>
+          <button type="button" class="nav-step-btn" id="btn-next-4wk" ${endWeekOffset >= 0 ? 'disabled' : ''} title="Next 4 weeks">&gt;</button>
         </div>
       `;
       chartSubRowEl.innerHTML = `<span>4 consecutive Mon–Sun calendar weeks · Click any bar to inspect its 7 days</span><span>${summary.activeDays} active days</span>`;
@@ -1319,20 +1364,22 @@
       });
     }
     if (previewPopupEl) {
-      previewPopupEl.innerHTML =
+      previewPopupEl.classList.toggle('is-off', popupMode === 'off');
+      previewPopupEl.textContent =
         popupMode === 'off'
           ? 'Hidden'
           : popupMode === 'total'
-            ? `Bottom-right: <strong>Saved ${formatCompactSavedTime(totalTimeSavedSec)}</strong>`
-            : `Bottom-right: <strong>Saved ${formatCompactSavedTime(todaySec)} today</strong>`;
+            ? `Saved ${formatCompactSavedTime(totalTimeSavedSec)}`
+            : `Saved ${formatCompactSavedTime(todaySec)} today`;
     }
     if (previewBarEl) {
-      previewBarEl.innerHTML =
+      previewBarEl.classList.toggle('is-off', barMode === 'off');
+      previewBarEl.textContent =
         barMode === 'off'
           ? 'Hidden'
           : barMode === 'total'
-            ? `Before Rule: <strong>Saved ${formatCompactSavedTime(totalTimeSavedSec)}</strong>`
-            : `Before Rule: <strong>Saved ${formatCompactSavedTime(todaySec)} today</strong>`;
+            ? `Saved ${formatCompactSavedTime(totalTimeSavedSec)}`
+            : `Saved ${formatCompactSavedTime(todaySec)} today`;
     }
 
     const heatmap = getActivityHeatmapGrid(12, now);
@@ -1385,6 +1432,7 @@
 
   btnOpenResetEl.addEventListener('click', () => {
     resetConfirmBoxEl.classList.add('visible');
+    btnOpenResetEl.style.display = 'none';
     inputConfirmForgetEl.value = '';
     btnConfirmForgetEl.disabled = true;
     inputConfirmForgetEl.focus();
@@ -1392,6 +1440,7 @@
 
   btnCancelForgetEl.addEventListener('click', () => {
     resetConfirmBoxEl.classList.remove('visible');
+    btnOpenResetEl.style.display = '';
     inputConfirmForgetEl.value = '';
     btnConfirmForgetEl.disabled = true;
   });
@@ -1411,9 +1460,10 @@
     }
     renderTimeSavedAnalytics();
     resetConfirmBoxEl.classList.remove('visible');
+    btnOpenResetEl.style.display = '';
     inputConfirmForgetEl.value = '';
     btnConfirmForgetEl.disabled = true;
-    showStatus(`Lifetime and daily time saved history reset to 0s (since ${getTrackingStartDateFormatted()}).`);
+    showStatus(`Lifetime and daily saved-time counters reset to 0s (since ${getTrackingStartDateFormatted()}).`);
   });
 
   function syncPresetSelectLabels() {
@@ -1424,7 +1474,7 @@
     const opts = presetSelectEl.options;
     if (opts[0]) opts[0].textContent = `Music (${formatSpeed(musicSpd)}×)`;
     if (opts[1]) opts[1].textContent = `Educational (${formatSpeed(eduSpd)}×)`;
-    if (opts[2]) opts[2].textContent = `Podcast / Lecture (${formatSpeed(podSpd)}×)`;
+    if (opts[2]) opts[2].textContent = `Podcast & Lecture (${formatSpeed(podSpd)}×)`;
   }
 
   presetSelectEl.addEventListener('change', () => {
@@ -1436,29 +1486,45 @@
 
   function renderPresets() {
     syncPresetSelectLabels();
+    if (defaultSpeedInputEl) {
+      defaultSpeedInputEl.value = String(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
+    }
+    const quickVals = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
     presetsEl.innerHTML = presets
       .map(
         (p) => `
-      <div class="preset-row">
+      <div class="preset-card">
         <div>
-          <strong>${p.label}</strong>
-          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${p.description}</div>
+          <div class="preset-card-head">
+            <span class="preset-card-title">${p.label}</span>
+            <span class="preset-card-speed">${formatSpeed(p.speed)}×</span>
+          </div>
+          <div class="preset-card-desc">${p.description}</div>
         </div>
-        <input type="number" step="0.05" min="0.25" max="4" value="${p.speed}" data-preset-id="${p.id}" style="width:92px;" />
+        <div class="preset-chips">
+          ${quickVals
+            .map((val) => {
+              const isActive = Math.abs(Number(p.speed) - val) < 0.02;
+              return `<button type="button" class="preset-speed-btn ${isActive ? 'active' : ''}" data-preset-id="${p.id}" data-preset-speed="${val}">${formatSpeed(val)}×</button>`;
+            })
+            .join('')}
+        </div>
       </div>
     `
       )
       .join('');
 
-    presetsEl.querySelectorAll('input[data-preset-id]').forEach((inp) => {
-      inp.addEventListener('change', async () => {
-        const id = inp.getAttribute('data-preset-id');
-        const nextVal = Math.round(Math.min(4, Math.max(0.25, Number(inp.value) || 1.0)) * 100) / 100;
+    presetsEl.querySelectorAll('button[data-preset-id]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-preset-id');
+        const nextVal = Math.round(Math.min(4, Math.max(0.25, Number(btn.getAttribute('data-preset-speed')) || 1.0)) * 100) / 100;
+        const target = presets.find((p) => p.id === id);
         presets = presets.map((p) => (p.id === id ? { ...p, speed: nextVal } : p));
         await chrome.storage.local.set({ presets });
-        syncPresetSelectLabels();
+        renderPresets();
         renderRules();
         renderCollapsedSummaries();
+        showStatus(`Updated ${target ? target.label : id} speed to ${formatSpeed(nextVal)}×`);
       });
     });
     renderCollapsedSummaries();
@@ -1499,9 +1565,7 @@
 
   function renderRules() {
     if (rulesCountEl) {
-      rulesCountEl.textContent = manifestVersion
-        ? `${rules.length} saved · v${manifestVersion}`
-        : `${rules.length} saved`;
+      rulesCountEl.textContent = `${rules.length} ${rules.length === 1 ? 'rule' : 'rules'}`;
     }
 
     const filtered = getFilteredAndSortedRules();
@@ -1531,29 +1595,49 @@
         rulesEl.innerHTML = '<p style="font-size:13px;color:#94a3b8;padding:12px 0;">No channel rules match your search or filter.</p>';
       }
     } else {
+      const presetDisplay = {
+        music: 'Music & Performance',
+        educational: 'Educational & Explainer',
+        podcast: 'Podcast & Lecture',
+        custom: 'Custom Speed',
+      };
       rulesEl.innerHTML = visibleRules
-        .map(
-          (r) => `
+        .map((r) => {
+          const safeName = String(r.channelName || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+          const safeHandle = String(r.handle || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          const catLabel = presetDisplay[r.presetId] || r.presetId || 'Custom Speed';
+          return `
         <div class="rule-row">
           <div>
-            <strong>${r.channelName}</strong>
-            <span style="font-size:12px;color:#94a3b8;margin-left:6px;">${r.handle || ''} · ${r.presetId}</span>
+            <strong>${safeName}</strong>
+            <span style="font-size:12px;color:#94a3b8;margin-left:6px;">${safeHandle} · ${catLabel}</span>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
-            <strong style="font-variant-numeric:tabular-nums;">${formatSpeed(resolveSpeed(r))}×</strong>
-            <button type="button" class="row-remove" data-del-id="${r.id}">Remove</button>
+            <span class="rule-speed-val">${formatSpeed(resolveSpeed(r))}×</span>
+            <button type="button" class="row-remove" data-del-id="${r.id}" title="Remove ${safeName} Channel Rule" aria-label="Remove ${safeName} Channel Rule">Remove</button>
           </div>
         </div>
-      `
-        )
+      `;
+        })
         .join('');
 
       rulesEl.querySelectorAll('button[data-del-id]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-del-id');
+          const removedRule = rules.find((r) => r.id === id);
           rules = rules.filter((r) => r.id !== id);
           await chrome.storage.local.set({ rules });
           renderRules();
+          if (removedRule) {
+            showStatus(`Removed rule for ${removedRule.channelName}`);
+          }
         });
       });
     }
@@ -1654,7 +1738,7 @@
   exportBtnEl.addEventListener('click', () => {
     const payload = JSON.stringify(
       {
-        version: manifestVersion || '1.7.3',
+        version: manifestVersion || '1.8.0',
         exportedAt: new Date().toISOString(),
         totalTimeSavedSec,
         timeSavedSince,
@@ -1670,7 +1754,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cadence-backup-v${manifestVersion || '1.7.3'}.json`;
+    a.download = `cadence-backup-v${manifestVersion || '1.8.0'}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1773,11 +1857,14 @@
   });
 
   resetBtnEl.addEventListener('click', async () => {
+    settings = { ...DEFAULT_SETTINGS };
     presets = DEFAULT_PRESETS.map((p) => ({ ...p }));
-    await chrome.storage.local.set({ presets });
+    await chrome.storage.local.set({ settings, presets });
+    renderToggles();
+    renderTimeSavedAnalytics();
     renderPresets();
     renderRules();
-    showStatus('Reset category speed profiles to default 1.0× / 1.5× / 2.0×.');
+    showStatus('Restored default settings & category profiles (Channel Rules and Lifetime Saved Count preserved).');
   });
 
   form.addEventListener('submit', async (e) => {

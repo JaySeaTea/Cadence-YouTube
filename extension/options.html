@@ -80,22 +80,50 @@
       .toolbar-actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 10px;
         flex-wrap: wrap;
       }
-      .status-banner {
-        display: none;
-        padding: 10px 14px;
-        margin-bottom: 20px;
+      .expand-all-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: rgba(30, 41, 59, 0.9);
+        color: #f8fafc;
+        border: 1px solid #475569;
+        padding: 9px 15px;
         border-radius: 8px;
-        background: #111827;
-        border: 1px solid #334155;
-        color: #e2e8f0;
         font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        transition: background-color 0.15s, border-color 0.15s;
       }
-      .status-banner.visible { display: block; }
+      .expand-all-btn:hover { background: #334155; border-color: #64748b; }
+      .expand-all-btn svg { width: 15px; height: 15px; color: #cbd5e1; flex-shrink: 0; }
+      .status-banner {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 60;
+        pointer-events: none;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 15px;
+        border-radius: 8px;
+        background: rgba(17, 24, 39, 0.96);
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        color: #f1f5f9;
+        font-size: 12.5px;
+        font-weight: 500;
+        box-shadow: 0 18px 38px rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(8px);
+      }
+      .status-banner.visible { display: inline-flex; }
+      .status-banner svg { width: 15px; height: 15px; flex-shrink: 0; color: #34d399; }
 
-      /* Collapsible Panel Chrome (v1.7.1) */
+      /* Collapsible Panel Chrome */
       .panel {
         background: #111827;
         border: 1px solid #1e293b;
@@ -144,7 +172,7 @@
       .panel-title-wrap { min-width: 0; flex: 1; }
       .panel-title-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
       h2 { font-size: 16px; font-weight: 600; color: #f8fafc; }
-      .panel-sub { font-size: 12px; color: #64748b; }
+      .panel-sub { font-size: 12px; color: #64748b; font-variant-numeric: tabular-nums; }
       .panel-summary {
         margin-top: 3px;
         font-size: 12px;
@@ -156,6 +184,7 @@
       }
       .panel.is-expanded .panel-summary { display: none; }
       .text-emerald { color: #34d399; font-weight: 600; }
+      .text-sky { color: #7dd3fc; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
       .text-muted { color: #64748b; }
       .panel-expand-pill {
         display: inline-flex;
@@ -245,62 +274,60 @@
       input:checked + .slider { background-color: #dc2626; }
       input:checked + .slider:before { transform: translateX(18px); }
 
-      /* Panel 02: Dual Readout Bar, Merged Option B Metric Band & Unified Chart Stage */
+      /* Panel 02: Lifetime Hero Metric Band, Unified Chart Stage & Readout Cards */
       .readout-toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 12px 16px;
-        padding-bottom: 14px;
-        margin-bottom: 14px;
-        border-bottom: 1px solid #1e293b;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin-top: 14px;
       }
-      .readout-menus-wrap {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-start;
-        gap: 16px;
+      @media (min-width: 680px) {
+        .readout-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
-      .readout-block { display: flex; flex-direction: column; gap: 6px; }
-      .readout-head {
+      .readout-card {
         display: flex;
         align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 14px;
+        background: #0b0f19;
+        border: 1px solid #1e293b;
+        border-radius: 8px;
       }
+      .readout-card-meta { min-width: 0; }
       .readout-label {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: #cbd5e1;
+        color: #f1f5f9;
       }
       .readout-preview {
-        font-size: 11px;
-        color: #64748b;
-        font-variant-numeric: tabular-nums;
-      }
-      .readout-preview strong {
-        color: #cbd5e1;
+        margin-top: 2px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: #34d399;
         font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
+      .readout-preview.is-off { color: #64748b; font-weight: 500; }
       .segmented-control {
         display: inline-flex;
         padding: 3px;
         border-radius: 7px;
-        background: #0b0f19;
+        background: #111827;
         border: 1px solid #1e293b;
         gap: 2px;
+        flex-shrink: 0;
       }
       .seg-btn {
         border: 1px solid transparent;
         background: transparent;
         color: #94a3b8;
-        padding: 5px 10px;
+        padding: 4px 10px;
         border-radius: 5px;
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 500;
         cursor: pointer;
         white-space: nowrap;
@@ -309,32 +336,37 @@
       .seg-btn:hover { color: #f8fafc; }
       .seg-btn.active {
         background: #1e293b;
-        border-color: #475569;
-        color: #f8fafc;
+        border-color: rgba(100, 116, 139, 0.8);
+        color: #f1f5f9;
         font-weight: 600;
       }
       #theater-mode-controls .seg-btn[data-theater-mode="off"].active {
-        background: #334155;
-        border-color: #475569;
-        color: #f8fafc;
+        background: #1e293b;
+        border-color: rgba(100, 116, 139, 0.8);
+        color: #f1f5f9;
       }
       #theater-mode-controls .seg-btn[data-theater-mode="shorts"].active,
       #theater-mode-controls .seg-btn[data-theater-mode="always"].active {
-        background: #dc2626;
-        border-color: #ef4444;
-        color: #ffffff;
+        background: rgba(30, 41, 59, 0.9);
+        border: 1.5px solid rgba(251, 113, 133, 0.8);
+        color: #ffe4e6;
       }
 
       .inline-confirm-box {
         margin-bottom: 14px;
         padding: 14px;
         background: #181216;
-        border: 1px solid #ef4444;
+        border: 1px solid rgba(127, 29, 29, 0.8);
         border-radius: 8px;
         display: none;
       }
       .inline-confirm-box.visible { display: block; }
-      .confirm-prompt { font-size: 12px; color: #fca5a5; font-weight: 600; margin-bottom: 8px; }
+      .confirm-prompt { font-size: 12px; color: #cbd5e1; line-height: 1.45; margin-bottom: 10px; }
+      .confirm-prompt code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        color: #fcd34d;
+        font-weight: 600;
+      }
       .confirm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
       .metric-band {
@@ -348,10 +380,16 @@
         margin-bottom: 14px;
       }
       @media (min-width: 720px) {
-        .metric-band { grid-template-columns: 235px minmax(0, 1fr); align-items: center; }
+        .metric-band { grid-template-columns: 295px minmax(0, 1fr); align-items: center; }
+      }
+      .hero-meta-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
       }
       .hero-meta-kicker {
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.06em;
@@ -710,8 +748,103 @@
       .chart-footer-stats { color: #64748b; }
       .chart-footer-stats strong { color: #e2e8f0; }
 
+      /* Panel 03 3-Column Category Speed Profiles & Unlisted Default */
+      .panel03-top-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid #1e293b;
+      }
+      .panel03-desc { font-size: 12px; color: #94a3b8; }
+      .default-speed-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: #cbd5e1;
+      }
+      .default-speed-input {
+        width: 78px;
+        text-align: right;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 600;
+      }
+      .presets-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      @media (min-width: 720px) {
+        .presets-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 0;
+        }
+        .preset-card { padding: 0 18px; border-left: 1px solid #1e293b; }
+        .preset-card:first-child { padding-left: 0; border-left: none; }
+        .preset-card:last-child { padding-right: 0; }
+      }
+      .preset-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .preset-card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .preset-card-title { font-size: 13.5px; font-weight: 600; color: #f1f5f9; }
+      .preset-card-speed {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 16px;
+        font-weight: 700;
+        color: #7dd3fc;
+        font-variant-numeric: tabular-nums;
+      }
+      .preset-card-desc { font-size: 12px; color: #94a3b8; margin-top: 4px; line-height: 1.45; }
+      .preset-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+      .preset-speed-btn {
+        background: #0b0f19;
+        color: #94a3b8;
+        border: 1px solid #1e293b;
+        border-radius: 5px;
+        padding: 4px 8px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+      }
+      .preset-speed-btn:hover { background: #1e293b; border-color: #475569; color: #f8fafc; }
+      .preset-speed-btn.active {
+        background: rgba(30, 41, 59, 0.9);
+        border: 1.5px solid rgba(251, 113, 133, 0.8);
+        color: #ffe4e6;
+        font-weight: 600;
+      }
+
+      /* Bottom Data & Setup Bar */
+      .bottom-data-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 20px;
+        padding-top: 14px;
+        border-top: 1px solid rgba(30, 41, 59, 0.8);
+      }
+      .bottom-data-caption { font-size: 12px; color: #64748b; }
+      .bottom-data-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
       /* Rows & inputs */
-      .preset-row, .rule-row {
+      .rule-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -719,7 +852,14 @@
         padding: 10px 0;
         border-top: 1px solid #1e293b;
       }
-      .preset-row:first-of-type, .rule-row:first-of-type { border-top: none; }
+      .rule-row:first-of-type { border-top: none; }
+      .rule-speed-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #7dd3fc;
+        font-variant-numeric: tabular-nums;
+      }
       input[type="text"], input[type="number"], select {
         padding: 7px 10px;
         background: #0b0f19;
@@ -750,20 +890,25 @@
         align-items: center;
       }
       .filter-search-input { flex: 1; min-width: 220px; }
-      .pill-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+      .pill-group { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
       .pill-btn {
         background: #111827;
         color: #94a3b8;
         border: 1px solid #334155;
         padding: 5px 11px;
-        border-radius: 9999px;
-        font-size: 11px;
-        font-weight: 600;
+        border-radius: 6px;
+        font-size: 11.5px;
+        font-weight: 500;
         cursor: pointer;
         transition: all 0.15s;
       }
       .pill-btn:hover { color: #f8fafc; border-color: #475569; }
-      .pill-btn.active { background: #38bdf8; color: #0b0f19; border-color: #38bdf8; }
+      .pill-btn.active {
+        background: rgba(14, 165, 233, 0.15);
+        color: #bae6fd;
+        border-color: rgba(56, 189, 248, 0.6);
+        font-weight: 600;
+      }
       .filter-row-bottom {
         display: flex;
         align-items: center;
@@ -796,11 +941,18 @@
         padding: 5px 10px;
         border-radius: 6px;
         font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
         cursor: pointer;
         transition: all 0.15s;
       }
       .page-btn:hover:not(:disabled) { background: #1e293b; color: #fff; }
-      .page-btn.active { background: #dc2626; color: #fff; border-color: #dc2626; font-weight: 600; }
+      .page-btn.active {
+        background: rgba(30, 41, 59, 0.9);
+        color: #ffe4e6;
+        border: 1.5px solid rgba(251, 113, 133, 0.8);
+        font-weight: 600;
+      }
       .page-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
       /* Buttons */
@@ -820,12 +972,13 @@
         background: #111827;
         color: #cbd5e1;
         border: 1px solid #334155;
-        padding: 7px 12px;
-        border-radius: 6px;
+        padding: 8px 12px;
+        border-radius: 8px;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
+        transition: background-color 0.15s, border-color 0.15s, color 0.15s;
       }
       button.ghost:hover { color: #f8fafc; background: #1e293b; border-color: #475569; }
       button.row-remove {
@@ -834,10 +987,13 @@
         border: 1px solid #334155;
         padding: 5px 10px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: 11.5px;
+        font-weight: 600;
         cursor: pointer;
+        white-space: nowrap;
+        transition: color 0.15s, border-color 0.15s;
       }
-      button.row-remove:hover { color: #f87171; border-color: #ef4444; }
+      button.row-remove:hover { color: #fda4af; border-color: rgba(251, 113, 133, 0.7); }
       button.danger-btn {
         background: #dc2626;
         color: #ffffff;
@@ -854,17 +1010,22 @@
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        background: #f59e0b;
-        color: #0b0f19;
-        font-weight: 700;
+        background: rgba(245, 158, 11, 0.1);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        font-weight: 600;
         font-size: 12px;
-        padding: 7px 12px;
-        border-radius: 6px;
+        padding: 9px 14px;
+        border-radius: 8px;
         text-decoration: none;
         white-space: nowrap;
-        transition: background 0.15s, transform 0.15s;
+        transition: background-color 0.15s, border-color 0.15s, color 0.15s;
       }
-      .coffee-btn:hover { background: #fbbf24; color: #0b0f19; transform: translateY(-1px); }
+      .coffee-btn:hover {
+        background: rgba(245, 158, 11, 0.2);
+        border-color: rgba(251, 191, 36, 0.55);
+        color: #fde68a;
+      }
     </style>
   </head>
   <body>
@@ -889,16 +1050,13 @@
           <p class="sub">Configure category speed profiles, inspect your daily and monthly time saved analytics, manage per-channel rules, or back up your setup as JSON.</p>
         </div>
         <div class="toolbar-actions">
-          <button type="button" id="btn-toggle-expand-all" class="ghost">Expand All</button>
-          <input type="file" id="import-json-input" accept="application/json,.json" style="display:none;" />
-          <button type="button" id="btn-import-json" class="ghost">Import JSON</button>
-          <button type="button" id="btn-export-json" class="ghost">Backup JSON</button>
-          <button type="button" id="btn-reset-presets" class="ghost">Reset Presets</button>
+          <button type="button" id="btn-toggle-expand-all" class="expand-all-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+            <span id="expand-all-label">Expand All Settings Panels</span>
+          </button>
           <a href="https://buymeacoffee.com/jayseatea" target="_blank" rel="noopener noreferrer" class="coffee-btn" title="Support Cadence on Buy Me a Coffee">☕ Buy Me a Coffee</a>
         </div>
       </div>
-
-      <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
 
       <!-- Panel 01: Playback & Feed Controls -->
       <section class="panel" data-panel="01">
@@ -942,6 +1100,16 @@
             </div>
             <div class="toggle-row">
               <div class="toggle-info">
+                <h3>Disable Video Previews</h3>
+                <p>Block autoplay hover previews on Home, Search, and Feeds while keeping channel trailers intact.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-previews" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-info">
                 <h3>Convert Shorts to Standard Player</h3>
                 <p>Automatically redirect vertical Shorts into YouTube's full-featured desktop player and rewrite feed links.</p>
               </div>
@@ -960,16 +1128,6 @@
                 <button type="button" class="seg-btn" data-theater-mode="shorts">Converted Shorts Only</button>
                 <button type="button" class="seg-btn" data-theater-mode="always">Always</button>
               </div>
-            </div>
-            <div class="toggle-row">
-              <div class="toggle-info">
-                <h3>Disable Video Previews</h3>
-                <p>Block autoplay hover previews on Home, Search, and Feeds while keeping channel trailers intact.</p>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-previews" />
-                <span class="slider"></span>
-              </label>
             </div>
           </div>
 
@@ -990,7 +1148,7 @@
             <div class="toggle-row">
               <div class="toggle-info">
                 <h3>Show Speed Bar Below Video</h3>
-                <p>Mount the full-width Cadence 3-row speed, skip, and rule deck directly above the YouTube player title.</p>
+                <p>Enable the interactive, collapsible Cadence speed and skip toolbar above the video title.</p>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-bar" />
@@ -1044,47 +1202,15 @@
           </span>
         </button>
         <div class="panel-body">
-          <div class="readout-toolbar">
-            <div class="readout-menus-wrap">
-              <div class="readout-block">
-                <div class="readout-head">
-                  <span class="readout-label">Toolbar Popup Readout</span>
-                  <span id="preview-popup-readout" class="readout-preview"></span>
-                </div>
-                <div class="segmented-control" id="popup-mode-controls" role="group" aria-label="Toolbar Popup Readout">
-                  <button type="button" class="seg-btn" data-popup-mode="total">Total Time Saved</button>
-                  <button type="button" class="seg-btn" data-popup-mode="daily">Daily Time Saved</button>
-                  <button type="button" class="seg-btn" data-popup-mode="off">Off</button>
-                </div>
-              </div>
-              <div class="readout-block">
-                <div class="readout-head">
-                  <span class="readout-label">Below-Video Bar Readout</span>
-                  <span id="preview-bar-readout" class="readout-preview"></span>
-                </div>
-                <div class="segmented-control" id="bar-mode-controls" role="group" aria-label="Below-Video Bar Readout">
-                  <button type="button" class="seg-btn" data-bar-mode="total">Total Time Saved</button>
-                  <button type="button" class="seg-btn" data-bar-mode="daily">Daily Time Saved</button>
-                  <button type="button" class="seg-btn" data-bar-mode="off">Off</button>
-                </div>
-              </div>
-            </div>
-            <button type="button" id="btn-open-reset" class="row-remove">Reset Counter</button>
-          </div>
-
-          <div id="reset-confirm-box" class="inline-confirm-box">
-            <div class="confirm-prompt">Type "Forget Time Saved" to confirm resetting all lifetime and daily history:</div>
-            <div class="confirm-row">
-              <input type="text" id="input-confirm-forget" placeholder="Forget Time Saved" style="flex:1;min-width:200px;" autocomplete="off" />
-              <button type="button" id="btn-confirm-forget" class="danger-btn" disabled>Confirm Reset</button>
-              <button type="button" id="btn-cancel-forget" class="ghost">Cancel</button>
-            </div>
-          </div>
-
           <div class="metric-band">
             <div>
-              <div class="hero-meta-kicker">Lifetime Time Saved</div>
-              <div id="stat-saved-value" class="stat-val">0s</div>
+              <div class="hero-meta-top">
+                <div>
+                  <div class="hero-meta-kicker">Lifetime Time Saved</div>
+                  <div id="stat-saved-value" class="stat-val">0s</div>
+                </div>
+                <button type="button" id="btn-open-reset" class="row-remove" title="Erase Global Lifetime Saved Count and daily history">Reset Counter</button>
+              </div>
               <div id="stat-since-line" class="stat-since">Since —</div>
               <div id="stat-store-line" class="stat-sub">0 tracked days - 0.1 KB local store</div>
               <div id="stat-legacy-line" class="stat-legacy-note" style="display:none;"></div>
@@ -1113,6 +1239,15 @@
             </div>
           </div>
 
+          <div id="reset-confirm-box" class="inline-confirm-box">
+            <div class="confirm-prompt">This permanently erases your Global Lifetime Saved Count and daily history unless you have a JSON backup. Type <code>Forget Time Saved</code> to confirm:</div>
+            <div class="confirm-row">
+              <input type="text" id="input-confirm-forget" placeholder='Type "Forget Time Saved"' style="flex:1;min-width:200px;" autocomplete="off" />
+              <button type="button" id="btn-confirm-forget" class="danger-btn" disabled>Confirm Reset</button>
+              <button type="button" id="btn-cancel-forget" class="ghost">Cancel</button>
+            </div>
+          </div>
+
           <div id="chart-stage" class="chart-stage">
             <div class="chart-header">
               <div class="chart-title-block">
@@ -1133,6 +1268,31 @@
             <div id="chart-empty-notice" class="empty-bucket-notice" style="display:none;"></div>
             <div id="chart-body"></div>
             <div id="chart-footer" class="chart-footer"></div>
+          </div>
+
+          <div class="readout-toolbar">
+            <div class="readout-card">
+              <div class="readout-card-meta">
+                <div class="readout-label">Toolbar Popup Readout</div>
+                <div id="preview-popup-readout" class="readout-preview" title="Shown in the bottom-right of the Toolbar Popup">Saved 0s today</div>
+              </div>
+              <div class="segmented-control" id="popup-mode-controls" role="group" aria-label="Toolbar Popup Readout">
+                <button type="button" class="seg-btn" data-popup-mode="total">Total</button>
+                <button type="button" class="seg-btn" data-popup-mode="daily">Daily</button>
+                <button type="button" class="seg-btn" data-popup-mode="off">Off</button>
+              </div>
+            </div>
+            <div class="readout-card">
+              <div class="readout-card-meta">
+                <div class="readout-label">Below-Video Bar Readout</div>
+                <div id="preview-bar-readout" class="readout-preview" title="Shown next to Channel Rule status in the Watch Bar">Saved 0s today</div>
+              </div>
+              <div class="segmented-control" id="bar-mode-controls" role="group" aria-label="Below-Video Bar Readout">
+                <button type="button" class="seg-btn" data-bar-mode="total">Total</button>
+                <button type="button" class="seg-btn" data-bar-mode="daily">Daily</button>
+                <button type="button" class="seg-btn" data-bar-mode="off">Off</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1160,7 +1320,14 @@
           </span>
         </button>
         <div class="panel-body">
-          <div id="presets-list"></div>
+          <div class="panel03-top-row">
+            <span class="panel03-desc">Updating a category speed automatically updates every channel assigned to that profile.</span>
+            <div class="default-speed-wrap">
+              <label for="input-default-speed">Unlisted Channel Default:</label>
+              <input type="number" id="input-default-speed" class="default-speed-input" step="0.05" min="0.25" max="4" value="1" />
+            </div>
+          </div>
+          <div id="presets-list" class="presets-grid"></div>
         </div>
       </section>
 
@@ -1177,7 +1344,7 @@
             <span class="panel-title-wrap">
               <span class="panel-title-row">
                 <h2>04. Saved Channel Speed Rules</h2>
-                <span id="rules-count" class="panel-sub">0 saved</span>
+                <span id="rules-count" class="panel-sub">0 rules</span>
               </span>
               <span id="summary-04" class="panel-summary"></span>
             </span>
@@ -1194,7 +1361,7 @@
             <select id="input-preset">
               <option value="music">Music (1.0×)</option>
               <option value="educational" selected>Educational (1.5×)</option>
-              <option value="podcast">Podcast / Lecture (2.0×)</option>
+              <option value="podcast">Podcast &amp; Lecture (2.0×)</option>
               <option value="custom">Custom Speed</option>
             </select>
             <input type="number" id="input-speed" step="0.05" min="0.25" max="4" value="1.5" style="width: 88px;" />
@@ -1241,7 +1408,20 @@
           </div>
         </div>
       </section>
+
+      <div class="bottom-data-bar">
+        <span class="bottom-data-caption">Backup, restore, or reset your local Cadence configuration</span>
+        <div class="bottom-data-actions">
+          <input type="file" id="import-json-input" accept="application/json,.json" style="display:none;" />
+          <button type="button" id="btn-import-json" class="ghost">Import JSON</button>
+          <button type="button" id="btn-export-json" class="ghost">Backup JSON</button>
+          <button type="button" id="btn-reset-presets" class="ghost" title="Resets settings and category profiles to defaults. Preserves Saved Channel Rules and Lifetime Saved Count.">Reset to Default Settings</button>
+        </div>
+      </div>
     </div>
+
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
+
     <script src="options.js"></script>
   </body>
 </html>

@@ -1,14 +1,14 @@
 # Cadence — YouTube Speed Controller & Autoplay Stop
 
-[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install%20v1.7.3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/cadence-%E2%80%94-youtube-speed-c/flocdmlnhefmnkigiihbiloloinpfffe)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install%20v1.8.0-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/cadence-%E2%80%94-youtube-speed-c/flocdmlnhefmnkigiihbiloloinpfffe)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20Cadence-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/jayseatea)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-10b981?style=for-the-badge)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=for-the-badge)](./LICENSE)
 
 **Cadence** is a Manifest V3 browser extension for Chromium and Firefox (plus an interactive dark-mode web workbench) engineered around clean playback control on YouTube:
 
-1. **Automatic Per-Channel Playback Speeds + Clean 3-Row Below-Video Control Bar**: Assign channels to reusable category profiles—such as **Music (`1.0×`)**, **Educational (`1.5×`)**, or **Podcast / Lecture (`2.0×`)**—or set any custom speed from `0.25×` to `4.0×` via the toolbar popup, Options page, or directly from the watch toolbar's italic 1-click **Rule** slot (`+ Save Rule`, `Update →`, `Clear ×`). Whenever a video starts, Cadence locks in its saved rate within milliseconds, locks speed and skip adjustments during ads (`"Speed locked during ad"` / `"Skip locked during ad"`), and restores any active Session override or Channel Rule automatically when an ad finishes. Mounted full-width directly **above `#title`** inside `ytd-watch-metadata #above-the-fold` (leaving Subscribe, Like, and Share 100% untouched), the 3-row bar includes `0.75×`–`2.0×` quick presets, `±0.05` fine steppers, **10s / 30s / 60s Replay & Skip Ahead buttons**, real-time **remaining duration** (`11m left @ 1.75×`), **VOD wall-clock saved time** (`Saves 6m 09s`), **live broadcast detection** (`● Live`) with `1.0×` live-end clamp, a monotonic **Live DVR catch-up countdown** (`−10m · Live in 10m @ 2.0×`), and a **constant inline warning** (`⚠ Rewind unavailable on this live stream`) during slowed `< 1.0×` playback on rewind-disabled live streams that resets cleanly to `1.0×` on stream catch-up.
-2. **Automatic Shorts-to-Watch Conversion (`/shorts/` → `/watch`)**: Enabled by default (with a 1-click toggle in the Extension Popup), Cadence rewrites `<a href*="/shorts/">` feed links to `/watch?v=<id>` in-place and redirects direct or SPA `/shorts/<id>` routes with history-safe `location.replace`—giving every Short a full timeline scrubber, per-channel speed lock, and below-video control bar without trapping your browser Back button.
+1. **Automatic Per-Channel Playback Speeds + Collapsible Below-Video Watch Bar**: Assign channels to reusable category profiles—such as **Music (`1.0×`)**, **Educational (`1.5×`)**, or **Podcast & Lecture (`2.0×`)**—or set any custom speed from `0.25×` to `4.0×` via the Toolbar Popup, Options page, or directly from the Watch Bar's 1-click **Rule** slot (`+ Save Rule`, `Update →`, `Clear ×`). Whenever a video starts, Cadence locks in its saved rate within milliseconds, locks speed and skip adjustments during ads (`"Speed locked during ad"` / `"Skip locked during ad"`), and restores any active Session override or Channel Rule automatically when an ad finishes. Mounted full-width directly **above `#title`** inside `ytd-watch-metadata #above-the-fold` (leaving Subscribe, Like, and Share 100% untouched), the collapsible toolbar switches between a compact single-row bar and an above-the-fold 3-row deck with `0.75×`–`2.0×` quick presets, `±0.05` fine steppers, **10s / 30s / 60s Replay & Skip Ahead buttons**, real-time **remaining duration** (`11m left @ 1.75×`), **VOD wall-clock saved time** (`Saves 6m 09s`), clickable **global saved-time analytics** (`Saved Xm today`), **live broadcast detection** (`● Live`) with `1.0×` live-end clamp, a monotonic **Live DVR catch-up countdown** (`−10m · Live in 10m @ 2.0×`), and a **constant inline warning** (`⚠ Rewind unavailable on this live stream`) during slowed `< 1.0×` playback on rewind-disabled live streams that resets cleanly to `1.0×` on stream catch-up.
+2. **Automatic Shorts-to-Watch Conversion & Default Theater Mode (`/shorts/` → `/watch`)**: Enabled by default (with quick toggles and a 3-mode **Default Theater Mode** selector—`Off`, `Shorts Only`, `Always`—right in the Extension Toolbar Popup), Cadence rewrites `<a href*="/shorts/">` feed links to `/watch?v=<id>` in-place and redirects direct or SPA `/shorts/<id>` routes with history-safe `location.replace`—giving every Short a full timeline scrubber, per-channel speed lock, and below-video Watch Bar without trapping your browser Back button.
 3. **Strict End-of-Video Stop (Including Watch Later & Saved Playlists)**: YouTube's native Autoplay toggle does not stop playlist auto-advance inside **Watch Later (`list=WL`)** or saved creator playlists. Cadence disarms `yt-playlist-manager` auto-advance and pauses playback right as the video finishes (automatically bypassed on active live broadcasts), presenting a clean **Replay / Play Next / YouTube Home / Remove from Watch Later / Dismiss** overlay while preserving manual **Next (`Shift+N`)** and playlist sidebar clicks.
 
 ---
@@ -21,12 +21,12 @@
 ├── PRIVACY.md                  # Store Privacy Policy & permission disclosures
 ├── extension/                  # Standalone Manifest V3 Chromium Extension (Chrome, Brave, Edge, Opera)
 │   ├── manifest.json           # Manifest V3 config (storage, scripting, Chrome 111+)
-│   ├── background.js           # Service worker / event page: schema sync, badge readout & tab attach
+│   ├── background.js           # Service worker / event page: schema sync, Panel 02 deep-link & badge readout
 │   ├── page-bridge.js          # MAIN-world bridge for #movie_player API, seek, Shorts & stop guard
-│   ├── content.js              # ISOLATED-world 3-row below-video bar above #title, rule slot & popup API
-│   ├── content.css             # Light/dark styles for full-width 3-row control bar & end-stop banner
-│   ├── popup.html / popup.js   # Dark-mode toolbar popup (presets, ±0.05× stepper & 4 core toggles)
-│   ├── options.html / .js      # Full-tab rule manager with version readout, JSON Import & Backup
+│   ├── content.js              # ISOLATED-world collapsible Watch Bar above #title, rule slot & analytics link
+│   ├── content.css             # Light/dark styles for collapsible Watch Bar, rose active rims & end-stop banner
+│   ├── popup.html / popup.js   # Dark-mode toolbar popup (category presets, ±0.05× stepper & 4 controls incl. Theater Mode)
+│   ├── options.html / .js      # Full-tab Options page (4 collapsible panels, Panel 02 analytics, JSON Import & Backup)
 │   └── icons/                  # 16×16, 32×32, 48×48, and 128×128 extension icons
 ├── extension-firefox/          # Standalone Manifest V3 Firefox 128+ Extension (Load Temporary Add-on)
 ├── scripts/
@@ -69,11 +69,11 @@ You can also load Cadence directly from a local clone of this repository without
 Cadence collects **zero user data** and makes **zero external network requests** (see [`PRIVACY.md`](./PRIVACY.md)). Both `/extension` and `CWS.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
 
 ### Backing Up & Restoring Your Personal Rules
-Both the **Chrome Extension Options Page** (`All Channel Rules` in the popup) and the **Web Workbench** (`Channel Rules` tab) share the exact same JSON format (`cadence-channel-rules.json`):
+Both the **Chrome Extension Options Page** (`All Cadence Options` in the popup) and the **Web Workbench** (`Options` tab) share the exact same JSON backup format:
 
-- **Save a backup**: Click **Backup JSON** on Chrome's Options page (or in the Web Workbench) to download your `{ presets, rules }` file locally.
-- **Restore or transfer**: Click **Import JSON** on any machine to non-destructively merge your personal channel list into Chrome's `chrome.storage.local`.
-- **Reset category presets**: Click **Reset Presets** on Chrome's Options page to restore the default `1.0× / 1.5× / 2.0×` category multipliers without affecting saved channels.
+- **Save a backup**: Click **Backup JSON** at the bottom of the Options page (or in the Web Workbench) to download your settings, category profiles, saved channel rules, and saved-time history locally.
+- **Restore or transfer**: Click **Import JSON** on any machine to non-destructively merge your personal channel rules and history into `chrome.storage.local`.
+- **Reset default settings**: Click **Reset to Default Settings** at the bottom of the Options page to restore default feature toggles and category profiles (`1.0× / 1.5× / 2.0×`) while preserving your Saved Channel Rules and Global Lifetime Saved Count.
 
 ---
 
@@ -101,7 +101,7 @@ npm run build
 ## How the Manifest V3 Architecture Works
 
 - **Zero-Lag Pre-Navigation Speed Lock & Shorts Conversion (`page-bridge.js` ↔ `content.js`)**: Captures destination `videoId` and channel hints directly from clicked YouTube video and Shorts cards (`NAVIGATION_PREVIEW`), rewrites `<a href*="/shorts/">` anchors in-place and redirects `/shorts/<id>` routes with history-safe `location.replace`, resets YouTube's persistent `<video>` rate to `1.0×` and clears the toolbar badge immediately on non-watch routes, validates `videoId` parity on `ytd-watch-flexy`, and enforces target speeds synchronously on `loadstart`, `loadeddata`, `canplay`, and `playing`.
-- **Full-Width 3-Row Below-Video Control Bar Above `#title`**: Mounted at the top of `ytd-watch-metadata #above-the-fold` (`#cadence-watch-bar`) so YouTube's `#owner` and `#actions` rows never squeeze. Combines collision-aware `ResizeObserver` brand collapse, `0.75×`–`2.0×` session speed presets, grouped 10s/30s/60s Replay & Skip buttons, VOD wall-clock remaining & saved time, and a 1-click italic Channel Rule slot.
+- **Collapsible Below-Video Watch Bar Above `#title`**: Mounted at the top of `ytd-watch-metadata #above-the-fold` (`#cadence-watch-bar`) so YouTube's `#owner` and `#actions` rows never squeeze. Supports single-click collapse/expand (`~95px` expanded deck / single-row collapsed mode), collision-aware `ResizeObserver` brand collapse, `0.75×`–`2.0×` session speed presets, grouped 10s/30s/60s Replay & Skip buttons, VOD wall-clock remaining & saved time, clickable Panel `02` analytics readout, and a 1-click Channel Rule slot.
 - **Zero-Refresh Attachment (`background.js` & `popup.js`)**: On install, update, browser startup, or toolbar icon click, Cadence uses `chrome.scripting` to attach to already-open YouTube tabs and query live channel metadata immediately.
 - **Playlist Stop Guard**: Monitors `timeupdate` near the end of each video (scaled by playback rate) and pauses playback before YouTube's playlist manager advances to the next item—while tracking pointer and keyboard (`Shift+N` / `Shift+P`) intent so manual navigation always works normally.
 

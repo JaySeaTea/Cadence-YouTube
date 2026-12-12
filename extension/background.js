@@ -269,7 +269,15 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === 'CADENCE_OPEN_OPTIONS') {
-    chrome.runtime.openOptionsPage();
+    const panel = typeof message.panel === 'string' && message.panel ? message.panel : '';
+    const storageOp = panel
+      ? chrome.storage.local.set({ pendingOptionsExpandPanel: { panel, requestedAt: Date.now() } })
+      : chrome.storage.local.remove('pendingOptionsExpandPanel');
+    storageOp
+      .catch(() => {})
+      .finally(() => {
+        chrome.runtime.openOptionsPage();
+      });
     sendResponse({ ok: true });
     return false;
   }

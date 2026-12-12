@@ -494,21 +494,14 @@ export default function App() {
     );
   };
 
-  const handleResetToSamples = async () => {
-    userMutatedRef.current = false;
-    setPresets(DEFAULT_PRESETS);
-    setRules(INITIAL_CHANNEL_RULES);
-    try {
-      localStorage.removeItem(STORAGE_KEYS.updatedAt);
-    } catch {
-      // Ignore storage errors
-    }
-    try {
-      await fetch('/api/state', { method: 'DELETE' });
-    } catch {
-      // Ignore offline errors
-    }
-    addLog('Reset to sample rules', 'Restored the 4 starter sample channel rules');
+  const handleResetDefaultSettings = () => {
+    markUserMutation();
+    setSettings({ ...DEFAULT_SETTINGS });
+    setPresets(DEFAULT_PRESETS.map((p) => ({ ...p })));
+    addLog(
+      'Reset to default settings',
+      'Restored default toggles, Theater Mode, readout options, and category speed profiles (channel rules and Global Lifetime Saved Count preserved)'
+    );
   };
 
   const handleDownloadZip = async () => {
@@ -708,7 +701,7 @@ export default function App() {
             onUpdateSettings={handleUpdateSettings}
             onAddRule={handleAddRule}
             onImportRules={handleImportRules}
-            onResetSampleRules={handleResetToSamples}
+            onResetDefaultSettings={handleResetDefaultSettings}
             onUpdateRule={handleUpdateRule}
             onDeleteRule={handleDeleteRule}
             focusRequest={optionsFocusRequest}

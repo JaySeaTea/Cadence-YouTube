@@ -67,14 +67,15 @@
   const presets = Array.isArray(stored.presets) && stored.presets.length > 0
     ? stored.presets
     : [
-        { id: 'music', label: 'Music', speed: 1.0 },
-        { id: 'educational', label: 'Educational', speed: 1.5 },
-        { id: 'podcast', label: 'Podcast', speed: 2.0 },
+        { id: 'music', label: 'Music & Performance', speed: 1.0 },
+        { id: 'educational', label: 'Educational & Explainer', speed: 1.5 },
+        { id: 'podcast', label: 'Podcast & Lecture', speed: 2.0 },
       ];
 
   const toggleStop = document.getElementById('toggle-stop');
-  const toggleShorts = document.getElementById('toggle-shorts');
   const togglePreviews = document.getElementById('toggle-previews');
+  const toggleShorts = document.getElementById('toggle-shorts');
+  const theaterModeControlsEl = document.getElementById('theater-mode-controls');
   const activeChannelBoxEl = document.getElementById('active-channel-box');
   const statusEl = document.getElementById('channel-status');
   const readoutEl = document.getElementById('active-speed-readout');
@@ -90,6 +91,11 @@
   const footerSavedBtnEl = document.getElementById('footer-saved-time');
   let popupToastTimer = null;
 
+  const CHECK_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  const WARN_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+
   function renderFooterMeta() {
     if (footerRulesCountEl) {
       footerRulesCountEl.textContent = `${rules.length} ${rules.length === 1 ? 'rule' : 'rules'}`;
@@ -103,34 +109,54 @@
     footerSavedBtnEl.style.display = 'inline-block';
     if (mode === 'total') {
       footerSavedBtnEl.textContent = `Saved ${formatCompactSavedDuration(totalTimeSavedSec)}`;
-      footerSavedBtnEl.title = 'Total lifetime time saved — Click to view analytics in Options';
+      footerSavedBtnEl.title = 'Lifetime time saved — Click to open analytics';
     } else {
       const todaySec = Math.max(0, Math.floor(Number(savedTimeByDay[getLocalDateKey()]) || 0));
       footerSavedBtnEl.textContent = `Saved ${formatCompactSavedDuration(todaySec)} today`;
-      footerSavedBtnEl.title = 'Daily time saved today — Click to view analytics in Options';
+      footerSavedBtnEl.title = 'Daily time saved today — Click to open analytics';
     }
   }
 
-  renderFooterMeta();
+  function renderTheaterControls() {
+    if (!theaterModeControlsEl) return;
+    const mode =
+      settings.defaultTheaterMode === 'shorts' || settings.defaultTheaterMode === 'always'
+        ? settings.defaultTheaterMode
+        : 'off';
+    theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
+      const val = btn.getAttribute('data-theater-mode');
+      const active = val === mode;
+      btn.classList.toggle('active-off', active && val === 'off');
+      btn.classList.toggle('active-accent', active && val !== 'off');
+    });
+  }
 
-  function showPopupToast(message) {
+  renderFooterMeta();
+  renderTheaterControls();
+
+  function showPopupToast(message, tone = 'success') {
     if (!popupToastEl) return;
-    popupToastEl.textContent = message;
+    popupToastEl.classList.toggle('is-warning', tone === 'warning');
+    const safeMsg = String(message || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    popupToastEl.innerHTML = `${tone === 'warning' ? WARN_SVG : CHECK_SVG}<span class="popup-toast-msg">${safeMsg}</span>`;
     popupToastEl.classList.add('visible');
     clearTimeout(popupToastTimer);
     popupToastTimer = setTimeout(() => {
       popupToastEl.classList.remove('visible');
-    }, 2400);
+    }, 2200);
   }
 
   if (toggleStop) {
     toggleStop.checked = Boolean(settings.stopAfterVideoEnds);
   }
-  if (toggleShorts) {
-    toggleShorts.checked = settings.convertShortsToWatch !== false;
-  }
   if (togglePreviews) {
     togglePreviews.checked = settings.disableVideoPreviews !== false;
+  }
+  if (toggleShorts) {
+    toggleShorts.checked = settings.convertShortsToWatch !== false;
   }
 
   async function updateSetting(patch) {
@@ -139,17 +165,34 @@
   }
 
   if (toggleStop) {
-    toggleStop.addEventListener('change', () => updateSetting({ stopAfterVideoEnds: toggleStop.checked }));
-  }
-  if (toggleShorts) {
-    toggleShorts.addEventListener('change', () =>
-      updateSetting({ convertShortsToWatch: toggleShorts.checked })
-    );
+    toggleStop.addEventListener('change', async () => {
+      await updateSetting({ stopAfterVideoEnds: toggleStop.checked });
+      showPopupToast(`Stop Playback After Video Ends: ${toggleStop.checked ? 'Enabled' : 'Disabled'}`);
+    });
   }
   if (togglePreviews) {
-    togglePreviews.addEventListener('change', () =>
-      updateSetting({ disableVideoPreviews: togglePreviews.checked })
-    );
+    togglePreviews.addEventListener('change', async () => {
+      await updateSetting({ disableVideoPreviews: togglePreviews.checked });
+      showPopupToast(`Disable Video Previews: ${togglePreviews.checked ? 'Enabled' : 'Disabled'}`);
+    });
+  }
+  if (toggleShorts) {
+    toggleShorts.addEventListener('change', async () => {
+      await updateSetting({ convertShortsToWatch: toggleShorts.checked });
+      showPopupToast(`Convert Shorts to Standard Player: ${toggleShorts.checked ? 'Enabled' : 'Disabled'}`);
+    });
+  }
+  if (theaterModeControlsEl) {
+    const theaterLabels = { off: 'Off', shorts: 'Shorts Only', always: 'Always' };
+    theaterModeControlsEl.querySelectorAll('button[data-theater-mode]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const mode = btn.getAttribute('data-theater-mode');
+        if (mode !== 'off' && mode !== 'shorts' && mode !== 'always') return;
+        await updateSetting({ defaultTheaterMode: mode });
+        renderTheaterControls();
+        showPopupToast(`Default Theater Mode: ${theaterLabels[mode]}`);
+      });
+    });
   }
 
   const openOptionsBtn = document.getElementById('open-options');
@@ -176,8 +219,9 @@
     if (changes.settings && typeof changes.settings.newValue === 'object') {
       Object.assign(settings, changes.settings.newValue);
       if (toggleStop) toggleStop.checked = Boolean(settings.stopAfterVideoEnds);
-      if (toggleShorts) toggleShorts.checked = settings.convertShortsToWatch !== false;
       if (togglePreviews) togglePreviews.checked = settings.disableVideoPreviews !== false;
+      if (toggleShorts) toggleShorts.checked = settings.convertShortsToWatch !== false;
+      renderTheaterControls();
       shouldRenderFooter = true;
     }
     if (changes.rules && Array.isArray(changes.rules.newValue)) {
@@ -188,7 +232,7 @@
       totalTimeSavedSec = Math.max(0, Math.floor(changes.totalTimeSavedSec.newValue));
       shouldRenderFooter = true;
     }
-    if (changes.savedTimeByDay && typeof changes.savedTimeByDay.newValue === 'object') {
+    if (changes.savedTimeByDay && typeof changes.savedTimeByDay === 'object') {
       savedTimeByDay = changes.savedTimeByDay.newValue || {};
       shouldRenderFooter = true;
     }
@@ -483,13 +527,19 @@
   presetGridEl.innerHTML = presets
     .map(
       (p) => `
-      <button type="button" class="preset-btn" data-preset-id="${p.id}" data-speed="${p.speed}">
+      <button type="button" class="preset-btn" data-preset-id="${p.id}" data-preset-label="${p.label}" data-speed="${p.speed}">
         <span class="preset-name">${shortPresetLabels[p.id] || p.label}</span>
         <span class="preset-spd">${formatSpeed(p.speed)}×</span>
       </button>
     `
     )
     .join('');
+
+  function applyToneClass(el, toneClass) {
+    if (!el) return;
+    el.classList.remove('tone-rule', 'tone-override', 'tone-ad');
+    if (toneClass) el.classList.add(toneClass);
+  }
 
   function renderActiveSpeedUI() {
     currentRule = findRuleForChannel(activeChannel);
@@ -498,7 +548,10 @@
     if (!isAd && sessionOverrideSpeed !== null && Math.abs(sessionOverrideSpeed - activeBaseline) < 0.015) {
       sessionOverrideSpeed = null;
     }
+
+    let toneClass = '';
     if (isAd) {
+      toneClass = 'tone-ad';
       statusEl.textContent =
         sessionOverrideSpeed !== null
           ? `Ad Playing (1.0×) · Session ${formatSpeed(sessionOverrideSpeed)}× queued`
@@ -508,6 +561,7 @@
       readoutEl.textContent = '1.0×';
       stepperValEl.textContent = '1.0×';
     } else if (isLive && isAtLiveHead) {
+      toneClass = sessionOverrideSpeed !== null ? 'tone-override' : '';
       statusEl.textContent =
         !isDvrSupported && currentSpeed < 0.99
           ? 'Rewind Unavailable · Resets to 1.0× on Catch-Up'
@@ -519,6 +573,7 @@
       readoutEl.textContent = `${formatSpeed(currentSpeed)}×`;
       stepperValEl.textContent = `${formatSpeed(currentSpeed)}×`;
     } else if (isLive) {
+      toneClass = sessionOverrideSpeed !== null ? 'tone-override' : '';
       if (sessionOverrideSpeed !== null) {
         statusEl.textContent = currentRule
           ? `Live DVR Catch-Up · Rule ${formatSpeed(baseline)}× for VOD`
@@ -532,19 +587,26 @@
       readoutEl.textContent = `${formatSpeed(currentSpeed)}×`;
       stepperValEl.textContent = `${formatSpeed(currentSpeed)}×`;
     } else if (sessionOverrideSpeed !== null) {
+      toneClass = 'tone-override';
       statusEl.textContent = currentRule
         ? `Session Override · Rule is ${formatSpeed(baseline)}×`
         : `Session Override · Default ${formatSpeed(baseline)}×`;
       readoutEl.textContent = `${formatSpeed(currentSpeed)}×`;
       stepperValEl.textContent = `${formatSpeed(currentSpeed)}×`;
     } else {
+      toneClass = currentRule ? 'tone-rule' : '';
       statusEl.textContent = currentRule ? 'Saved Channel Rule' : 'Detected Channel · Default';
       readoutEl.textContent = `${formatSpeed(currentSpeed)}×`;
       stepperValEl.textContent = `${formatSpeed(currentSpeed)}×`;
     }
 
+    applyToneClass(statusEl, toneClass);
+    applyToneClass(readoutEl, toneClass);
+    applyToneClass(stepperValEl, toneClass);
+
     presetGridEl.querySelectorAll('.preset-btn').forEach((btn) => {
       const pid = btn.getAttribute('data-preset-id');
+      const pLabel = btn.getAttribute('data-preset-label') || pid;
       const pspd = Number(btn.getAttribute('data-speed'));
       const isSelected =
         !isAd &&
@@ -554,9 +616,15 @@
             currentRule &&
             currentRule.presetId === pid &&
             Math.abs(currentSpeed - pspd) < 0.02);
-      const blocked = isAd || (isLive && isAtLiveHead && pspd > 1.01);
+      const liveBlocked = !isAd && isLive && isAtLiveHead && pspd > 1.01;
+      const blocked = isAd || liveBlocked;
       btn.classList.toggle('active', Boolean(isSelected));
       btn.classList.toggle('is-blocked', Boolean(blocked));
+      btn.title = isAd
+        ? 'Speed locked during ad'
+        : liveBlocked
+          ? 'Live edge locked — rewind stream to speed up'
+          : `Assign ${pLabel} (${formatSpeed(pspd)}×) to ${activeChannel.channelName}`;
       if (blocked) {
         btn.setAttribute('aria-disabled', 'true');
       } else {
@@ -566,21 +634,28 @@
 
     if (stepDownBtn) {
       stepDownBtn.classList.toggle('is-blocked', Boolean(isAd));
+      stepDownBtn.title = isAd ? 'Speed locked during ad' : 'Decrease Channel Rule by 0.05×';
       if (isAd) stepDownBtn.setAttribute('aria-disabled', 'true');
       else stepDownBtn.removeAttribute('aria-disabled');
     }
     if (stepUpBtn) {
-      const upBlocked = isAd || (isLive && isAtLiveHead && currentSpeed + 0.05 > 1.01);
+      const upLiveBlocked = !isAd && isLive && isAtLiveHead && currentSpeed + 0.05 > 1.01;
+      const upBlocked = isAd || upLiveBlocked;
       stepUpBtn.classList.toggle('is-blocked', Boolean(upBlocked));
+      stepUpBtn.title = isAd
+        ? 'Speed locked during ad'
+        : upLiveBlocked
+          ? 'Live edge locked — rewind stream to speed up'
+          : 'Increase Channel Rule by 0.05×';
       if (upBlocked) stepUpBtn.setAttribute('aria-disabled', 'true');
       else stepUpBtn.removeAttribute('aria-disabled');
     }
   }
 
-  async function assignSpeedFromPopup(newSpeed, presetId) {
+  async function assignSpeedFromPopup(newSpeed, presetId, sourceLabel) {
     if (isAd) {
       renderActiveSpeedUI();
-      showPopupToast('Speed locked during ad');
+      showPopupToast('Speed locked during ad', 'warning');
       chrome.tabs
         .sendMessage(tab.id, { type: 'CADENCE_ENFORCE_AD_LOCK_NOTICE' })
         .catch(() => {});
@@ -592,7 +667,7 @@
       currentSpeed = 1.0;
       sessionOverrideSpeed = null;
       renderActiveSpeedUI();
-      showPopupToast('Stream is currently at live end');
+      showPopupToast('Live edge locked — rewind stream to speed up', 'warning');
       chrome.tabs
         .sendMessage(tab.id, { type: 'CADENCE_ENFORCE_LIVE_HEAD_LOCK' })
         .catch(() => {});
@@ -613,7 +688,7 @@
         isAd = true;
         currentSpeed = 1.0;
         renderActiveSpeedUI();
-        showPopupToast('Speed locked during ad');
+        showPopupToast('Speed locked during ad', 'warning');
         chrome.tabs
           .sendMessage(tab.id, { type: 'CADENCE_ENFORCE_AD_LOCK_NOTICE' })
           .catch(() => {});
@@ -652,6 +727,8 @@
 
     await chrome.storage.local.set({ rules });
     renderActiveSpeedUI();
+    renderFooterMeta();
+    showPopupToast(`Channel Rule saved: ${formatSpeed(clean)}× (${sourceLabel || 'Custom'})`, 'success');
 
     chrome.tabs
       .sendMessage(tab.id, {
@@ -714,17 +791,18 @@
   presetGridEl.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const pid = btn.getAttribute('data-preset-id');
+      const pLabel = btn.getAttribute('data-preset-label') || pid;
       const spd = Number(btn.getAttribute('data-speed'));
-      assignSpeedFromPopup(spd, pid);
+      assignSpeedFromPopup(spd, pid, pLabel);
     });
   });
 
   stepDownBtn.addEventListener('click', () => {
-    assignSpeedFromPopup(Math.max(0.25, currentSpeed - 0.05), 'custom');
+    assignSpeedFromPopup(Math.max(0.25, currentSpeed - 0.05), 'custom', 'Fine Stepper');
   });
 
   stepUpBtn.addEventListener('click', () => {
-    assignSpeedFromPopup(Math.min(4.0, currentSpeed + 0.05), 'custom');
+    assignSpeedFromPopup(Math.min(4.0, currentSpeed + 0.05), 'custom', 'Fine Stepper');
   });
 
   renderActiveSpeedUI();

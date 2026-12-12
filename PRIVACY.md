@@ -2,7 +2,7 @@
 
 **Extension Name:** Cadence — YouTube Speed Controller & Autoplay Stop  
 **Effective Date:** October 31, 2026  
-**Last Updated:** November 19, 2026  
+**Last Updated:** December 12, 2026  
 
 ---
 
@@ -17,12 +17,13 @@ Every setting, category speed profile, and YouTube channel speed rule you config
 
 To perform its single purpose—controlling YouTube playback speeds per channel, providing a below-video control bar, converting YouTube Shorts URLs to the standard watch player, and stopping automatic playlist progression at the end of videos—Cadence stores only the following configuration data in **`chrome.storage.local`** on your device:
 
-- **Extension Preferences (`settings`)**: Boolean toggles and numeric defaults you choose in the extension popup or options page (such as per-channel speed activation, end-of-video stop behavior, watch toolbar visibility, Shorts-to-Watch conversion, and default fallback speed).
-- **Category Speed Profiles (`presets`)**: Numeric speed multipliers for reusable categories (e.g., *Music `1.0×`*, *Educational `1.5×`*, *Podcast `2.0×`*).
-- **Saved Channel Speed Rules (`rules`)**: YouTube channel names, `@handles`, channel IDs, and playback speed preferences for channels where you explicitly click **Save Rule** in the toolbar, popup, or options page.
+- **Extension Preferences (`settings`)**: Boolean toggles, display modes, and numeric defaults you choose in the extension popup or options page (such as per-channel speed activation, end-of-video stop behavior, collapsible watch toolbar state, Shorts-to-Watch conversion, Default Theater Mode, saved-time readout modes, and Unlisted Channel Default speed).
+- **Category Speed Profiles (`presets`)**: Numeric speed multipliers for reusable categories (e.g., *Music & Performance `1.0×`*, *Educational & Explainer `1.5×`*, *Podcast & Lecture `2.0×`*).
+- **Saved Channel Speed Rules (`rules`)**: YouTube channel names, `@handles`, channel IDs, and playback speed preferences for channels where you explicitly click **Save Rule** in the Watch Bar, Popup, or Options page.
+- **Local Saved-Time Analytics (`totalTimeSavedSec`, `savedTimeByDay`, `timeSavedSince`)**: Aggregate seconds saved and local calendar-day totals (`YYYY-MM-DD`) computed strictly on-device from accelerated playback, resettable at any time via **Reset Counter** in Options Panel `02`.
 
-### User-Initiated Local Backups (JSON Import / Export)
-The Options page includes optional **Backup JSON** and **Import JSON** buttons. Exporting creates a `.json` file directly in your local Downloads folder; importing reads a `.json` file you explicitly select from your computer. No data is ever uploaded to any server.
+### User-Initiated Local Backups & Reset
+The Options page footer includes **Import JSON**, **Backup JSON**, and **Reset to Default Settings** buttons. Exporting creates a `.json` file directly in your local Downloads folder; importing reads a `.json` file you explicitly select from your computer. **Reset to Default Settings** restores default preferences and category profiles while preserving your Saved Channel Rules and Global Lifetime Saved Count. No data is ever uploaded to any server.
 
 ---
 
@@ -66,8 +67,8 @@ Cadence’s handling of browser APIs complies strictly with the [Chrome Web Stor
 ## 7. Deleting Your Data
 
 You retain complete control over all local extension data at any time:
-1. Remove individual channel rules via the **Clear ×** button in the watch toolbar or the **Remove** button on Cadence’s **Options** page.
-2. Uninstalling Cadence from `chrome://extensions` automatically and permanently deletes all data stored in `chrome.storage.local`.
+1. Remove individual channel rules via **Clear ×** in the Watch Bar or **Remove** on Cadence’s **Options** page, or erase saved-time history via **Reset Counter** in Options Panel `02`.
+2. Uninstalling Cadence from your browser’s extensions page automatically and permanently deletes all data stored in `chrome.storage.local`.
 
 ---
 
