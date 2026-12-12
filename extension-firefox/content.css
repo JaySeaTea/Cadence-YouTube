@@ -464,6 +464,15 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   padding: 0 7px;
 }
 
+.cadence-row-compact .cadence-row-top-right {
+  margin-left: 0;
+}
+
+.cadence-row-compact:not(.is-stop-compact) .cadence-manual-stop-btn {
+  min-width: 54px;
+  justify-content: center;
+}
+
 .cadence-row-compact.is-stop-compact .cadence-manual-stop-label {
   display: none;
 }

@@ -95,6 +95,108 @@ const ToggleSwitch: React.FC<{
   </button>
 );
 
+const SpeedNumberInput: React.FC<{
+  id: string;
+  value: number;
+  ariaLabel: string;
+  onCommit: (nextSpeed: number) => void;
+}> = ({ id, value, ariaLabel, onCommit }) => {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => formatSpeed(value));
+  const toastDebounceRef = useRef<number | null>(null);
+  const lastCommittedRef = useRef<number>(value);
+
+  useEffect(() => {
+    lastCommittedRef.current = value;
+    if (!focused) {
+      setDraft(formatSpeed(value));
+    }
+  }, [value, focused]);
+
+  useEffect(() => {
+    return () => {
+      if (toastDebounceRef.current !== null) {
+        window.clearTimeout(toastDebounceRef.current);
+      }
+    };
+  }, []);
+
+  const commitClamped = (rawText: string) => {
+    if (toastDebounceRef.current !== null) {
+      window.clearTimeout(toastDebounceRef.current);
+      toastDebounceRef.current = null;
+    }
+    const parsed = Number(rawText);
+    const clean =
+      Math.round(
+        Math.min(4.0, Math.max(0.25, Number.isFinite(parsed) && rawText.trim() !== '' ? parsed : 1.0)) *
+          100
+      ) / 100;
+    setDraft(formatSpeed(clean));
+    if (Math.abs(clean - lastCommittedRef.current) > 0.001) {
+      lastCommittedRef.current = clean;
+      onCommit(clean);
+    }
+  };
+
+  return (
+    <div className="inline-flex items-center gap-1.5 shrink-0">
+      <input
+        id={id}
+        type="number"
+        min={0.25}
+        max={4.0}
+        step={0.05}
+        aria-label={ariaLabel}
+        value={focused ? draft : formatSpeed(value)}
+        onFocus={() => {
+          setFocused(true);
+          setDraft(formatSpeed(value));
+        }}
+        onChange={(e) => {
+          const nextText = e.target.value;
+          setDraft(nextText);
+          const trimmed = nextText.trim();
+          const parsed = Number(trimmed);
+          if (
+            trimmed !== '' &&
+            !trimmed.endsWith('.') &&
+            Number.isFinite(parsed) &&
+            parsed >= 0.25 &&
+            parsed <= 4.0
+          ) {
+            const clean = Math.round(parsed * 100) / 100;
+            if (Math.abs(clean - lastCommittedRef.current) > 0.001) {
+              if (toastDebounceRef.current !== null) {
+                window.clearTimeout(toastDebounceRef.current);
+              }
+              toastDebounceRef.current = window.setTimeout(() => {
+                lastCommittedRef.current = clean;
+                onCommit(clean);
+                toastDebounceRef.current = null;
+              }, 350);
+            }
+          }
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          commitClamped(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            commitClamped(e.currentTarget.value);
+            e.currentTarget.blur();
+          }
+        }}
+        className="w-20.5 px-2.5 py-1.5 bg-[#0B0F19] border border-slate-700 rounded-md font-mono text-[13px] font-semibold tabular-nums text-right text-slate-100 focus:outline-none focus:border-rose-400/80"
+      />
+      <span className="text-xs font-mono font-semibold text-slate-400" aria-hidden="true">
+        ×
+      </span>
+    </div>
+  );
+};
+
 export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
   settings,
   presets,
@@ -943,88 +1045,69 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
         </div>
 
         {expandedPanels['03'] && (
-          <div className="mt-4 pt-5 border-t border-slate-800 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-800/80">
-              <p className="text-xs text-slate-400">
-                Updating a category speed automatically updates every channel assigned to that profile.
-              </p>
-              <div className="flex items-center gap-2.5 text-xs text-slate-300 shrink-0">
-                <label htmlFor="default-fallback-speed" className="whitespace-nowrap">
-                  Unlisted Channel Default:
-                </label>
-                <input
-                  id="default-fallback-speed"
-                  type="number"
-                  min={0.25}
-                  max={4.0}
-                  step={0.05}
-                  value={settings.defaultSpeed}
-                  onChange={(e) => {
-                    const clean = Math.min(4.0, Math.max(0.25, Number(e.target.value) || 1.0));
-                    handleSettingUpdateWithToast(
-                      { defaultSpeed: clean },
-                      `Unlisted Channel Default: ${formatSpeed(clean)}×`
-                    );
-                  }}
-                  className="w-20 px-2.5 py-1 bg-[#0B0F19] border border-slate-700 rounded-md font-mono text-xs font-semibold tabular-nums text-right text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-400/70"
-                />
-              </div>
-            </div>
+          <div className="mt-4 pt-4 border-t border-slate-800 space-y-3">
+            <p className="text-xs text-slate-400">
+              Updating a category speed automatically updates every channel assigned to that profile.
+            </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-800">
-              {presets.map((preset, idx) => (
+            <div className="bg-[#0B0F19] border border-slate-800 rounded-lg px-4 divide-y divide-slate-800">
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                  Category &amp; Fallback Speeds
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                  0.25× – 4.0× in 0.05× steps
+                </span>
+              </div>
+
+              {presets.map((preset) => (
                 <div
                   key={preset.id}
-                  className={`${
-                    idx === 0
-                      ? 'pb-5 md:pb-0 md:pr-6'
-                      : idx === 1
-                        ? 'py-5 md:py-0 md:px-6'
-                        : 'pt-5 md:pt-0 md:pl-6'
-                  } flex flex-col justify-between gap-4`}
+                  className="py-3 flex items-center justify-between gap-4"
                 >
-                  <div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-100">
-                        {preset.label}
-                      </h3>
-                      <span className="text-lg font-mono font-bold tabular-nums text-sky-300">
-                        {formatSpeed(preset.speed)}×
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  <div className="min-w-0">
+                    <h3 className="text-[13px] font-semibold text-slate-100">
+                      {preset.label}
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
                       {preset.description}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <div className="inline-flex items-center gap-1 flex-wrap">
-                      {[1.0, 1.25, 1.5, 1.75, 2.0, 2.5].map((val) => {
-                        const isActive = Math.abs(preset.speed - val) < 0.02;
-                        return (
-                          <button
-                            key={val}
-                            type="button"
-                            onClick={() => {
-                              onUpdatePresetSpeed(preset.id, val);
-                              showToast(
-                                `Updated ${preset.label} speed to ${formatSpeed(val)}×`
-                              );
-                            }}
-                            className={`px-2 py-1 rounded text-xs font-mono tabular-nums transition-colors cursor-pointer ${
-                              isActive
-                                ? 'bg-slate-800/90 border-[1.5px] border-rose-400/80 text-rose-100 font-semibold'
-                                : 'bg-[#0B0F19] border border-slate-800 text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 hover:border-slate-600'
-                            }`}
-                          >
-                            {formatSpeed(val)}×
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <SpeedNumberInput
+                    id={`preset-speed-${preset.id}`}
+                    value={preset.speed}
+                    ariaLabel={`${preset.label} speed`}
+                    onCommit={(clean) => {
+                      onUpdatePresetSpeed(preset.id, clean);
+                      showToast(`Updated ${preset.label} speed to ${formatSpeed(clean)}×`);
+                    }}
+                  />
                 </div>
               ))}
+
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="text-[13px] font-semibold text-slate-100">
+                    Unlisted Channel Default
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Fallback playback speed applied to any channel without a saved rule.
+                  </p>
+                </div>
+
+                <SpeedNumberInput
+                  id="default-fallback-speed"
+                  value={settings.defaultSpeed}
+                  ariaLabel="Unlisted Channel Default speed"
+                  onCommit={(clean) =>
+                    handleSettingUpdateWithToast(
+                      { defaultSpeed: clean },
+                      `Updated Unlisted Channel Default: ${formatSpeed(clean)}×`
+                    )
+                  }
+                />
+              </div>
             </div>
           </div>
         )}
@@ -1052,7 +1135,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
             </div>
             {!expandedPanels['04'] && (
               <p className="text-xs text-slate-400 mt-1.5 truncate">
-                <span className="text-slate-300 font-medium">Recently added:</span>{' '}
+                <span className="font-medium">Recently added:</span>{' '}
                 {recentlyAddedRules.length === 0 ? (
                   'No rules saved yet — add a channel or import JSON'
                 ) : (
@@ -1062,15 +1145,15 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                       return (
                         <React.Fragment key={r.id}>
                           {i > 0 ? ', ' : ''}
-                          <span className="text-slate-200">{r.channelName}</span>{' '}
-                          <span className="font-mono tabular-nums text-sky-300">
+                          <span>{r.channelName}</span>{' '}
+                          <span className="font-mono tabular-nums">
                             ({formatSpeed(spd)}×)
                           </span>
                         </React.Fragment>
                       );
                     })}
                     {recentlyAddedRules.length > 3 && (
-                      <span className="font-mono tabular-nums text-slate-500">
+                      <span className="font-mono tabular-nums">
                         {' '}
                         +{recentlyAddedRules.length - 3} more
                       </span>

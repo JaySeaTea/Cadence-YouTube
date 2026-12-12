@@ -810,7 +810,7 @@
 
     if (summary04El) {
       if (rules.length === 0) {
-        summary04El.innerHTML = '<span style="color:#cbd5e1;font-weight:500;">Recently added:</span> No rules saved yet — add a channel or import JSON';
+        summary04El.innerHTML = '<span style="font-weight:500;">Recently added:</span> No rules saved yet — add a channel or import JSON';
       } else {
         const recentSorted = rules
           .map((r, index) => ({ r, index, ts: r.updatedAt ? new Date(r.updatedAt).getTime() : 0 }))
@@ -823,11 +823,11 @@
               .replace(/&/g, '&amp;')
               .replace(/</g, '&lt;')
               .replace(/>/g, '&gt;');
-            return `<span style="color:#e2e8f0;">${safeName}</span> <span class="text-sky">(${formatSpeed(resolveSpeed(r))}×)</span>`;
+            return `${safeName} <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">(${formatSpeed(resolveSpeed(r))}×)</span>`;
           })
           .join(', ');
-        const extra = recentSorted.length > 3 ? ` <span class="text-muted">+${recentSorted.length - 3} more</span>` : '';
-        summary04El.innerHTML = `<span style="color:#cbd5e1;font-weight:500;">Recently added:</span> ${preview}${extra}`;
+        const extra = recentSorted.length > 3 ? ` <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">+${recentSorted.length - 3} more</span>` : '';
+        summary04El.innerHTML = `<span style="font-weight:500;">Recently added:</span> ${preview}${extra}`;
       }
     }
   }
@@ -841,7 +841,7 @@
     if (toggleWatchLaterEl) toggleWatchLaterEl.checked = settings.showWatchLaterRemoveAction !== false;
     if (toggleEndCardsEl) toggleEndCardsEl.checked = Boolean(settings.showEndBannerOnEndCards);
     if (defaultSpeedInputEl) {
-      defaultSpeedInputEl.value = String(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
+      defaultSpeedInputEl.value = formatSpeed(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
     }
     if (theaterModeControlsEl) {
       const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
@@ -906,9 +906,15 @@
   if (toggleEndCardsEl) toggleEndCardsEl.addEventListener('change', () => updateSetting('showEndBannerOnEndCards', toggleEndCardsEl.checked));
   if (defaultSpeedInputEl) {
     defaultSpeedInputEl.addEventListener('change', () => {
-      const clean = Math.round(Math.min(4.0, Math.max(0.25, Number(defaultSpeedInputEl.value) || 1.0)) * 100) / 100;
-      defaultSpeedInputEl.value = String(clean);
+      const parsed = Number(defaultSpeedInputEl.value);
+      const clean = Math.round(Math.min(4.0, Math.max(0.25, Number.isFinite(parsed) && defaultSpeedInputEl.value.trim() !== '' ? parsed : 1.0)) * 100) / 100;
+      defaultSpeedInputEl.value = formatSpeed(clean);
       updateSetting('defaultSpeed', clean);
+    });
+    defaultSpeedInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        defaultSpeedInputEl.blur();
+      }
     });
   }
 
@@ -1487,44 +1493,47 @@
   function renderPresets() {
     syncPresetSelectLabels();
     if (defaultSpeedInputEl) {
-      defaultSpeedInputEl.value = String(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
+      defaultSpeedInputEl.value = formatSpeed(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
     }
-    const quickVals = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
     presetsEl.innerHTML = presets
       .map(
         (p) => `
-      <div class="preset-card">
-        <div>
-          <div class="preset-card-head">
-            <span class="preset-card-title">${p.label}</span>
-            <span class="preset-card-speed">${formatSpeed(p.speed)}×</span>
-          </div>
-          <div class="preset-card-desc">${p.description}</div>
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <h3>${p.label}</h3>
+          <p>${p.description}</p>
         </div>
-        <div class="preset-chips">
-          ${quickVals
-            .map((val) => {
-              const isActive = Math.abs(Number(p.speed) - val) < 0.02;
-              return `<button type="button" class="preset-speed-btn ${isActive ? 'active' : ''}" data-preset-id="${p.id}" data-preset-speed="${val}">${formatSpeed(val)}×</button>`;
-            })
-            .join('')}
+        <div class="speed-input-unit">
+          <input type="number" class="speed-num-input" data-preset-input="${p.id}" step="0.05" min="0.25" max="4" value="${formatSpeed(p.speed)}" aria-label="${p.label} speed" />
+          <span class="speed-unit-suffix" aria-hidden="true">×</span>
         </div>
       </div>
     `
       )
       .join('');
 
-    presetsEl.querySelectorAll('button[data-preset-id]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-preset-id');
-        const nextVal = Math.round(Math.min(4, Math.max(0.25, Number(btn.getAttribute('data-preset-speed')) || 1.0)) * 100) / 100;
+    presetsEl.querySelectorAll('input[data-preset-input]').forEach((inputEl) => {
+      inputEl.addEventListener('change', async () => {
+        const id = inputEl.getAttribute('data-preset-input');
+        const parsed = Number(inputEl.value);
+        const nextVal =
+          Math.round(
+            Math.min(4.0, Math.max(0.25, Number.isFinite(parsed) && inputEl.value.trim() !== '' ? parsed : 1.0)) *
+              100
+          ) / 100;
+        inputEl.value = formatSpeed(nextVal);
         const target = presets.find((p) => p.id === id);
         presets = presets.map((p) => (p.id === id ? { ...p, speed: nextVal } : p));
         await chrome.storage.local.set({ presets });
-        renderPresets();
+        syncPresetSelectLabels();
         renderRules();
         renderCollapsedSummaries();
         showStatus(`Updated ${target ? target.label : id} speed to ${formatSpeed(nextVal)}×`);
+      });
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          inputEl.blur();
+        }
       });
     });
     renderCollapsedSummaries();

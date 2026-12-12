@@ -468,6 +468,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let pendingCardHint = null;
   let heldAtEndVideoId = window.__CADENCE_HELD_VIDEO_ID__ || null;
   let manualHoldUntil = 0;
+  let manualStopBannerVideoId = null;
   let earlyEndCardActiveVideoId = null;
   let earlyEndCardDismissedVideoId = null;
   const endedPostLiveVideoIds = new Set();
@@ -3373,6 +3374,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
     manualHoldUntil = 0;
+    manualStopBannerVideoId = null;
     earlyEndCardActiveVideoId = null;
     earlyEndCardDismissedVideoId = null;
     endedPostLiveVideoIds.clear();
@@ -3653,7 +3655,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const inWatchLater = optionState === true;
       watchLaterStatusByVideo.set(videoId, { inWatchLater, removed: false });
 
-      if (getCurrentVideoId(getMoviePlayer()) === videoId && heldAtEndVideoId === videoId) {
+      if (
+        getCurrentVideoId(getMoviePlayer()) === videoId &&
+        (heldAtEndVideoId === videoId ||
+          earlyEndCardActiveVideoId === videoId ||
+          manualStopBannerVideoId === videoId)
+      ) {
         postToContent('WATCH_LATER_STATUS', {
           videoId,
           inWatchLater,
@@ -3741,6 +3748,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     markUserNavigationIntent();
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
+    manualStopBannerVideoId = null;
     const homeLogo = document.querySelector(
       'ytd-topbar-logo-renderer a#logo, a#logo[href="/"], ytd-masthead a[title="YouTube Home"]'
     );
@@ -3909,6 +3917,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     flushTimeSavedDelta();
 
     manualHoldUntil = Date.now() + 1200;
+    manualStopBannerVideoId = currentVideoId;
     earlyEndCardActiveVideoId = null;
 
     if (!isLiveBroadcast(player, video)) {
@@ -3987,6 +3996,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     manualHoldUntil = 0;
+    manualStopBannerVideoId = null;
 
     if (!isLiveBroadcast(player, video)) {
       const dur = resolveEffectiveVodDurationSec(player, video);
@@ -4053,6 +4063,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const alreadyHeld = heldAtEndVideoId === currentVideoId;
     heldAtEndVideoId = currentVideoId;
     window.__CADENCE_HELD_VIDEO_ID__ = currentVideoId;
+    manualStopBannerVideoId = null;
     earlyEndCardActiveVideoId = null;
 
     suppressNativeAutoplayAndPlaylist();
@@ -4481,6 +4492,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         heldAtEndVideoId = null;
         window.__CADENCE_HELD_VIDEO_ID__ = null;
         manualHoldUntil = 0;
+        manualStopBannerVideoId = null;
         earlyEndCardActiveVideoId = null;
         earlyEndCardDismissedVideoId = null;
         lastRemainingSignature = '';
@@ -4996,6 +5008,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           heldAtEndVideoId = null;
           window.__CADENCE_HELD_VIDEO_ID__ = null;
           manualHoldUntil = 0;
+          manualStopBannerVideoId = null;
           earlyEndCardActiveVideoId = null;
           earlyEndCardDismissedVideoId = null;
           lastRemainingSignature = '';
@@ -5155,6 +5168,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       heldAtEndVideoId = null;
       window.__CADENCE_HELD_VIDEO_ID__ = null;
       manualHoldUntil = 0;
+      manualStopBannerVideoId = null;
       earlyEndCardActiveVideoId = null;
       earlyEndCardDismissedVideoId = null;
       lastRemainingSignature = '';
@@ -5200,6 +5214,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       heldAtEndVideoId = null;
       window.__CADENCE_HELD_VIDEO_ID__ = null;
       manualHoldUntil = 0;
+      manualStopBannerVideoId = null;
       earlyEndCardActiveVideoId = null;
       earlyEndCardDismissedVideoId = null;
       const navVid = getUrlVideoId();
@@ -6663,9 +6678,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     const applyTierClasses = (tier) => {
       bar.classList.toggle('is-compact-saved-hidden', tier >= 1);
-      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 2);
-      compactRow.classList.toggle('is-stop-compact', tier >= 3);
-      bar.classList.toggle('is-compact-abbreviated', tier >= 3);
+      bar.classList.toggle('is-compact-abbreviated', tier >= 2);
+      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 3);
+      compactRow.classList.toggle('is-stop-compact', tier >= 4);
       bar.classList.toggle('is-compact-emblem-only', tier >= 4);
     };
 
@@ -8072,6 +8087,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             </div>
             <span class="cadence-compact-group-sep" aria-hidden="true"></span>
             \${stopBtnHtml}
+            <span class="cadence-compact-group-sep" aria-hidden="true"></span>
           </div>
 
           \${brandRightHtml}
@@ -9920,6 +9936,15 @@ html[dark] .cadence-compact-capsule .cadence-seek-btn:not(.is-ad-blocked):not(.i
   padding: 0 7px;
 }
 
+.cadence-row-compact .cadence-row-top-right {
+  margin-left: 0;
+}
+
+.cadence-row-compact:not(.is-stop-compact) .cadence-manual-stop-btn {
+  min-width: 54px;
+  justify-content: center;
+}
+
 .cadence-row-compact.is-stop-compact .cadence-manual-stop-label {
   display: none;
 }
@@ -11439,20 +11464,20 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       }
       .popup-toast {
         position: absolute;
-        bottom: 50px;
+        top: 46px;
         left: 12px;
         right: 12px;
         z-index: 30;
         pointer-events: none;
         display: none;
         align-items: center;
-        gap: 8px;
-        padding: 8px 11px;
+        gap: 7px;
+        padding: 6px 10px;
         border-radius: 8px;
         background: rgba(17, 24, 39, 0.96);
         border: 1px solid rgba(16, 185, 129, 0.45);
         color: #f1f5f9;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 500;
         line-height: 1.3;
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
@@ -13322,85 +13347,46 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       .chart-footer-stats { color: #64748b; }
       .chart-footer-stats strong { color: #e2e8f0; }
 
-      /* Panel 03 3-Column Category Speed Profiles & Unlisted Default */
-      .panel03-top-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding-bottom: 14px;
-        margin-bottom: 16px;
-        border-bottom: 1px solid #1e293b;
+      /* Panel 03 Unified 4-Row Category & Fallback Speed Inputs */
+      .panel-intro {
+        font-size: 12px;
+        color: #94a3b8;
+        margin-bottom: 12px;
+        line-height: 1.45;
       }
-      .panel03-desc { font-size: 12px; color: #94a3b8; }
-      .default-speed-wrap {
+      .options-group-note {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        color: #64748b;
+        font-variant-numeric: tabular-nums;
+      }
+      .options-group-head + #presets-list .toggle-row:first-child {
+        border-top: none;
+      }
+      .speed-input-unit {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        font-size: 12px;
-        color: #cbd5e1;
+        gap: 6px;
+        flex-shrink: 0;
       }
-      .default-speed-input {
-        width: 78px;
+      .speed-num-input {
+        width: 82px;
         text-align: right;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
         font-weight: 600;
-      }
-      .presets-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 18px;
-      }
-      @media (min-width: 720px) {
-        .presets-grid {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 0;
-        }
-        .preset-card { padding: 0 18px; border-left: 1px solid #1e293b; }
-        .preset-card:first-child { padding-left: 0; border-left: none; }
-        .preset-card:last-child { padding-right: 0; }
-      }
-      .preset-card {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .preset-card-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .preset-card-title { font-size: 13.5px; font-weight: 600; color: #f1f5f9; }
-      .preset-card-speed {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 16px;
-        font-weight: 700;
-        color: #7dd3fc;
+        color: #f8fafc;
         font-variant-numeric: tabular-nums;
       }
-      .preset-card-desc { font-size: 12px; color: #94a3b8; margin-top: 4px; line-height: 1.45; }
-      .preset-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-      .preset-speed-btn {
-        background: #0b0f19;
+      .speed-num-input:focus {
+        outline: none;
+        border-color: rgba(251, 113, 133, 0.8);
+      }
+      .speed-unit-suffix {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 600;
         color: #94a3b8;
-        border: 1px solid #1e293b;
-        border-radius: 5px;
-        padding: 4px 8px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 11.5px;
-        font-variant-numeric: tabular-nums;
-        cursor: pointer;
-        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-      }
-      .preset-speed-btn:hover { background: #1e293b; border-color: #475569; color: #f8fafc; }
-      .preset-speed-btn.active {
-        background: rgba(30, 41, 59, 0.9);
-        border: 1.5px solid rgba(251, 113, 133, 0.8);
-        color: #ffe4e6;
-        font-weight: 600;
       }
 
       /* Bottom Data & Setup Bar */
@@ -13894,14 +13880,24 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
           </span>
         </button>
         <div class="panel-body">
-          <div class="panel03-top-row">
-            <span class="panel03-desc">Updating a category speed automatically updates every channel assigned to that profile.</span>
-            <div class="default-speed-wrap">
-              <label for="input-default-speed">Unlisted Channel Default:</label>
-              <input type="number" id="input-default-speed" class="default-speed-input" step="0.05" min="0.25" max="4" value="1" />
+          <p class="panel-intro">Updating a category speed automatically updates every channel assigned to that profile.</p>
+          <div class="options-group">
+            <div class="options-group-head">
+              <span class="options-group-title">Category &amp; Fallback Speeds</span>
+              <span class="options-group-note">0.25× – 4.0× in 0.05× steps</span>
+            </div>
+            <div id="presets-list"></div>
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <h3>Unlisted Channel Default</h3>
+                <p>Fallback playback speed applied to any channel without a saved rule.</p>
+              </div>
+              <div class="speed-input-unit">
+                <input type="number" id="input-default-speed" class="speed-num-input" step="0.05" min="0.25" max="4" value="1.0" aria-label="Unlisted Channel Default speed" />
+                <span class="speed-unit-suffix" aria-hidden="true">×</span>
+              </div>
             </div>
           </div>
-          <div id="presets-list" class="presets-grid"></div>
         </div>
       </section>
 
@@ -14794,7 +14790,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
 
     if (summary04El) {
       if (rules.length === 0) {
-        summary04El.innerHTML = '<span style="color:#cbd5e1;font-weight:500;">Recently added:</span> No rules saved yet — add a channel or import JSON';
+        summary04El.innerHTML = '<span style="font-weight:500;">Recently added:</span> No rules saved yet — add a channel or import JSON';
       } else {
         const recentSorted = rules
           .map((r, index) => ({ r, index, ts: r.updatedAt ? new Date(r.updatedAt).getTime() : 0 }))
@@ -14807,11 +14803,11 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
               .replace(/&/g, '&amp;')
               .replace(/</g, '&lt;')
               .replace(/>/g, '&gt;');
-            return \`<span style="color:#e2e8f0;">\${safeName}</span> <span class="text-sky">(\${formatSpeed(resolveSpeed(r))}×)</span>\`;
+            return \`\${safeName} <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">(\${formatSpeed(resolveSpeed(r))}×)</span>\`;
           })
           .join(', ');
-        const extra = recentSorted.length > 3 ? \` <span class="text-muted">+\${recentSorted.length - 3} more</span>\` : '';
-        summary04El.innerHTML = \`<span style="color:#cbd5e1;font-weight:500;">Recently added:</span> \${preview}\${extra}\`;
+        const extra = recentSorted.length > 3 ? \` <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">+\${recentSorted.length - 3} more</span>\` : '';
+        summary04El.innerHTML = \`<span style="font-weight:500;">Recently added:</span> \${preview}\${extra}\`;
       }
     }
   }
@@ -14825,7 +14821,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     if (toggleWatchLaterEl) toggleWatchLaterEl.checked = settings.showWatchLaterRemoveAction !== false;
     if (toggleEndCardsEl) toggleEndCardsEl.checked = Boolean(settings.showEndBannerOnEndCards);
     if (defaultSpeedInputEl) {
-      defaultSpeedInputEl.value = String(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
+      defaultSpeedInputEl.value = formatSpeed(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
     }
     if (theaterModeControlsEl) {
       const theaterMode = isValidDefaultTheaterMode(settings.defaultTheaterMode)
@@ -14890,9 +14886,15 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   if (toggleEndCardsEl) toggleEndCardsEl.addEventListener('change', () => updateSetting('showEndBannerOnEndCards', toggleEndCardsEl.checked));
   if (defaultSpeedInputEl) {
     defaultSpeedInputEl.addEventListener('change', () => {
-      const clean = Math.round(Math.min(4.0, Math.max(0.25, Number(defaultSpeedInputEl.value) || 1.0)) * 100) / 100;
-      defaultSpeedInputEl.value = String(clean);
+      const parsed = Number(defaultSpeedInputEl.value);
+      const clean = Math.round(Math.min(4.0, Math.max(0.25, Number.isFinite(parsed) && defaultSpeedInputEl.value.trim() !== '' ? parsed : 1.0)) * 100) / 100;
+      defaultSpeedInputEl.value = formatSpeed(clean);
       updateSetting('defaultSpeed', clean);
+    });
+    defaultSpeedInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        defaultSpeedInputEl.blur();
+      }
     });
   }
 
@@ -15471,44 +15473,47 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   function renderPresets() {
     syncPresetSelectLabels();
     if (defaultSpeedInputEl) {
-      defaultSpeedInputEl.value = String(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
+      defaultSpeedInputEl.value = formatSpeed(Math.min(4.0, Math.max(0.25, Number(settings.defaultSpeed) || 1.0)));
     }
-    const quickVals = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
     presetsEl.innerHTML = presets
       .map(
         (p) => \`
-      <div class="preset-card">
-        <div>
-          <div class="preset-card-head">
-            <span class="preset-card-title">\${p.label}</span>
-            <span class="preset-card-speed">\${formatSpeed(p.speed)}×</span>
-          </div>
-          <div class="preset-card-desc">\${p.description}</div>
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <h3>\${p.label}</h3>
+          <p>\${p.description}</p>
         </div>
-        <div class="preset-chips">
-          \${quickVals
-            .map((val) => {
-              const isActive = Math.abs(Number(p.speed) - val) < 0.02;
-              return \`<button type="button" class="preset-speed-btn \${isActive ? 'active' : ''}" data-preset-id="\${p.id}" data-preset-speed="\${val}">\${formatSpeed(val)}×</button>\`;
-            })
-            .join('')}
+        <div class="speed-input-unit">
+          <input type="number" class="speed-num-input" data-preset-input="\${p.id}" step="0.05" min="0.25" max="4" value="\${formatSpeed(p.speed)}" aria-label="\${p.label} speed" />
+          <span class="speed-unit-suffix" aria-hidden="true">×</span>
         </div>
       </div>
     \`
       )
       .join('');
 
-    presetsEl.querySelectorAll('button[data-preset-id]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-preset-id');
-        const nextVal = Math.round(Math.min(4, Math.max(0.25, Number(btn.getAttribute('data-preset-speed')) || 1.0)) * 100) / 100;
+    presetsEl.querySelectorAll('input[data-preset-input]').forEach((inputEl) => {
+      inputEl.addEventListener('change', async () => {
+        const id = inputEl.getAttribute('data-preset-input');
+        const parsed = Number(inputEl.value);
+        const nextVal =
+          Math.round(
+            Math.min(4.0, Math.max(0.25, Number.isFinite(parsed) && inputEl.value.trim() !== '' ? parsed : 1.0)) *
+              100
+          ) / 100;
+        inputEl.value = formatSpeed(nextVal);
         const target = presets.find((p) => p.id === id);
         presets = presets.map((p) => (p.id === id ? { ...p, speed: nextVal } : p));
         await chrome.storage.local.set({ presets });
-        renderPresets();
+        syncPresetSelectLabels();
         renderRules();
         renderCollapsedSummaries();
         showStatus(\`Updated \${target ? target.label : id} speed to \${formatSpeed(nextVal)}×\`);
+      });
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          inputEl.blur();
+        }
       });
     });
     renderCollapsedSummaries();

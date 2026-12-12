@@ -36,6 +36,7 @@
   let pendingCardHint = null;
   let heldAtEndVideoId = window.__CADENCE_HELD_VIDEO_ID__ || null;
   let manualHoldUntil = 0;
+  let manualStopBannerVideoId = null;
   let earlyEndCardActiveVideoId = null;
   let earlyEndCardDismissedVideoId = null;
   const endedPostLiveVideoIds = new Set();
@@ -2941,6 +2942,7 @@
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
     manualHoldUntil = 0;
+    manualStopBannerVideoId = null;
     earlyEndCardActiveVideoId = null;
     earlyEndCardDismissedVideoId = null;
     endedPostLiveVideoIds.clear();
@@ -3221,7 +3223,12 @@
       const inWatchLater = optionState === true;
       watchLaterStatusByVideo.set(videoId, { inWatchLater, removed: false });
 
-      if (getCurrentVideoId(getMoviePlayer()) === videoId && heldAtEndVideoId === videoId) {
+      if (
+        getCurrentVideoId(getMoviePlayer()) === videoId &&
+        (heldAtEndVideoId === videoId ||
+          earlyEndCardActiveVideoId === videoId ||
+          manualStopBannerVideoId === videoId)
+      ) {
         postToContent('WATCH_LATER_STATUS', {
           videoId,
           inWatchLater,
@@ -3309,6 +3316,7 @@
     markUserNavigationIntent();
     heldAtEndVideoId = null;
     window.__CADENCE_HELD_VIDEO_ID__ = null;
+    manualStopBannerVideoId = null;
     const homeLogo = document.querySelector(
       'ytd-topbar-logo-renderer a#logo, a#logo[href="/"], ytd-masthead a[title="YouTube Home"]'
     );
@@ -3477,6 +3485,7 @@
     flushTimeSavedDelta();
 
     manualHoldUntil = Date.now() + 1200;
+    manualStopBannerVideoId = currentVideoId;
     earlyEndCardActiveVideoId = null;
 
     if (!isLiveBroadcast(player, video)) {
@@ -3555,6 +3564,7 @@
     }
 
     manualHoldUntil = 0;
+    manualStopBannerVideoId = null;
 
     if (!isLiveBroadcast(player, video)) {
       const dur = resolveEffectiveVodDurationSec(player, video);
@@ -3621,6 +3631,7 @@
     const alreadyHeld = heldAtEndVideoId === currentVideoId;
     heldAtEndVideoId = currentVideoId;
     window.__CADENCE_HELD_VIDEO_ID__ = currentVideoId;
+    manualStopBannerVideoId = null;
     earlyEndCardActiveVideoId = null;
 
     suppressNativeAutoplayAndPlaylist();
@@ -4049,6 +4060,7 @@
         heldAtEndVideoId = null;
         window.__CADENCE_HELD_VIDEO_ID__ = null;
         manualHoldUntil = 0;
+        manualStopBannerVideoId = null;
         earlyEndCardActiveVideoId = null;
         earlyEndCardDismissedVideoId = null;
         lastRemainingSignature = '';
@@ -4564,6 +4576,7 @@
           heldAtEndVideoId = null;
           window.__CADENCE_HELD_VIDEO_ID__ = null;
           manualHoldUntil = 0;
+          manualStopBannerVideoId = null;
           earlyEndCardActiveVideoId = null;
           earlyEndCardDismissedVideoId = null;
           lastRemainingSignature = '';
@@ -4723,6 +4736,7 @@
       heldAtEndVideoId = null;
       window.__CADENCE_HELD_VIDEO_ID__ = null;
       manualHoldUntil = 0;
+      manualStopBannerVideoId = null;
       earlyEndCardActiveVideoId = null;
       earlyEndCardDismissedVideoId = null;
       lastRemainingSignature = '';
@@ -4768,6 +4782,7 @@
       heldAtEndVideoId = null;
       window.__CADENCE_HELD_VIDEO_ID__ = null;
       manualHoldUntil = 0;
+      manualStopBannerVideoId = null;
       earlyEndCardActiveVideoId = null;
       earlyEndCardDismissedVideoId = null;
       const navVid = getUrlVideoId();

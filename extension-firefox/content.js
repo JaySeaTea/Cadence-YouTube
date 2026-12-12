@@ -1299,9 +1299,9 @@
 
     const applyTierClasses = (tier) => {
       bar.classList.toggle('is-compact-saved-hidden', tier >= 1);
-      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 2);
-      compactRow.classList.toggle('is-stop-compact', tier >= 3);
-      bar.classList.toggle('is-compact-abbreviated', tier >= 3);
+      bar.classList.toggle('is-compact-abbreviated', tier >= 2);
+      brandBtn.classList.toggle('is-tagline-collapsed', tier >= 3);
+      compactRow.classList.toggle('is-stop-compact', tier >= 4);
       bar.classList.toggle('is-compact-emblem-only', tier >= 4);
     };
 
@@ -2708,6 +2708,7 @@
             </div>
             <span class="cadence-compact-group-sep" aria-hidden="true"></span>
             ${stopBtnHtml}
+            <span class="cadence-compact-group-sep" aria-hidden="true"></span>
           </div>
 
           ${brandRightHtml}

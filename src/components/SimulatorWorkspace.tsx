@@ -2201,11 +2201,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
         if (tier === 1 && !hasSaved) continue;
 
         if (savedEl) savedEl.style.display = tier >= 1 ? 'none' : 'inline-flex';
-        if (brandSepEl) brandSepEl.style.display = tier >= 2 ? 'none' : 'inline-block';
-        if (brandTagEl) brandTagEl.style.display = tier >= 2 ? 'none' : 'inline';
-        if (stopLabelEl) stopLabelEl.style.display = tier >= 3 ? 'none' : 'inline';
-        if (sourceFullEl) sourceFullEl.style.display = tier >= 3 ? 'none' : 'inline';
-        if (sourceShortEl) sourceShortEl.style.display = tier >= 3 ? 'inline' : 'none';
+        if (sourceFullEl) sourceFullEl.style.display = tier >= 2 ? 'none' : 'inline';
+        if (sourceShortEl) sourceShortEl.style.display = tier >= 2 ? 'inline' : 'none';
+        if (brandSepEl) brandSepEl.style.display = tier >= 3 ? 'none' : 'inline-block';
+        if (brandTagEl) brandTagEl.style.display = tier >= 3 ? 'none' : 'inline';
+        if (stopLabelEl) stopLabelEl.style.display = tier >= 4 ? 'none' : 'inline';
         if (brandNameEl) brandNameEl.style.display = tier >= 4 ? 'none' : 'inline';
 
         const leftClipped = Boolean(leftEl && leftEl.scrollWidth > leftEl.clientWidth + 1);
@@ -3439,7 +3439,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             >
                               <span
                                 data-compact-source-full
-                                className={compactBarTier >= 3 ? 'hidden' : ''}
+                                className={compactBarTier >= 2 ? 'hidden' : ''}
                               >
                                 {isAdPlaying
                                   ? 'Sponsored Ad'
@@ -3453,7 +3453,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               </span>
                               <span
                                 data-compact-source-short
-                                className={compactBarTier >= 3 ? '' : 'hidden'}
+                                className={compactBarTier >= 2 ? '' : 'hidden'}
                               >
                                 {isAdPlaying
                                   ? 'Ad'
@@ -3719,7 +3719,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                                 : handleManualAutoStop
                             }
                             className={`inline-flex items-center justify-center h-5 rounded-md font-sans text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                              compactBarTier >= 3 ? 'px-1.5 gap-0' : 'px-2 gap-1'
+                              compactBarTier >= 4 ? 'px-1.5 gap-0' : 'min-w-[54px] px-2 gap-1'
                             } ${
                               isAdPlaying
                                 ? 'bg-slate-900/75 border border-slate-700/70 text-slate-300 opacity-40 hover:opacity-70 hover:bg-amber-500/10 cursor-pointer'
@@ -3747,14 +3747,15 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             )}
                             <span
                               data-compact-stop-label
-                              className={compactBarTier >= 3 ? 'hidden' : ''}
+                              className={compactBarTier >= 4 ? 'hidden' : ''}
                             >
                               {isManualResumeMode ? 'Play' : 'Stop'}
                             </span>
                           </button>
+                          <span className="w-px h-3.5 bg-slate-700/90 shrink-0" aria-hidden="true" />
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5 shrink-0 ml-auto">
+                        <div className="inline-flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -3779,7 +3780,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                               data-compact-brand-sep
                               aria-hidden="true"
                               className={
-                                compactBarTier >= 2
+                                compactBarTier >= 3
                                   ? 'hidden'
                                   : 'inline-block w-[1.5px] h-3 rounded-full mx-0.5 bg-red-600 shrink-0'
                               }
@@ -3787,7 +3788,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                             <span
                               data-compact-brand-tagline
                               className={
-                                compactBarTier >= 2
+                                compactBarTier >= 3
                                   ? 'hidden'
                                   : 'font-sans text-[10px] font-semibold tracking-[0.06em] italic text-slate-400 group-hover:text-slate-300'
                               }
@@ -5055,7 +5056,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
               <div
                 role="status"
                 aria-live="polite"
-                className={`absolute bottom-13 left-3 right-3 z-30 pointer-events-none flex items-center gap-2 px-3 py-2 rounded-lg bg-[#111827]/95 text-xs font-medium shadow-2xl shadow-black/70 backdrop-blur-sm ${
+                className={`absolute top-12 left-3 right-3 z-30 pointer-events-none flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#111827]/95 text-[11px] font-medium shadow-2xl shadow-black/70 backdrop-blur-sm ${
                   popupToast.tone === 'warning'
                     ? 'border border-amber-500/50 text-amber-200'
                     : 'border border-emerald-500/45 text-slate-100'

@@ -748,85 +748,46 @@
       .chart-footer-stats { color: #64748b; }
       .chart-footer-stats strong { color: #e2e8f0; }
 
-      /* Panel 03 3-Column Category Speed Profiles & Unlisted Default */
-      .panel03-top-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding-bottom: 14px;
-        margin-bottom: 16px;
-        border-bottom: 1px solid #1e293b;
+      /* Panel 03 Unified 4-Row Category & Fallback Speed Inputs */
+      .panel-intro {
+        font-size: 12px;
+        color: #94a3b8;
+        margin-bottom: 12px;
+        line-height: 1.45;
       }
-      .panel03-desc { font-size: 12px; color: #94a3b8; }
-      .default-speed-wrap {
+      .options-group-note {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        color: #64748b;
+        font-variant-numeric: tabular-nums;
+      }
+      .options-group-head + #presets-list .toggle-row:first-child {
+        border-top: none;
+      }
+      .speed-input-unit {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        font-size: 12px;
-        color: #cbd5e1;
+        gap: 6px;
+        flex-shrink: 0;
       }
-      .default-speed-input {
-        width: 78px;
+      .speed-num-input {
+        width: 82px;
         text-align: right;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
         font-weight: 600;
-      }
-      .presets-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 18px;
-      }
-      @media (min-width: 720px) {
-        .presets-grid {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 0;
-        }
-        .preset-card { padding: 0 18px; border-left: 1px solid #1e293b; }
-        .preset-card:first-child { padding-left: 0; border-left: none; }
-        .preset-card:last-child { padding-right: 0; }
-      }
-      .preset-card {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .preset-card-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .preset-card-title { font-size: 13.5px; font-weight: 600; color: #f1f5f9; }
-      .preset-card-speed {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 16px;
-        font-weight: 700;
-        color: #7dd3fc;
+        color: #f8fafc;
         font-variant-numeric: tabular-nums;
       }
-      .preset-card-desc { font-size: 12px; color: #94a3b8; margin-top: 4px; line-height: 1.45; }
-      .preset-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-      .preset-speed-btn {
-        background: #0b0f19;
+      .speed-num-input:focus {
+        outline: none;
+        border-color: rgba(251, 113, 133, 0.8);
+      }
+      .speed-unit-suffix {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 600;
         color: #94a3b8;
-        border: 1px solid #1e293b;
-        border-radius: 5px;
-        padding: 4px 8px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 11.5px;
-        font-variant-numeric: tabular-nums;
-        cursor: pointer;
-        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-      }
-      .preset-speed-btn:hover { background: #1e293b; border-color: #475569; color: #f8fafc; }
-      .preset-speed-btn.active {
-        background: rgba(30, 41, 59, 0.9);
-        border: 1.5px solid rgba(251, 113, 133, 0.8);
-        color: #ffe4e6;
-        font-weight: 600;
       }
 
       /* Bottom Data & Setup Bar */
@@ -1320,14 +1281,24 @@
           </span>
         </button>
         <div class="panel-body">
-          <div class="panel03-top-row">
-            <span class="panel03-desc">Updating a category speed automatically updates every channel assigned to that profile.</span>
-            <div class="default-speed-wrap">
-              <label for="input-default-speed">Unlisted Channel Default:</label>
-              <input type="number" id="input-default-speed" class="default-speed-input" step="0.05" min="0.25" max="4" value="1" />
+          <p class="panel-intro">Updating a category speed automatically updates every channel assigned to that profile.</p>
+          <div class="options-group">
+            <div class="options-group-head">
+              <span class="options-group-title">Category &amp; Fallback Speeds</span>
+              <span class="options-group-note">0.25× – 4.0× in 0.05× steps</span>
+            </div>
+            <div id="presets-list"></div>
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <h3>Unlisted Channel Default</h3>
+                <p>Fallback playback speed applied to any channel without a saved rule.</p>
+              </div>
+              <div class="speed-input-unit">
+                <input type="number" id="input-default-speed" class="speed-num-input" step="0.05" min="0.25" max="4" value="1.0" aria-label="Unlisted Channel Default speed" />
+                <span class="speed-unit-suffix" aria-hidden="true">×</span>
+              </div>
             </div>
           </div>
-          <div id="presets-list" class="presets-grid"></div>
         </div>
       </section>
 
