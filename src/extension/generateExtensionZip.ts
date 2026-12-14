@@ -7915,7 +7915,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
-    const safeVersion = escapeHtml(version);
+    const safeVersion = String(version)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
     const notice = document.createElement('div');
     notice.id = 'cadence-update-notice';
     notice.className = 'cadence-update-notice';
