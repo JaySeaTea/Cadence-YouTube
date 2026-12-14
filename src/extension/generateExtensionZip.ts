@@ -192,7 +192,7 @@ function sanitizeSavedTimeByDay(raw) {
 
 let savedTimeWriteQueue = Promise.resolve();
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   const existing = await chrome.storage.local.get([
     'settings',
     'presets',
@@ -200,9 +200,23 @@ chrome.runtime.onInstalled.addListener(async () => {
     'totalTimeSavedSec',
     'timeSavedSince',
     'savedTimeByDay',
+    'dismissedUpdateNoticeVersion',
   ]);
   const nextPayload = {};
   const prevSchemaVersion = (existing.settings && existing.settings.settingsSchemaVersion) || 1;
+  const manifestVersion =
+    (chrome.runtime && typeof chrome.runtime.getManifest === 'function' && chrome.runtime.getManifest().version) ||
+    ${JSON.stringify(EXTENSION_VERSION)};
+  const installReason = details && details.reason ? details.reason : '';
+
+  if (installReason === 'update' && manifestVersion) {
+    if (existing.dismissedUpdateNoticeVersion !== manifestVersion) {
+      nextPayload.pendingUpdateNoticeVersion = manifestVersion;
+    }
+  } else if (installReason === 'install' && manifestVersion) {
+    nextPayload.dismissedUpdateNoticeVersion = manifestVersion;
+    await chrome.storage.local.remove('pendingUpdateNoticeVersion').catch(() => {});
+  }
 
   if (!existing.settings) {
     const cleanInitialSettings = { ...INITIAL_STATE.settings };
@@ -5421,6 +5435,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     rules: ${JSON.stringify(rules)},
     totalTimeSavedSec: 0,
     savedTimeByDay: {},
+    pendingUpdateNoticeVersion: '',
   };
 
   let currentChannel = null;
@@ -7849,6 +7864,114 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return null;
   }
 
+  async function dismissUpdateNotice() {
+    const dismissedVer = state.pendingUpdateNoticeVersion || CADENCE_EXT_VERSION;
+    state.pendingUpdateNoticeVersion = '';
+    const existingNotice = document.getElementById('cadence-update-notice');
+    if (existingNotice) existingNotice.remove();
+    await safeStorageSet({ dismissedUpdateNoticeVersion: dismissedVer });
+    if (!isDestroyed && isExtensionContextValid()) {
+      try {
+        await chrome.storage.local.remove('pendingUpdateNoticeVersion');
+      } catch (_) {}
+    }
+  }
+
+  function renderUpdateNoticeBanner() {
+    if (isDestroyed || !isExtensionContextValid()) {
+      teardownInstance();
+      return;
+    }
+    let existingNotice = document.getElementById('cadence-update-notice');
+    if (existingNotice && existingNotice.getAttribute('data-cadence-instance') !== INSTANCE_TOKEN) {
+      existingNotice.remove();
+      existingNotice = null;
+    }
+    const version = String(state.pendingUpdateNoticeVersion || '').trim();
+    if (!isWatchLocation() || !state.settings || !state.settings.enabled || !version) {
+      if (existingNotice) existingNotice.remove();
+      return;
+    }
+
+    const mountPoint = resolveWatchBarMountPoint();
+    if (!mountPoint || !mountPoint.container) return;
+
+    const existingBar = document.getElementById('cadence-watch-bar');
+    const anchorNode =
+      existingBar && existingBar.parentElement === mountPoint.container
+        ? existingBar
+        : mountPoint.beforeNode && mountPoint.beforeNode.parentElement === mountPoint.container
+          ? mountPoint.beforeNode
+          : null;
+
+    if (
+      existingNotice &&
+      existingNotice.getAttribute('data-notice-version') === version &&
+      existingNotice.parentElement === mountPoint.container
+    ) {
+      if (anchorNode && existingNotice.nextElementSibling !== anchorNode) {
+        mountPoint.container.insertBefore(existingNotice, anchorNode);
+      }
+      return;
+    }
+
+    const safeVersion = escapeHtml(version);
+    const notice = document.createElement('div');
+    notice.id = 'cadence-update-notice';
+    notice.className = 'cadence-update-notice';
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('aria-label', \`Cadence updated to v\${version}\`);
+    notice.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
+    notice.setAttribute('data-notice-version', version);
+    notice.innerHTML = \`
+      <div class="cadence-update-notice-lead">
+        \${CADENCE_EMBLEM_SVG}
+        <p class="cadence-update-notice-copy">
+          <strong class="cadence-update-notice-title">Cadence updated to v\${safeVersion}</strong>
+          <span class="cadence-update-notice-sep" aria-hidden="true">·</span>
+          <span class="cadence-update-notice-summary">Collapsible Watch Bar, Theater Mode Options, 1-Click Watch Later Removal &amp; Time Saved Charts.</span>
+        </p>
+      </div>
+      <div class="cadence-update-notice-actions">
+        <button type="button" data-notice-action="options" class="cadence-update-btn is-primary">See Options</button>
+        <button type="button" data-notice-action="dismiss" class="cadence-update-btn">Got it</button>
+        <button type="button" data-notice-action="dismiss" class="cadence-update-close" aria-label="Dismiss update notice" title="Dismiss">\${CLOSE_ICON_SVG}</button>
+      </div>
+    \`;
+
+    const optionsBtn = notice.querySelector('[data-notice-action="options"]');
+    if (optionsBtn) {
+      optionsBtn.addEventListener(
+        'click',
+        () => {
+          dismissUpdateNotice();
+          safeSendMessage({ type: 'CADENCE_OPEN_OPTIONS' });
+        },
+        { signal: lifecycleSignal }
+      );
+    }
+    notice.querySelectorAll('[data-notice-action="dismiss"]').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          dismissUpdateNotice();
+        },
+        { signal: lifecycleSignal }
+      );
+    });
+
+    if (existingNotice && existingNotice.parentElement === mountPoint.container) {
+      existingNotice.replaceWith(notice);
+    } else {
+      if (existingNotice) existingNotice.remove();
+      if (anchorNode) {
+        mountPoint.container.insertBefore(notice, anchorNode);
+      } else {
+        mountPoint.container.prepend(notice);
+      }
+    }
+  }
+
   function renderInPageBar() {
     if (isDestroyed || !isExtensionContextValid()) {
       teardownInstance();
@@ -7873,6 +7996,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       hideBarToast(true);
       disconnectBarResizeObserver();
       if (existing) existing.remove();
+      renderUpdateNoticeBanner();
       return;
     }
 
@@ -7884,6 +8008,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       hideBarToast(true);
       disconnectBarResizeObserver();
       if (existing) existing.remove();
+      renderUpdateNoticeBanner();
       return;
     }
 
@@ -8496,6 +8621,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     ensureBarResizeObserver(bar);
+    renderUpdateNoticeBanner();
     if (isCollapsed) {
       syncCompactBarLayout(bar);
     } else {
@@ -8546,6 +8672,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     disconnectBarResizeObserver();
     disconnectStoppedBannerResizeObserver();
 
+    const existingNotice = document.getElementById('cadence-update-notice');
+    if (existingNotice) existingNotice.remove();
     const existingBar = document.getElementById('cadence-watch-bar');
     if (existingBar) existingBar.remove();
     const legacyBar = document.getElementById('cadence-owner-bar');
@@ -9363,6 +9491,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         state.savedTimeByDay = changes.savedTimeByDay.newValue || {};
         shouldUpdateBarOnly = true;
       }
+      if (changes.pendingUpdateNoticeVersion) {
+        state.pendingUpdateNoticeVersion =
+          typeof changes.pendingUpdateNoticeVersion.newValue === 'string'
+            ? changes.pendingUpdateNoticeVersion.newValue
+            : '';
+        renderUpdateNoticeBanner();
+      }
 
       if (changes.settings) {
         state.settings = changes.settings.newValue;
@@ -9371,6 +9506,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (existingBanner) {
           syncStoppedBannerWatchLaterUi(existingBanner);
         }
+        renderUpdateNoticeBanner();
         shouldReapplyChannel = true;
       }
       if (changes.presets) {
@@ -9421,7 +9557,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
-  safeStorageGet(['settings', 'presets', 'rules', 'totalTimeSavedSec', 'savedTimeByDay']).then((stored) => {
+  safeStorageGet([
+    'settings',
+    'presets',
+    'rules',
+    'totalTimeSavedSec',
+    'savedTimeByDay',
+    'pendingUpdateNoticeVersion',
+  ]).then((stored) => {
     if (!stored || isDestroyed || !isExtensionContextValid()) return;
     if (stored.settings) state.settings = stored.settings;
     if (stored.presets) state.presets = stored.presets;
@@ -9432,6 +9575,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (stored.savedTimeByDay && typeof stored.savedTimeByDay === 'object') {
       state.savedTimeByDay = stored.savedTimeByDay;
     }
+    state.pendingUpdateNoticeVersion =
+      typeof stored.pendingUpdateNoticeVersion === 'string' ? stored.pendingUpdateNoticeVersion : '';
 
     syncPreviewBlockerStyle();
 
@@ -9460,6 +9605,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
+    renderUpdateNoticeBanner();
     const immediateMeta = extractDomChannelFallback();
     if (immediateMeta && !currentChannel) {
       currentChannel = immediateMeta;
@@ -9470,7 +9616,188 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 })();
 `;
 
-  const contentCss = `.cadence-watch-bar {
+  const contentCss = `.cadence-update-notice {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 2px 0 6px 0;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.04);
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.cadence-update-notice::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    #dc2626 0%,
+    rgba(220, 38, 38, 0.7) 42%,
+    rgba(220, 38, 38, 0.14) 78%,
+    rgba(220, 38, 38, 0) 100%
+  );
+  pointer-events: none;
+}
+
+html[dark] .cadence-update-notice {
+  background: #0b0f19;
+  border-color: rgba(51, 65, 85, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  color: #cbd5e1;
+}
+
+.cadence-update-notice-lead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cadence-update-notice-lead .cadence-brand-emblem {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.cadence-update-notice-copy {
+  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.cadence-update-notice-title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+html[dark] .cadence-update-notice-title {
+  color: #f1f5f9;
+}
+
+.cadence-update-notice-sep {
+  margin: 0 6px;
+  color: #64748b;
+}
+
+.cadence-update-notice-summary {
+  color: #475569;
+}
+
+html[dark] .cadence-update-notice-summary {
+  color: #94a3b8;
+}
+
+.cadence-update-notice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cadence-update-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: rgba(255, 255, 255, 0.85);
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.cadence-update-btn:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+html[dark] .cadence-update-btn {
+  border-color: #334155;
+  background: #111827;
+  color: #e2e8f0;
+}
+
+html[dark] .cadence-update-btn:hover {
+  background: #1e293b;
+  color: #ffffff;
+}
+
+.cadence-update-btn.is-primary {
+  border-color: rgba(225, 29, 72, 0.72);
+  background: rgba(255, 241, 242, 0.92);
+  color: #9f1239;
+  font-weight: 600;
+}
+
+.cadence-update-btn.is-primary:hover {
+  background: #ffe4e6;
+  border-color: #be123c;
+  color: #881337;
+}
+
+html[dark] .cadence-update-btn.is-primary {
+  border-color: rgba(251, 113, 133, 0.78);
+  background: rgba(30, 41, 59, 0.9);
+  color: #ffe4e6;
+}
+
+html[dark] .cadence-update-btn.is-primary:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: #fda4af;
+  color: #ffffff;
+}
+
+.cadence-update-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.cadence-update-close:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+html[dark] .cadence-update-close {
+  color: #94a3b8;
+}
+
+html[dark] .cadence-update-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+.cadence-watch-bar {
   position: relative;
   overflow: hidden;
   display: flex;
@@ -9488,7 +9815,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   color: #0f172a;
 }
 
-.cadence-watch-bar button {
+.cadence-watch-bar button,
+.cadence-update-notice button {
   box-sizing: border-box;
 }
 
@@ -11328,11 +11656,129 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       .header-actions {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         flex-shrink: 0;
+      }
+      .header-new-flag {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #fb7185;
+      }
+      .header-new-sep {
+        color: #475569;
+        font-size: 11px;
       }
       .popup-main {
         padding: 14px 16px 10px;
+      }
+      .update-card {
+        position: relative;
+        overflow: hidden;
+        margin: 0 0 14px;
+        padding: 10px 12px;
+        border: 1px solid rgba(51, 65, 85, 0.9);
+        border-radius: 8px;
+        background: #111827;
+      }
+      .update-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          #dc2626 0%,
+          rgba(220, 38, 38, 0.72) 50%,
+          rgba(220, 38, 38, 0) 100%
+        );
+        pointer-events: none;
+      }
+      .update-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .update-card-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: #f1f5f9;
+        font-variant-numeric: tabular-nums;
+      }
+      .update-card-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .update-card-close:hover {
+        color: #f8fafc;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .update-card-close svg {
+        width: 13px;
+        height: 13px;
+        display: block;
+      }
+      .update-card-list {
+        margin: 0 0 9px;
+        padding-left: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 11px;
+        line-height: 1.45;
+        color: #cbd5e1;
+      }
+      .update-card-list li::marker {
+        color: #64748b;
+      }
+      .update-card-list strong {
+        font-weight: 600;
+        color: #f1f5f9;
+      }
+      .update-card-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 7px;
+      }
+      .update-card-btn {
+        padding: 4px 10px;
+        border-radius: 5px;
+        border: 1px solid #334155;
+        background: #0b0f19;
+        color: #cbd5e1;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+      }
+      .update-card-btn:hover {
+        background: #1e293b;
+        color: #f1f5f9;
+      }
+      .update-card-btn.is-primary {
+        border-color: rgba(251, 113, 133, 0.78);
+        background: rgba(30, 41, 59, 0.9);
+        color: #ffe4e6;
+        font-weight: 600;
+      }
+      .update-card-btn.is-primary:hover {
+        background: #334155;
+        color: #ffffff;
       }
       .version-meta {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -11696,11 +12142,35 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       </div>
       <div class="header-actions">
         <a href="https://buymeacoffee.com/jayseatea" target="_blank" rel="noopener noreferrer" class="popup-coffee" title="Support Cadence on Buy Me a Coffee">☕</a>
+        <span class="header-new-flag" id="header-new-flag" style="display:none;">NEW</span>
+        <span class="header-new-sep" id="header-new-sep" style="display:none;" aria-hidden="true">·</span>
         <span class="version-meta" id="header-version"></span>
       </div>
     </div>
 
     <div class="popup-main">
+      <div class="update-card" id="popup-update-card" style="display:none;">
+        <div class="update-card-head">
+          <span class="update-card-title" id="popup-update-title">What's New</span>
+          <button type="button" class="update-card-close" id="popup-update-close" title="Dismiss" aria-label="Dismiss What's New">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 4L12 12"/>
+              <path d="M12 4L4 12"/>
+            </svg>
+          </button>
+        </div>
+        <ul class="update-card-list">
+          <li><strong>Collapsible Watch Bar:</strong> Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.</li>
+          <li><strong>Theater Mode Options:</strong> Automatically open videos in Theater Mode (Off · Shorts Only · Always).</li>
+          <li><strong>1-Click Watch Later Removal:</strong> Remove watched videos right from the End-of-Video bar when detected in Watch Later.</li>
+          <li><strong>Time Saved Charts:</strong> Track your lifetime hours saved alongside new weekly and monthly breakdowns.</li>
+        </ul>
+        <div class="update-card-actions">
+          <button type="button" class="update-card-btn" id="popup-update-dismiss">Dismiss</button>
+          <button type="button" class="update-card-btn is-primary" id="popup-update-options">Explore in Options</button>
+        </div>
+      </div>
+
       <div class="now-playing-box" id="active-channel-box">
         <span class="now-playing-legend"><span class="now-playing-dot" aria-hidden="true"></span>Now Playing</span>
         <div class="meta-row">
@@ -11826,6 +12296,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     'presets',
     'totalTimeSavedSec',
     'savedTimeByDay',
+    'pendingUpdateNoticeVersion',
   ]);
   const settings = stored.settings || {
     enabled: true,
@@ -11850,6 +12321,10 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     stored.savedTimeByDay && typeof stored.savedTimeByDay === 'object'
       ? stored.savedTimeByDay
       : {};
+  let pendingUpdateNoticeVersion =
+    typeof stored.pendingUpdateNoticeVersion === 'string'
+      ? stored.pendingUpdateNoticeVersion.trim()
+      : '';
   const presets = Array.isArray(stored.presets) && stored.presets.length > 0
     ? stored.presets
     : [
@@ -11858,6 +12333,13 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
         { id: 'podcast', label: 'Podcast & Lecture', speed: 2.0 },
       ];
 
+  const headerNewFlagEl = document.getElementById('header-new-flag');
+  const headerNewSepEl = document.getElementById('header-new-sep');
+  const popupUpdateCardEl = document.getElementById('popup-update-card');
+  const popupUpdateTitleEl = document.getElementById('popup-update-title');
+  const popupUpdateCloseBtn = document.getElementById('popup-update-close');
+  const popupUpdateDismissBtn = document.getElementById('popup-update-dismiss');
+  const popupUpdateOptionsBtn = document.getElementById('popup-update-options');
   const toggleStop = document.getElementById('toggle-stop');
   const togglePreviews = document.getElementById('toggle-previews');
   const toggleShorts = document.getElementById('toggle-shorts');
@@ -11876,6 +12358,31 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   const footerRulesCountEl = document.getElementById('footer-rules-count');
   const footerSavedBtnEl = document.getElementById('footer-saved-time');
   let popupToastTimer = null;
+
+  function renderUpdateNoticeUI() {
+    const showNotice = Boolean(pendingUpdateNoticeVersion);
+    if (headerNewFlagEl) headerNewFlagEl.style.display = showNotice ? 'inline' : 'none';
+    if (headerNewSepEl) headerNewSepEl.style.display = showNotice ? 'inline' : 'none';
+    if (popupUpdateCardEl) popupUpdateCardEl.style.display = showNotice ? 'block' : 'none';
+    if (popupUpdateTitleEl && showNotice) {
+      popupUpdateTitleEl.textContent = \`What's New in v\${pendingUpdateNoticeVersion}\`;
+    }
+    if (popupUpdateCloseBtn && showNotice) {
+      popupUpdateCloseBtn.setAttribute('aria-label', \`Dismiss What's New in v\${pendingUpdateNoticeVersion}\`);
+    }
+  }
+
+  async function dismissUpdateNotice() {
+    const dismissedVer = pendingUpdateNoticeVersion || manifestVersion;
+    pendingUpdateNoticeVersion = '';
+    renderUpdateNoticeUI();
+    try {
+      if (dismissedVer) {
+        await chrome.storage.local.set({ dismissedUpdateNoticeVersion: dismissedVer });
+      }
+      await chrome.storage.local.remove('pendingUpdateNoticeVersion');
+    } catch (_) {}
+  }
 
   const CHECK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -11917,6 +12424,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     });
   }
 
+  renderUpdateNoticeUI();
   renderFooterMeta();
   renderTheaterControls();
 
@@ -11981,6 +12489,24 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     });
   }
 
+  if (popupUpdateCloseBtn) {
+    popupUpdateCloseBtn.addEventListener('click', () => {
+      dismissUpdateNotice();
+    });
+  }
+  if (popupUpdateDismissBtn) {
+    popupUpdateDismissBtn.addEventListener('click', () => {
+      dismissUpdateNotice();
+    });
+  }
+  if (popupUpdateOptionsBtn) {
+    popupUpdateOptionsBtn.addEventListener('click', async () => {
+      await dismissUpdateNotice();
+      chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
+      chrome.runtime.openOptionsPage();
+    });
+  }
+
   const openOptionsBtn = document.getElementById('open-options');
   if (openOptionsBtn) {
     openOptionsBtn.addEventListener('click', () => {
@@ -12002,6 +12528,13 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     let shouldRenderFooter = false;
+    if (changes.pendingUpdateNoticeVersion) {
+      pendingUpdateNoticeVersion =
+        typeof changes.pendingUpdateNoticeVersion.newValue === 'string'
+          ? changes.pendingUpdateNoticeVersion.newValue.trim()
+          : '';
+      renderUpdateNoticeUI();
+    }
     if (changes.settings && typeof changes.settings.newValue === 'object') {
       Object.assign(settings, changes.settings.newValue);
       if (toggleStop) toggleStop.checked = Boolean(settings.stopAfterVideoEnds);
@@ -15965,35 +16498,35 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       path: 'content.js',
       language: 'javascript',
       description:
-        'Isolated content script mounting the collapsible below-video Watch Bar above #title with clickable global saved-time analytics link, VOD saved time, and 1-click Rule slot.',
+        'Isolated content script mounting the collapsible below-video Watch Bar above #title, one-time update banner, clickable global saved-time analytics link, and 1-click Rule slot.',
       content: contentJs,
     },
     {
       path: 'content.css',
       language: 'css',
       description:
-        'Adaptive light/dark styles for the compact collapsible ~95px below-video Watch Bar above #title, Style B seek capsules, clickable saved-time readout, and subtle rose active rims.',
+        'Adaptive light/dark styles for the compact collapsible ~95px below-video Watch Bar above #title, update banner, Style B seek capsules, and subtle rose active rims.',
       content: contentCss,
     },
     {
       path: 'background.js',
       language: 'javascript',
       description:
-        'Service worker handling schema migration, Options panel deep-linking, badge updates, and zero-refresh YouTube tab attachment.',
+        'Service worker handling schema migration, update notice initialization, Options panel deep-linking, badge updates, and zero-refresh YouTube tab attachment.',
       content: backgroundJs,
     },
     {
       path: 'popup.html',
       language: 'html',
       description:
-        'Native dark-mode toolbar popup with semantic Now Playing rules card, 4 playback/Theater Mode controls, floating toast, and analytics footer.',
+        'Native dark-mode toolbar popup with NEW header indicator, dismissible What’s New card, semantic Now Playing card, 4 playback/Theater Mode controls, and analytics footer.',
       content: popupHtml,
     },
     {
       path: 'popup.js',
       language: 'javascript',
       description:
-        'Popup controller syncing toggles & Default Theater Mode, enforcing ad/live guardrails, saving per-channel rules with toasts, and deep-linking to Panel 02 analytics.',
+        'Popup controller syncing toggles, Default Theater Mode, and synchronized What’s New dismissal, enforcing ad/live guardrails, saving channel rules, and deep-linking to Panel 02.',
       content: popupJs,
     },
     {

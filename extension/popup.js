@@ -40,6 +40,7 @@
     'presets',
     'totalTimeSavedSec',
     'savedTimeByDay',
+    'pendingUpdateNoticeVersion',
   ]);
   const settings = stored.settings || {
     enabled: true,
@@ -64,6 +65,10 @@
     stored.savedTimeByDay && typeof stored.savedTimeByDay === 'object'
       ? stored.savedTimeByDay
       : {};
+  let pendingUpdateNoticeVersion =
+    typeof stored.pendingUpdateNoticeVersion === 'string'
+      ? stored.pendingUpdateNoticeVersion.trim()
+      : '';
   const presets = Array.isArray(stored.presets) && stored.presets.length > 0
     ? stored.presets
     : [
@@ -72,6 +77,13 @@
         { id: 'podcast', label: 'Podcast & Lecture', speed: 2.0 },
       ];
 
+  const headerNewFlagEl = document.getElementById('header-new-flag');
+  const headerNewSepEl = document.getElementById('header-new-sep');
+  const popupUpdateCardEl = document.getElementById('popup-update-card');
+  const popupUpdateTitleEl = document.getElementById('popup-update-title');
+  const popupUpdateCloseBtn = document.getElementById('popup-update-close');
+  const popupUpdateDismissBtn = document.getElementById('popup-update-dismiss');
+  const popupUpdateOptionsBtn = document.getElementById('popup-update-options');
   const toggleStop = document.getElementById('toggle-stop');
   const togglePreviews = document.getElementById('toggle-previews');
   const toggleShorts = document.getElementById('toggle-shorts');
@@ -90,6 +102,31 @@
   const footerRulesCountEl = document.getElementById('footer-rules-count');
   const footerSavedBtnEl = document.getElementById('footer-saved-time');
   let popupToastTimer = null;
+
+  function renderUpdateNoticeUI() {
+    const showNotice = Boolean(pendingUpdateNoticeVersion);
+    if (headerNewFlagEl) headerNewFlagEl.style.display = showNotice ? 'inline' : 'none';
+    if (headerNewSepEl) headerNewSepEl.style.display = showNotice ? 'inline' : 'none';
+    if (popupUpdateCardEl) popupUpdateCardEl.style.display = showNotice ? 'block' : 'none';
+    if (popupUpdateTitleEl && showNotice) {
+      popupUpdateTitleEl.textContent = `What's New in v${pendingUpdateNoticeVersion}`;
+    }
+    if (popupUpdateCloseBtn && showNotice) {
+      popupUpdateCloseBtn.setAttribute('aria-label', `Dismiss What's New in v${pendingUpdateNoticeVersion}`);
+    }
+  }
+
+  async function dismissUpdateNotice() {
+    const dismissedVer = pendingUpdateNoticeVersion || manifestVersion;
+    pendingUpdateNoticeVersion = '';
+    renderUpdateNoticeUI();
+    try {
+      if (dismissedVer) {
+        await chrome.storage.local.set({ dismissedUpdateNoticeVersion: dismissedVer });
+      }
+      await chrome.storage.local.remove('pendingUpdateNoticeVersion');
+    } catch (_) {}
+  }
 
   const CHECK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -131,6 +168,7 @@
     });
   }
 
+  renderUpdateNoticeUI();
   renderFooterMeta();
   renderTheaterControls();
 
@@ -195,6 +233,24 @@
     });
   }
 
+  if (popupUpdateCloseBtn) {
+    popupUpdateCloseBtn.addEventListener('click', () => {
+      dismissUpdateNotice();
+    });
+  }
+  if (popupUpdateDismissBtn) {
+    popupUpdateDismissBtn.addEventListener('click', () => {
+      dismissUpdateNotice();
+    });
+  }
+  if (popupUpdateOptionsBtn) {
+    popupUpdateOptionsBtn.addEventListener('click', async () => {
+      await dismissUpdateNotice();
+      chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
+      chrome.runtime.openOptionsPage();
+    });
+  }
+
   const openOptionsBtn = document.getElementById('open-options');
   if (openOptionsBtn) {
     openOptionsBtn.addEventListener('click', () => {
@@ -216,6 +272,13 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     let shouldRenderFooter = false;
+    if (changes.pendingUpdateNoticeVersion) {
+      pendingUpdateNoticeVersion =
+        typeof changes.pendingUpdateNoticeVersion.newValue === 'string'
+          ? changes.pendingUpdateNoticeVersion.newValue.trim()
+          : '';
+      renderUpdateNoticeUI();
+    }
     if (changes.settings && typeof changes.settings.newValue === 'object') {
       Object.assign(settings, changes.settings.newValue);
       if (toggleStop) toggleStop.checked = Boolean(settings.stopAfterVideoEnds);

@@ -42,6 +42,7 @@
     rules: [],
     totalTimeSavedSec: 0,
     savedTimeByDay: {},
+    pendingUpdateNoticeVersion: '',
   };
 
   let currentChannel = null;
@@ -2470,6 +2471,114 @@
     return null;
   }
 
+  async function dismissUpdateNotice() {
+    const dismissedVer = state.pendingUpdateNoticeVersion || CADENCE_EXT_VERSION;
+    state.pendingUpdateNoticeVersion = '';
+    const existingNotice = document.getElementById('cadence-update-notice');
+    if (existingNotice) existingNotice.remove();
+    await safeStorageSet({ dismissedUpdateNoticeVersion: dismissedVer });
+    if (!isDestroyed && isExtensionContextValid()) {
+      try {
+        await chrome.storage.local.remove('pendingUpdateNoticeVersion');
+      } catch (_) {}
+    }
+  }
+
+  function renderUpdateNoticeBanner() {
+    if (isDestroyed || !isExtensionContextValid()) {
+      teardownInstance();
+      return;
+    }
+    let existingNotice = document.getElementById('cadence-update-notice');
+    if (existingNotice && existingNotice.getAttribute('data-cadence-instance') !== INSTANCE_TOKEN) {
+      existingNotice.remove();
+      existingNotice = null;
+    }
+    const version = String(state.pendingUpdateNoticeVersion || '').trim();
+    if (!isWatchLocation() || !state.settings || !state.settings.enabled || !version) {
+      if (existingNotice) existingNotice.remove();
+      return;
+    }
+
+    const mountPoint = resolveWatchBarMountPoint();
+    if (!mountPoint || !mountPoint.container) return;
+
+    const existingBar = document.getElementById('cadence-watch-bar');
+    const anchorNode =
+      existingBar && existingBar.parentElement === mountPoint.container
+        ? existingBar
+        : mountPoint.beforeNode && mountPoint.beforeNode.parentElement === mountPoint.container
+          ? mountPoint.beforeNode
+          : null;
+
+    if (
+      existingNotice &&
+      existingNotice.getAttribute('data-notice-version') === version &&
+      existingNotice.parentElement === mountPoint.container
+    ) {
+      if (anchorNode && existingNotice.nextElementSibling !== anchorNode) {
+        mountPoint.container.insertBefore(existingNotice, anchorNode);
+      }
+      return;
+    }
+
+    const safeVersion = escapeHtml(version);
+    const notice = document.createElement('div');
+    notice.id = 'cadence-update-notice';
+    notice.className = 'cadence-update-notice';
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('aria-label', `Cadence updated to v${version}`);
+    notice.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
+    notice.setAttribute('data-notice-version', version);
+    notice.innerHTML = `
+      <div class="cadence-update-notice-lead">
+        ${CADENCE_EMBLEM_SVG}
+        <p class="cadence-update-notice-copy">
+          <strong class="cadence-update-notice-title">Cadence updated to v${safeVersion}</strong>
+          <span class="cadence-update-notice-sep" aria-hidden="true">·</span>
+          <span class="cadence-update-notice-summary">Collapsible Watch Bar, Theater Mode Options, 1-Click Watch Later Removal &amp; Time Saved Charts.</span>
+        </p>
+      </div>
+      <div class="cadence-update-notice-actions">
+        <button type="button" data-notice-action="options" class="cadence-update-btn is-primary">See Options</button>
+        <button type="button" data-notice-action="dismiss" class="cadence-update-btn">Got it</button>
+        <button type="button" data-notice-action="dismiss" class="cadence-update-close" aria-label="Dismiss update notice" title="Dismiss">${CLOSE_ICON_SVG}</button>
+      </div>
+    `;
+
+    const optionsBtn = notice.querySelector('[data-notice-action="options"]');
+    if (optionsBtn) {
+      optionsBtn.addEventListener(
+        'click',
+        () => {
+          dismissUpdateNotice();
+          safeSendMessage({ type: 'CADENCE_OPEN_OPTIONS' });
+        },
+        { signal: lifecycleSignal }
+      );
+    }
+    notice.querySelectorAll('[data-notice-action="dismiss"]').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          dismissUpdateNotice();
+        },
+        { signal: lifecycleSignal }
+      );
+    });
+
+    if (existingNotice && existingNotice.parentElement === mountPoint.container) {
+      existingNotice.replaceWith(notice);
+    } else {
+      if (existingNotice) existingNotice.remove();
+      if (anchorNode) {
+        mountPoint.container.insertBefore(notice, anchorNode);
+      } else {
+        mountPoint.container.prepend(notice);
+      }
+    }
+  }
+
   function renderInPageBar() {
     if (isDestroyed || !isExtensionContextValid()) {
       teardownInstance();
@@ -2494,6 +2603,7 @@
       hideBarToast(true);
       disconnectBarResizeObserver();
       if (existing) existing.remove();
+      renderUpdateNoticeBanner();
       return;
     }
 
@@ -2505,6 +2615,7 @@
       hideBarToast(true);
       disconnectBarResizeObserver();
       if (existing) existing.remove();
+      renderUpdateNoticeBanner();
       return;
     }
 
@@ -3117,6 +3228,7 @@
     }
 
     ensureBarResizeObserver(bar);
+    renderUpdateNoticeBanner();
     if (isCollapsed) {
       syncCompactBarLayout(bar);
     } else {
@@ -3167,6 +3279,8 @@
     disconnectBarResizeObserver();
     disconnectStoppedBannerResizeObserver();
 
+    const existingNotice = document.getElementById('cadence-update-notice');
+    if (existingNotice) existingNotice.remove();
     const existingBar = document.getElementById('cadence-watch-bar');
     if (existingBar) existingBar.remove();
     const legacyBar = document.getElementById('cadence-owner-bar');
@@ -3984,6 +4098,13 @@
         state.savedTimeByDay = changes.savedTimeByDay.newValue || {};
         shouldUpdateBarOnly = true;
       }
+      if (changes.pendingUpdateNoticeVersion) {
+        state.pendingUpdateNoticeVersion =
+          typeof changes.pendingUpdateNoticeVersion.newValue === 'string'
+            ? changes.pendingUpdateNoticeVersion.newValue
+            : '';
+        renderUpdateNoticeBanner();
+      }
 
       if (changes.settings) {
         state.settings = changes.settings.newValue;
@@ -3992,6 +4113,7 @@
         if (existingBanner) {
           syncStoppedBannerWatchLaterUi(existingBanner);
         }
+        renderUpdateNoticeBanner();
         shouldReapplyChannel = true;
       }
       if (changes.presets) {
@@ -4042,7 +4164,14 @@
     return;
   }
 
-  safeStorageGet(['settings', 'presets', 'rules', 'totalTimeSavedSec', 'savedTimeByDay']).then((stored) => {
+  safeStorageGet([
+    'settings',
+    'presets',
+    'rules',
+    'totalTimeSavedSec',
+    'savedTimeByDay',
+    'pendingUpdateNoticeVersion',
+  ]).then((stored) => {
     if (!stored || isDestroyed || !isExtensionContextValid()) return;
     if (stored.settings) state.settings = stored.settings;
     if (stored.presets) state.presets = stored.presets;
@@ -4053,6 +4182,8 @@
     if (stored.savedTimeByDay && typeof stored.savedTimeByDay === 'object') {
       state.savedTimeByDay = stored.savedTimeByDay;
     }
+    state.pendingUpdateNoticeVersion =
+      typeof stored.pendingUpdateNoticeVersion === 'string' ? stored.pendingUpdateNoticeVersion : '';
 
     syncPreviewBlockerStyle();
 
@@ -4081,6 +4212,7 @@
       return;
     }
 
+    renderUpdateNoticeBanner();
     const immediateMeta = extractDomChannelFallback();
     if (immediateMeta && !currentChannel) {
       currentChannel = immediateMeta;

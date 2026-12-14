@@ -159,6 +159,7 @@ export default function App() {
     panel: '01' | '02' | '03' | '04';
     nonce: number;
   } | null>(null);
+  const [pendingUpdateNotice, setPendingUpdateNotice] = useState<string | null>(EXTENSION_VERSION);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const hadInitialLocalRulesRef = useRef<boolean>(
     typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.rules) !== null
@@ -664,6 +665,23 @@ export default function App() {
             logs={logs}
             totalTimeSavedSec={totalTimeSavedSec}
             savedTimeByDay={savedTimeByDay}
+            pendingUpdateNotice={pendingUpdateNotice}
+            onDismissUpdateNotice={(sourceLabel?: string) => {
+              setPendingUpdateNotice(null);
+              addLog(
+                `Dismissed v${EXTENSION_VERSION} update notice`,
+                sourceLabel
+                  ? `Cleared banner & popup notice from ${sourceLabel}`
+                  : 'Cleared update notice across Watch Bar and Toolbar Popup'
+              );
+            }}
+            onSimulateUpdateNotice={() => {
+              setPendingUpdateNotice(EXTENSION_VERSION);
+              addLog(
+                `Simulated CWS update to v${EXTENSION_VERSION}`,
+                'chrome.runtime.onInstalled (reason: "update") — surfaced Watch Bar notice & Popup card'
+              );
+            }}
             onAddTimeSaved={handleAddTimeSaved}
             onUpdateSettings={handleUpdateSettings}
             onSaveChannelRule={handleSaveChannelFromSimulator}

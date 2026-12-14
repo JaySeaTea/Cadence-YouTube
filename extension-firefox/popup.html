@@ -67,11 +67,129 @@
       .header-actions {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         flex-shrink: 0;
+      }
+      .header-new-flag {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #fb7185;
+      }
+      .header-new-sep {
+        color: #475569;
+        font-size: 11px;
       }
       .popup-main {
         padding: 14px 16px 10px;
+      }
+      .update-card {
+        position: relative;
+        overflow: hidden;
+        margin: 0 0 14px;
+        padding: 10px 12px;
+        border: 1px solid rgba(51, 65, 85, 0.9);
+        border-radius: 8px;
+        background: #111827;
+      }
+      .update-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          #dc2626 0%,
+          rgba(220, 38, 38, 0.72) 50%,
+          rgba(220, 38, 38, 0) 100%
+        );
+        pointer-events: none;
+      }
+      .update-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .update-card-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: #f1f5f9;
+        font-variant-numeric: tabular-nums;
+      }
+      .update-card-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .update-card-close:hover {
+        color: #f8fafc;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .update-card-close svg {
+        width: 13px;
+        height: 13px;
+        display: block;
+      }
+      .update-card-list {
+        margin: 0 0 9px;
+        padding-left: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 11px;
+        line-height: 1.45;
+        color: #cbd5e1;
+      }
+      .update-card-list li::marker {
+        color: #64748b;
+      }
+      .update-card-list strong {
+        font-weight: 600;
+        color: #f1f5f9;
+      }
+      .update-card-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 7px;
+      }
+      .update-card-btn {
+        padding: 4px 10px;
+        border-radius: 5px;
+        border: 1px solid #334155;
+        background: #0b0f19;
+        color: #cbd5e1;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+      }
+      .update-card-btn:hover {
+        background: #1e293b;
+        color: #f1f5f9;
+      }
+      .update-card-btn.is-primary {
+        border-color: rgba(251, 113, 133, 0.78);
+        background: rgba(30, 41, 59, 0.9);
+        color: #ffe4e6;
+        font-weight: 600;
+      }
+      .update-card-btn.is-primary:hover {
+        background: #334155;
+        color: #ffffff;
       }
       .version-meta {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -435,11 +553,35 @@
       </div>
       <div class="header-actions">
         <a href="https://buymeacoffee.com/jayseatea" target="_blank" rel="noopener noreferrer" class="popup-coffee" title="Support Cadence on Buy Me a Coffee">☕</a>
+        <span class="header-new-flag" id="header-new-flag" style="display:none;">NEW</span>
+        <span class="header-new-sep" id="header-new-sep" style="display:none;" aria-hidden="true">·</span>
         <span class="version-meta" id="header-version"></span>
       </div>
     </div>
 
     <div class="popup-main">
+      <div class="update-card" id="popup-update-card" style="display:none;">
+        <div class="update-card-head">
+          <span class="update-card-title" id="popup-update-title">What's New</span>
+          <button type="button" class="update-card-close" id="popup-update-close" title="Dismiss" aria-label="Dismiss What's New">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 4L12 12"/>
+              <path d="M12 4L4 12"/>
+            </svg>
+          </button>
+        </div>
+        <ul class="update-card-list">
+          <li><strong>Collapsible Watch Bar:</strong> Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.</li>
+          <li><strong>Theater Mode Options:</strong> Automatically open videos in Theater Mode (Off · Shorts Only · Always).</li>
+          <li><strong>1-Click Watch Later Removal:</strong> Remove watched videos right from the End-of-Video bar when detected in Watch Later.</li>
+          <li><strong>Time Saved Charts:</strong> Track your lifetime hours saved alongside new weekly and monthly breakdowns.</li>
+        </ul>
+        <div class="update-card-actions">
+          <button type="button" class="update-card-btn" id="popup-update-dismiss">Dismiss</button>
+          <button type="button" class="update-card-btn is-primary" id="popup-update-options">Explore in Options</button>
+        </div>
+      </div>
+
       <div class="now-playing-box" id="active-channel-box">
         <span class="now-playing-legend"><span class="now-playing-dot" aria-hidden="true"></span>Now Playing</span>
         <div class="meta-row">

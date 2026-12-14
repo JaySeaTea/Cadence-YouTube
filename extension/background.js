@@ -120,7 +120,7 @@ function sanitizeSavedTimeByDay(raw) {
 
 let savedTimeWriteQueue = Promise.resolve();
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   const existing = await chrome.storage.local.get([
     'settings',
     'presets',
@@ -128,9 +128,23 @@ chrome.runtime.onInstalled.addListener(async () => {
     'totalTimeSavedSec',
     'timeSavedSince',
     'savedTimeByDay',
+    'dismissedUpdateNoticeVersion',
   ]);
   const nextPayload = {};
   const prevSchemaVersion = (existing.settings && existing.settings.settingsSchemaVersion) || 1;
+  const manifestVersion =
+    (chrome.runtime && typeof chrome.runtime.getManifest === 'function' && chrome.runtime.getManifest().version) ||
+    "1.8.0";
+  const installReason = details && details.reason ? details.reason : '';
+
+  if (installReason === 'update' && manifestVersion) {
+    if (existing.dismissedUpdateNoticeVersion !== manifestVersion) {
+      nextPayload.pendingUpdateNoticeVersion = manifestVersion;
+    }
+  } else if (installReason === 'install' && manifestVersion) {
+    nextPayload.dismissedUpdateNoticeVersion = manifestVersion;
+    await chrome.storage.local.remove('pendingUpdateNoticeVersion').catch(() => {});
+  }
 
   if (!existing.settings) {
     const cleanInitialSettings = { ...INITIAL_STATE.settings };

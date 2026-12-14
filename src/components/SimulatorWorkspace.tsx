@@ -41,6 +41,9 @@ interface SimulatorWorkspaceProps {
   logs: ExtensionEventLog[];
   totalTimeSavedSec?: number;
   savedTimeByDay?: SavedTimeByDay;
+  pendingUpdateNotice?: string | null;
+  onDismissUpdateNotice?: (sourceLabel?: string) => void;
+  onSimulateUpdateNotice?: () => void;
   onAddTimeSaved?: (delta: number) => void;
   onUpdateSettings: (patch: Partial<ExtensionSettings>) => void;
   onSaveChannelRule: (
@@ -286,6 +289,9 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   logs,
   totalTimeSavedSec,
   savedTimeByDay,
+  pendingUpdateNotice,
+  onDismissUpdateNotice,
+  onSimulateUpdateNotice,
   onAddTimeSaved,
   onUpdateSettings,
   onSaveChannelRule,
@@ -2487,6 +2493,27 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => {
+              if (pendingUpdateNotice) {
+                onDismissUpdateNotice?.('Workbench toolbar');
+              } else {
+                onSimulateUpdateNotice?.();
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              pendingUpdateNotice
+                ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200 hover:bg-emerald-500/25'
+                : 'text-slate-200 bg-[#111827] border-slate-700/90 hover:bg-slate-800'
+            }`}
+            title="Preview the one-time Chrome Web Store v1.8.0 update banner (Watch Bar) and What's New card (Toolbar Popup)"
+          >
+            {pendingUpdateNotice
+              ? `Hide v${pendingUpdateNotice} Update Notice`
+              : `Simulate v${EXTENSION_VERSION} Update`}
+          </button>
+
           {onNavigateToLayoutLab && (
             <button
               type="button"
@@ -3362,6 +3389,66 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
 
               {/* Simulated YouTube Dark Watch Metadata (#above-the-fold) */}
               <div className="p-5 sm:p-6 space-y-4">
+                {/* Hybrid Option 2: One-Time Dismissible v1.8.0 Update Notice above Watch Bar */}
+                {pendingUpdateNotice && settings.enabled && !unconvertedShortsActive && (
+                  <div
+                    role="status"
+                    aria-label={`Cadence updated to v${pendingUpdateNotice}`}
+                    className="relative overflow-hidden flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-[#0B0F19] border border-slate-700/90 shadow-[0_6px_18px_rgba(0,0,0,0.4)]"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-0 left-0 right-0 h-[2px] pointer-events-none"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, #dc2626 0%, rgba(220, 38, 38, 0.7) 42%, rgba(220, 38, 38, 0.14) 78%, rgba(220, 38, 38, 0) 100%)',
+                      }}
+                    />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CadenceEmblem className="w-4 h-4 shrink-0" />
+                      <p className="text-xs text-slate-300 truncate">
+                        <span className="font-semibold text-slate-100">
+                          Cadence updated to v{pendingUpdateNotice}
+                        </span>
+                        <span className="text-slate-500 mx-1.5" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-slate-400">
+                          Collapsible Watch Bar, Theater Mode Options, 1-Click Watch Later Removal &amp; Time Saved Charts.
+                        </span>
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDismissUpdateNotice?.('Watch Bar update notice');
+                          onNavigateToRules();
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-rose-400/75 bg-slate-800/90 hover:bg-slate-700 text-rose-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        See Options
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDismissUpdateNotice?.('Watch Bar update notice')}
+                        className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Got it
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDismissUpdateNotice?.('Watch Bar update notice')}
+                        aria-label="Dismiss update notice"
+                        title="Dismiss"
+                        className="p-1 text-slate-400 hover:text-slate-100 rounded transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* v1.4.0 / v1.8.0 Collapsible Watch Control Deck Mounted Above #title */}
                 {settings.enabled && settings.showInPageControlBar && !unconvertedShortsActive && (
                   <div
@@ -4642,6 +4729,16 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                   <span aria-hidden="true">☕</span>
                   <span className="sr-only">Buy Me a Coffee</span>
                 </a>
+                {pendingUpdateNotice && (
+                  <>
+                    <span className="text-[10px] font-bold tracking-[0.06em] uppercase text-rose-400">
+                      NEW
+                    </span>
+                    <span className="text-slate-600 text-[11px]" aria-hidden="true">
+                      ·
+                    </span>
+                  </>
+                )}
                 <span className="text-[11px] font-mono font-semibold tabular-nums text-slate-400">
                   v{EXTENSION_VERSION}
                 </span>
@@ -4649,6 +4746,71 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
             </div>
 
             <div className="p-4 space-y-3">
+              {/* Hybrid Option 1: Dismissible "What's New" Update Card in Toolbar Popup */}
+              {pendingUpdateNotice && (
+                <div className="relative overflow-hidden rounded-lg border border-slate-700/90 bg-[#111827] px-3 py-2.5 space-y-2">
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-0 left-0 right-0 h-[2px] pointer-events-none"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #dc2626 0%, rgba(220, 38, 38, 0.72) 50%, rgba(220, 38, 38, 0) 100%)',
+                    }}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-100 tabular-nums">
+                      What&apos;s New in v{pendingUpdateNotice}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDismissUpdateNotice?.('Toolbar Popup')}
+                      aria-label={`Dismiss What's New in v${pendingUpdateNotice}`}
+                      title="Dismiss"
+                      className="p-0.5 text-slate-400 hover:text-slate-100 rounded transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <ul className="space-y-1.5 text-[11px] text-slate-300 leading-relaxed list-disc pl-4 marker:text-slate-500">
+                    <li>
+                      <strong className="font-semibold text-slate-100">Collapsible Watch Bar:</strong>{' '}
+                      Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.
+                    </li>
+                    <li>
+                      <strong className="font-semibold text-slate-100">Theater Mode Options:</strong>{' '}
+                      Automatically open videos in Theater Mode (Off · Shorts Only · Always).
+                    </li>
+                    <li>
+                      <strong className="font-semibold text-slate-100">1-Click Watch Later Removal:</strong>{' '}
+                      Remove watched videos right from the End-of-Video bar when detected in Watch Later.
+                    </li>
+                    <li>
+                      <strong className="font-semibold text-slate-100">Time Saved Charts:</strong>{' '}
+                      Track your lifetime hours saved alongside new weekly and monthly breakdowns.
+                    </li>
+                  </ul>
+                  <div className="flex items-center justify-end gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onDismissUpdateNotice?.('Toolbar Popup')}
+                      className="px-2.5 py-1 text-[11px] font-medium rounded border border-slate-700 bg-[#0B0F19] hover:bg-slate-800 text-slate-300 hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDismissUpdateNotice?.('Toolbar Popup');
+                        onNavigateToRules();
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-semibold rounded border border-rose-400/75 bg-slate-800/90 hover:bg-slate-700 text-rose-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Explore in Options
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Now Playing Bordered Box with Semantic Speed Colors */}
               {(() => {
                 const isOverrideState = !isAdPlaying && sessionOverrideSpeed !== null;

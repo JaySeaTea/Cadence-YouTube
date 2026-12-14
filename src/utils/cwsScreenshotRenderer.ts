@@ -32,66 +32,66 @@ export const CWS_SLIDE_SPECS: CwsSlideSpec[] = [
     id: 'slide-1-watch-deck',
     slideNumber: '01',
     filename: '01-cadence-channel-speed-deck-1280x800.png',
-    imageUrl: '/assets/aistudio/Zoomed_Channel_Rule_Active_03536fe2.png',
+    imageUrl: '/assets/aistudio/Cadence_v1.8.0_-_Screenshot_1_8ccd9173.png',
     layout: 'wide',
     eyebrow: 'AUTOMATIC PER-CHANNEL PLAYBACK SPEED',
     headline: 'Every YouTube Channel, Automatically at Your Speed',
     subtitle:
-      'Applies saved channel rules on load, calculates real wall-clock time saved, and adds 10s / 30s / 60s skip capsules.',
+      'Applies saved channel rules on load, tracks real time saved, and adds 10s / 30s / 60s skip capsules.',
     highlights: [
       {
         srcX: 8,
-        srcY: 378,
+        srcY: 156,
         srcW: 1585,
-        srcH: 118,
+        srcH: 133,
         color: '#EF4444',
         glowColor: 'rgba(239, 68, 68, 0.38)',
-        badgeText: 'Full-Width Cadence Watch Deck',
+        badgeText: 'Expanded Cadence Watch Bar',
         badgeAlign: 'top-right',
       },
     ],
     callouts: [
       { label: 'Channel Rule · 1.75× Auto-Applied', accent: 'red' },
-      { label: 'Saves 29s Wall-Clock Telemetry', accent: 'emerald' },
-      { label: '10s / 30s / 60s Instant Skip & Replay', accent: 'red' },
+      { label: 'Saves 25m 05s · Daily Counter', accent: 'emerald' },
+      { label: '10s / 30s / 60s Skip & Fine Stepper', accent: 'red' },
     ],
   },
   {
     id: 'slide-2-popup',
     slideNumber: '02',
     filename: '02-cadence-toolbar-popup-1280x800.png',
-    imageUrl: '/assets/aistudio/Cadence_Extension_Popup_e0743e90.png',
+    imageUrl: '/assets/aistudio/Cadence_v1.8.0_-_Screenshot_2_45a8f2ad.png',
     layout: 'split-popup',
     eyebrow: 'PINNED CHROME TOOLBAR POPUP',
-    headline: 'One-Click Channel Rules & Global Toggles',
+    headline: 'One-Click Channel Rules, Theater Mode & Toggles',
     subtitle:
-      'Switch category profiles, fine-tune in 0.05× steps, convert Shorts to the standard player, and toggle playlist guards.',
-    // Privacy-safe crop: keeps pinned 1.75x Chrome badge + full popup while excluding personal YouTube avatar on far right
-    crop: { x: 162, y: 40, w: 493, h: 716 },
+      'Switch category profiles, fine-tune in 0.05× steps, enable Default Theater Mode, and guard Watch Later playlists.',
+    // Clean crop framing the pinned 1.5x badge + full popup while trimming left/right browser edge artifacts
+    crop: { x: 31, y: 10, w: 456, h: 721 },
     highlights: [
       {
-        srcX: 604,
-        srcY: 46,
-        srcW: 48,
-        srcH: 48,
+        srcX: 445,
+        srcY: 16,
+        srcW: 40,
+        srcH: 42,
         color: '#EF4444',
         glowColor: 'rgba(239, 68, 68, 0.45)',
       },
     ],
     callouts: [
       {
-        label: 'Category Presets & 0.05× Fine Stepper',
-        detail: 'Assign Music (1.0×), Educational (1.5×), Podcast (2.0×), or custom speeds.',
+        label: 'Category Profiles & 0.05× Fine Stepper',
+        detail: 'Assign Music (1.0×), Educational (1.5×), Podcast (2.0×), or custom rules.',
         accent: 'red',
       },
       {
-        label: 'Shorts → Standard Watch Player',
-        detail: 'Redirects /shorts/ to full timeline controls without back-button loops.',
+        label: 'Default Theater Mode & Shorts Player',
+        detail: 'Auto-expand videos to Theater Mode and redirect /shorts/ to full playback.',
         accent: 'emerald',
       },
       {
         label: 'Live Speed Badge in Toolbar',
-        detail: 'Always see the active playback multiplier at a glance (1.75x).',
+        detail: 'Always see your active channel multiplier at a glance (1.5x).',
         accent: 'amber',
       },
     ],
@@ -100,94 +100,94 @@ export const CWS_SLIDE_SPECS: CwsSlideSpec[] = [
     id: 'slide-3-playlist-stop',
     slideNumber: '03',
     filename: '03-cadence-playlist-hard-stop-1280x800.png',
-    imageUrl: '/assets/aistudio/End_of_Video_Stop_in_Playlist_2de23529.png',
+    imageUrl: '/assets/aistudio/Cadence_v1.8.0_-_Screenshot_3_c5447f8c.png',
     layout: 'wide',
-    eyebrow: 'PLAYLIST & WATCH LATER GUARD',
-    headline: 'Stop Forced Auto-Advance at the End of Any Video',
+    eyebrow: 'PLAYLIST, WATCH LATER & COMPACT MODE',
+    headline: 'Stop Forced Auto-Advance & Clean Up Watch Later',
     subtitle:
-      'Holds cleanly when a video finishes—even inside Watch Later (list=WL) and multi-part course playlists.',
+      'Holds cleanly on end cards, removes finished videos from Watch Later in one click, and stays sharp at half-width.',
     highlights: [
       {
-        srcX: 30,
-        srcY: 274,
-        srcW: 1528,
-        srcH: 96,
+        srcX: 44,
+        srcY: 25,
+        srcW: 1035,
+        srcH: 73,
         color: '#EF4444',
         glowColor: 'rgba(239, 68, 68, 0.42)',
-        badgeText: 'Auto-Advance Blocked — Advance Only When Ready',
+        badgeText: 'End Cards Blocked · 1-Click Watch Later Removal',
         badgeAlign: 'top-left',
       },
     ],
     callouts: [
-      { label: 'Works in Playlists & Watch Later', accent: 'emerald' },
-      { label: 'Blocks Up Next Countdown', accent: 'red' },
-      { label: '1-Click Replay or Play Next', accent: 'red' },
+      { label: '1-Click Remove from Watch Later', accent: 'emerald' },
+      { label: 'Blocks Autoplay & End-Card Countdown', accent: 'red' },
+      { label: 'Compact Half-Width Watch Bar', accent: 'amber' },
     ],
   },
   {
     id: 'slide-4-live-dvr',
     slideNumber: '04',
     filename: '04-cadence-live-stream-dvr-1280x800.png',
-    imageUrl: '/assets/aistudio/Cadence_-_Live_stream_DVR_d54d2a6f.png',
+    imageUrl: '/assets/aistudio/Cadence_v1.8.0_-_Screenshot_4_4c4e30a0.png',
     layout: 'wide',
-    eyebrow: 'LIVE STREAM DVR TELEMETRY',
+    eyebrow: 'LIVE STREAM DVR & COLLAPSED WATCH BAR',
     headline: 'Smart Live Stream Catch-Up & Real-Time Buffer Tracking',
     subtitle:
-      'Rewind any DVR live broadcast to unlock accelerated catch-up speeds with a live countdown to the broadcast edge.',
+      'Rewind any DVR live stream to unlock accelerated catch-up with anchored controls and live-edge ETA.',
     highlights: [
       {
-        srcX: 8,
-        srcY: 282,
-        srcW: 1580,
-        srcH: 117,
+        srcX: 5,
+        srcY: 158,
+        srcW: 1582,
+        srcH: 49,
         color: '#F59E0B',
         glowColor: 'rgba(245, 158, 11, 0.38)',
-        badgeText: '-12m Behind Live · Catch-Up in 16m @ 1.75×',
+        badgeText: 'Streaming · -58s Behind Live · Live in 2m @ 1.5×',
         badgeAlign: 'top-left',
       },
     ],
     callouts: [
-      { label: 'Live Offset & Catch-Up Countdown', accent: 'amber' },
-      { label: 'Auto-Locks at 1.0× Live Edge', accent: 'emerald' },
-      { label: 'Non-DVR Stream Warning Notice', accent: 'red' },
+      { label: '-58s Behind Live · Live in 2m ETA', accent: 'amber' },
+      { label: 'Saved 2m (DVR) & 1.0× Live Lock', accent: 'emerald' },
+      { label: 'Anchored Controls Stay Put on Click', accent: 'red' },
     ],
   },
   {
     id: 'slide-5-options',
     slideNumber: '05',
     filename: '05-cadence-options-dashboard-1280x800.png',
-    imageUrl: '/assets/aistudio/Screenshot_2026-12-05_10.53.15_AM_5eb5645d.png',
+    imageUrl: '/assets/aistudio/Cadence_v1.8.0_-_Screenshot_5_d457541f.png',
     layout: 'split-options',
     eyebrow: 'SAVED TIME ANALYTICS & LOCAL CONTROL',
     headline: 'Saved Time History, Channel Rules & JSON Backups',
     subtitle:
-      'Inspect lifetime, weekly, and streak time-saved analytics alongside category profiles and per-channel rules—stored 100% locally.',
+      'Track lifetime, weekly, monthly, and streak analytics, customize readout displays, and back up rules locally.',
     highlights: [
       {
-        srcX: 8,
-        srcY: 320,
-        srcW: 1040,
-        srcH: 695,
+        srcX: 11,
+        srcY: 325,
+        srcW: 1044,
+        srcH: 688,
         color: '#34D399',
         glowColor: 'rgba(52, 211, 153, 0.36)',
-        badgeText: 'Panel 02 · Saved Time History & Readouts',
+        badgeText: 'Panel 02 · Lifetime Time Saved & Readouts',
         badgeAlign: 'top-right',
       },
     ],
     callouts: [
       {
-        label: 'Lifetime, Weekly & Streak Analytics',
-        detail: 'View daily and monthly bar charts and choose Bar & Popup readout modes.',
+        label: 'Lifetime, Weekly & Monthly Analytics',
+        detail: 'Compare daily, weekly, monthly, and all-time charts with Bar & Popup readouts.',
         accent: 'emerald',
       },
       {
-        label: 'Category Profiles & Saved Rules',
-        detail: 'Update Educational or Podcast presets once to sync every linked channel.',
+        label: 'Unified Category Speed Inputs',
+        detail: 'Edit Music, Educational, Podcast, and Unlisted defaults to sync linked channels.',
         accent: 'red',
       },
       {
         label: '100% Local & Portable JSON Backup',
-        detail: 'Import or export your setup anytime—stored locally with zero tracking.',
+        detail: 'Import, export, or reset settings anytime while preserving saved channel rules.',
         accent: 'amber',
       },
     ],
@@ -928,7 +928,8 @@ export async function renderCwsMarqueePromoTileToCanvas(
   if (!ctx) return;
 
   await ensurePromoFontsReady();
-  const img = await loadPromoImage('/assets/aistudio/Zoomed_Channel_Rule_Active_03536fe2.png');
+  const marqueeSpec = CWS_SLIDE_SPECS[0];
+  const img = await loadPromoImage(marqueeSpec.imageUrl);
 
   drawCwsCanvasBackdrop(ctx, width, height, 980, 280);
   drawTopRedAccentLine(ctx, width, 3);
@@ -953,7 +954,7 @@ export async function renderCwsMarqueePromoTileToCanvas(
     false
   );
 
-  // Large v1.7+ 45%-Progress Badge + Cadence Title + Italic Uppercase Tagline
+  // Large v1.8+ 45%-Progress Badge + Cadence Title + Italic Uppercase Tagline
   ctx.save();
   const badgeSize = 68;
   const badgeY = 104;
@@ -999,7 +1000,7 @@ export async function renderCwsMarqueePromoTileToCanvas(
   const features: Array<{ label: string; tag: string; dot: string }> = [
     { label: 'Per-Channel Speed Rules', tag: '0.25× – 4.0×', dot: '#EF4444' },
     { label: 'Saved Time & Daily Analytics', tag: 'Total & Daily', dot: '#34D399' },
-    { label: 'Playlist Stop & Shorts Player', tag: 'list=WL Guard', dot: '#F59E0B' },
+    { label: 'Playlist Stop & Watch Later Cleanup', tag: 'WL & Theater', dot: '#F59E0B' },
   ];
 
   let rowY = 326;
@@ -1075,7 +1076,6 @@ export async function renderCwsMarqueePromoTileToCanvas(
   ctx.restore();
 
   if (showAnnotations) {
-    const marqueeSpec = CWS_SLIDE_SPECS[0];
     drawHighlightsOverImage(
       ctx,
       marqueeSpec,

@@ -4,12 +4,14 @@ All notable changes to **Cadence — YouTube Speed Controller & Autoplay Stop** 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.8.0] - 2026-12-12
+## [1.8.0] - 2026-12-13
 
 ### Added
 - **Collapsible Watch Bar with Compact `~95px` Expanded Mode**: Added a collapse/expand toggle chevron directly in Row 1 of the below-video Watch Bar (`watchBarCollapsed`, synced across tabs via `chrome.storage.local`) and tightened vertical spacing (`~95px` expanded height) so both collapsed and expanded states stay cleanly above the fold on standard desktop viewports.
-- **Default Theater Mode in Extension Toolbar Popup**: Promoted **Default Theater Mode** (`Off` / `Shorts Only` / `Always`) into the Extension Toolbar Popup right below the reordered quick toggles (**Stop Playback After Video Ends**, **Disable Video Previews**, **Convert Shorts to Standard Player**), accompanied by non-shifting floating confirmation toasts along the top header seam of the Popup and at the bottom-right of the Options page.
+- **Default Theater Mode Options in Extension Toolbar Popup**: Promoted **Default Theater Mode** (`Off` / `Shorts Only` / `Always`) into the Extension Toolbar Popup right below the reordered quick toggles (**Stop Playback After Video Ends**, **Disable Video Previews**, **Convert Shorts to Standard Player**), accompanied by non-shifting floating confirmation toasts along the top header seam of the Popup and at the bottom-right of the Options page.
 - **Watch Bar Saved-Time Analytics Deep-Link**: Unified the below-video Watch Bar's global saved-time readout (`Saved Xm today` / `Saved Xh Ym`) as a clickable link matching the Toolbar Popup footer—opening the Cadence Options page directly with **Panel `02` (`Lifetime Time Saved`)** expanded.
+- **Hybrid One-Time Update Notification (`background.js` + Watch Bar + Toolbar Popup)**: Detects Chrome/Firefox background extension updates (`chrome.runtime.onInstalled` with `reason === "update"`), surfacing a sleek dismissible **`Cadence updated to v1.8.0`** banner directly above `#cadence-watch-bar` alongside a **`NEW ·`** header indicator and **`What's New in v1.8.0`** card in the Toolbar Popup—with instant synchronized dismissal across all open tabs and zero added manifest permissions.
+- **Updated Chrome Web Store Promotional Assets**: Refreshed the CWS Screenshot Studio (`01`–`05`) and Marquee Promo Tile (`1400×560`) using updated `v1.8.0` extension captures showcasing collapsible Watch Bar layouts, Live DVR catch-up, Watch Later End-of-Video removal, Default Theater Mode options, and Panel `02` Time Saved charts.
 
 ### Changed
 - **Unified Visual Hierarchy, Active Borders & Tabular Typography**:

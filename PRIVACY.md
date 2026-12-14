@@ -2,7 +2,7 @@
 
 **Extension Name:** Cadence — YouTube Speed Controller & Autoplay Stop  
 **Effective Date:** October 31, 2026  
-**Last Updated:** December 12, 2026  
+**Last Updated:** December 13, 2026  
 
 ---
 
@@ -17,10 +17,11 @@ Every setting, category speed profile, and YouTube channel speed rule you config
 
 To perform its single purpose—controlling YouTube playback speeds per channel, providing a below-video control bar, converting YouTube Shorts URLs to the standard watch player, and stopping automatic playlist progression at the end of videos—Cadence stores only the following configuration data in **`chrome.storage.local`** on your device:
 
-- **Extension Preferences (`settings`)**: Boolean toggles, display modes, and numeric defaults you choose in the extension popup or options page (such as per-channel speed activation, end-of-video stop behavior, collapsible watch toolbar state, Shorts-to-Watch conversion, Default Theater Mode, saved-time readout modes, and Unlisted Channel Default speed).
+- **Extension Preferences (`settings`)**: Boolean toggles, display modes, and numeric defaults you choose in the extension popup or options page (such as per-channel speed activation, end-of-video stop behavior, collapsible watch toolbar state, Shorts-to-Watch conversion, Default Theater Mode options, saved-time readout modes, and Unlisted Channel Default speed).
 - **Category Speed Profiles (`presets`)**: Numeric speed multipliers for reusable categories (e.g., *Music & Performance `1.0×`*, *Educational & Explainer `1.5×`*, *Podcast & Lecture `2.0×`*).
 - **Saved Channel Speed Rules (`rules`)**: YouTube channel names, `@handles`, channel IDs, and playback speed preferences for channels where you explicitly click **Save Rule** in the Watch Bar, Popup, or Options page.
 - **Local Saved-Time Analytics (`totalTimeSavedSec`, `savedTimeByDay`, `timeSavedSince`)**: Aggregate seconds saved and local calendar-day totals (`YYYY-MM-DD`) computed strictly on-device from accelerated playback, resettable at any time via **Reset Counter** in Options Panel `02`.
+- **Update Notice State (`pendingUpdateNoticeVersion`, `dismissedUpdateNoticeVersion`)**: Tracks whether the one-time local "What's New" release banner for the installed version has been dismissed so it does not reappear across tabs.
 
 ### User-Initiated Local Backups & Reset
 The Options page footer includes **Import JSON**, **Backup JSON**, and **Reset to Default Settings** buttons. Exporting creates a `.json` file directly in your local Downloads folder; importing reads a `.json` file you explicitly select from your computer. **Reset to Default Settings** restores default preferences and category profiles while preserving your Saved Channel Rules and Global Lifetime Saved Count. No data is ever uploaded to any server.

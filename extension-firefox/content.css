@@ -1,3 +1,184 @@
+.cadence-update-notice {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 2px 0 6px 0;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.04);
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.cadence-update-notice::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    #dc2626 0%,
+    rgba(220, 38, 38, 0.7) 42%,
+    rgba(220, 38, 38, 0.14) 78%,
+    rgba(220, 38, 38, 0) 100%
+  );
+  pointer-events: none;
+}
+
+html[dark] .cadence-update-notice {
+  background: #0b0f19;
+  border-color: rgba(51, 65, 85, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  color: #cbd5e1;
+}
+
+.cadence-update-notice-lead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cadence-update-notice-lead .cadence-brand-emblem {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.cadence-update-notice-copy {
+  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.cadence-update-notice-title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+html[dark] .cadence-update-notice-title {
+  color: #f1f5f9;
+}
+
+.cadence-update-notice-sep {
+  margin: 0 6px;
+  color: #64748b;
+}
+
+.cadence-update-notice-summary {
+  color: #475569;
+}
+
+html[dark] .cadence-update-notice-summary {
+  color: #94a3b8;
+}
+
+.cadence-update-notice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cadence-update-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: rgba(255, 255, 255, 0.85);
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.cadence-update-btn:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+html[dark] .cadence-update-btn {
+  border-color: #334155;
+  background: #111827;
+  color: #e2e8f0;
+}
+
+html[dark] .cadence-update-btn:hover {
+  background: #1e293b;
+  color: #ffffff;
+}
+
+.cadence-update-btn.is-primary {
+  border-color: rgba(225, 29, 72, 0.72);
+  background: rgba(255, 241, 242, 0.92);
+  color: #9f1239;
+  font-weight: 600;
+}
+
+.cadence-update-btn.is-primary:hover {
+  background: #ffe4e6;
+  border-color: #be123c;
+  color: #881337;
+}
+
+html[dark] .cadence-update-btn.is-primary {
+  border-color: rgba(251, 113, 133, 0.78);
+  background: rgba(30, 41, 59, 0.9);
+  color: #ffe4e6;
+}
+
+html[dark] .cadence-update-btn.is-primary:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: #fda4af;
+  color: #ffffff;
+}
+
+.cadence-update-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.cadence-update-close:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+html[dark] .cadence-update-close {
+  color: #94a3b8;
+}
+
+html[dark] .cadence-update-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
 .cadence-watch-bar {
   position: relative;
   overflow: hidden;
@@ -16,7 +197,8 @@
   color: #0f172a;
 }
 
-.cadence-watch-bar button {
+.cadence-watch-bar button,
+.cadence-update-notice button {
   box-sizing: border-box;
 }
 
