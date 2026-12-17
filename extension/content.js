@@ -111,22 +111,18 @@
           'ytd-thumbnail #mouseover-overlay, ' +
           'yt-thumbnail-view-model #mouseover-overlay, ' +
           'yt-thumbnail-hover-overlay-view-model, ' +
-          'ytd-browse[page-subtype="history"] ytd-moving-thumbnail-renderer, ' +
-          'ytd-browse[page-subtype="history"] yt-animated-thumbnail-view-model, ' +
-          'ytd-browse[page-subtype="history"] #mouseover-overlay, ' +
-          'ytd-browse[page-subtype="history"] ytd-video-preview, ' +
-          'ytd-browse[page-subtype="history"] #inline-preview-player, ' +
-          'ytd-browse[page-subtype="history"] #video-preview-container, ' +
+          'ytd-thumbnail img[src*="an_webp"], ' +
+          'yt-thumbnail-view-model img[src*="an_webp"], ' +
+          'yt-image img[src*="an_webp"], ' +
           'ytd-moving-thumbnail-renderer img[src*="an_webp"], ' +
           'yt-animated-thumbnail-view-model img[src*="an_webp"], ' +
           'yt-thumbnail-hover-overlay-view-model img[src*="an_webp"], ' +
           '#mouseover-overlay img[src*="an_webp"], ' +
-          '#secondary ytd-video-preview, ' +
-          '#secondary #inline-preview-player, ' +
-          '#secondary #video-preview-container, ' +
-          '#secondary ytd-moving-thumbnail-renderer, ' +
-          '#secondary yt-animated-thumbnail-view-model, ' +
-          '#secondary #mouseover-overlay { ' +
+          'ytd-rich-grid-media img[src*="an_webp"], ' +
+          'ytd-grid-video-renderer img[src*="an_webp"], ' +
+          'yt-lockup-view-model img[src*="an_webp"], ' +
+          'ytd-video-renderer img[src*="an_webp"], ' +
+          'ytd-compact-video-renderer img[src*="an_webp"] { ' +
           'display: none !important; ' +
           'pointer-events: none !important; ' +
           'opacity: 0 !important; ' +
