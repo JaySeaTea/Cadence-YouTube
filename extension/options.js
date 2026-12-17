@@ -1747,7 +1747,7 @@
   exportBtnEl.addEventListener('click', () => {
     const payload = JSON.stringify(
       {
-        version: manifestVersion || '1.8.0',
+        version: manifestVersion || '1.8.1',
         exportedAt: new Date().toISOString(),
         totalTimeSavedSec,
         timeSavedSince,
@@ -1763,7 +1763,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cadence-backup-v${manifestVersion || '1.8.0'}.json`;
+    a.download = `cadence-backup-v${manifestVersion || '1.8.1'}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();

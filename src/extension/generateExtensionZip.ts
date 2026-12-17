@@ -1074,6 +1074,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  function getCanonicalAnchorHrefState(anchor) {
+    if (!anchor) return null;
+    const rawHref = anchor.getAttribute('href') || '';
+    let origShortsHref = anchor.getAttribute('data-cadence-orig-shorts-href') || '';
+    const rewrittenHref = anchor.getAttribute('data-cadence-watch-href') || '';
+    if (rewrittenHref && rawHref && rawHref !== rewrittenHref) {
+      anchor.removeAttribute('data-cadence-orig-shorts-href');
+      anchor.removeAttribute('data-cadence-watch-href');
+      origShortsHref = '';
+    }
+    const isShortsUrl = rawHref.includes('/shorts/');
+    const effectiveShortsHref = origShortsHref || (isShortsUrl ? rawHref : '');
+    return {
+      rawHref,
+      origShortsHref,
+      effectiveShortsHref,
+      isShorts: Boolean(effectiveShortsHref),
+    };
+  }
+
   function syncShortsLinksInDom(force = false) {
     if (!hasReceivedConfig) return;
     const now = Date.now();
@@ -1081,24 +1101,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     lastShortsLinkSyncAt = now;
 
     if (shouldConvertShorts()) {
+      const taggedAnchors = document.querySelectorAll(
+        'a[data-cadence-watch-href], a[data-cadence-orig-shorts-href]'
+      );
+      for (const anchor of taggedAnchors) {
+        const currentHref = anchor.getAttribute('href') || '';
+        const rewrittenHref = anchor.getAttribute('data-cadence-watch-href') || '';
+        if (rewrittenHref && currentHref && currentHref !== rewrittenHref) {
+          anchor.removeAttribute('data-cadence-orig-shorts-href');
+          anchor.removeAttribute('data-cadence-watch-href');
+        }
+      }
       const shortsAnchors = document.querySelectorAll('a[href*="/shorts/"]');
       for (const anchor of shortsAnchors) {
         const currentHref = anchor.getAttribute('href') || '';
         const watchHref = buildWatchUrlFromShortsHref(currentHref);
         if (!watchHref) continue;
-        if (!anchor.hasAttribute('data-cadence-orig-shorts-href')) {
-          anchor.setAttribute('data-cadence-orig-shorts-href', currentHref);
-        }
+        anchor.setAttribute('data-cadence-orig-shorts-href', currentHref);
+        anchor.setAttribute('data-cadence-watch-href', watchHref);
         anchor.setAttribute('href', watchHref);
       }
     } else {
-      const rewrittenAnchors = document.querySelectorAll('a[data-cadence-orig-shorts-href]');
+      const rewrittenAnchors = document.querySelectorAll(
+        'a[data-cadence-orig-shorts-href], a[data-cadence-watch-href]'
+      );
       for (const anchor of rewrittenAnchors) {
-        const origHref = anchor.getAttribute('data-cadence-orig-shorts-href');
-        if (origHref) {
+        const currentHref = anchor.getAttribute('href') || '';
+        const rewrittenHref = anchor.getAttribute('data-cadence-watch-href') || '';
+        const origHref = anchor.getAttribute('data-cadence-orig-shorts-href') || '';
+        if (origHref && (!rewrittenHref || currentHref === rewrittenHref)) {
           anchor.setAttribute('href', origHref);
         }
         anchor.removeAttribute('data-cadence-orig-shorts-href');
+        anchor.removeAttribute('data-cadence-watch-href');
       }
     }
   }
@@ -1116,12 +1151,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       'a[href*="/watch"], a[href*="/shorts/"], a[data-cadence-orig-shorts-href]'
     );
     if (!watchAnchor) return null;
-    const rawHref = watchAnchor.getAttribute('href') || '';
-    const origShortsHref = watchAnchor.getAttribute('data-cadence-orig-shorts-href') || '';
+    const anchorState = getCanonicalAnchorHrefState(watchAnchor);
+    const rawHref = (anchorState && anchorState.rawHref) || '';
+    const effectiveShortsHref = (anchorState && anchorState.effectiveShortsHref) || '';
     const videoId =
       parseVideoIdFromHref(rawHref) ||
       parseShortsIdFromHref(rawHref) ||
-      parseShortsIdFromHref(origShortsHref);
+      parseShortsIdFromHref(effectiveShortsHref);
     if (!videoId) return null;
 
     const card = target.closest(
@@ -1227,13 +1263,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       );
     }
     if (!anchor) return null;
-    const rawHref = anchor.getAttribute('href') || '';
-    const origShortsHref = anchor.getAttribute('data-cadence-orig-shorts-href') || '';
-    const effectiveRaw = origShortsHref || rawHref;
-    if (!effectiveRaw) return null;
+    const anchorState = getCanonicalAnchorHrefState(anchor);
+    const rawHref = (anchorState && anchorState.rawHref) || '';
+    const effectiveShortsHref = (anchorState && anchorState.effectiveShortsHref) || '';
+    if (!rawHref && !effectiveShortsHref) return null;
     let destUrl = '';
-    if (shouldConvertShorts() && (effectiveRaw.includes('/shorts/') || origShortsHref)) {
-      destUrl = buildWatchUrlFromShortsHref(effectiveRaw) || '';
+    if (shouldConvertShorts() && effectiveShortsHref) {
+      destUrl = buildWatchUrlFromShortsHref(effectiveShortsHref) || '';
     }
     if (!destUrl && rawHref) {
       try {
@@ -1443,10 +1479,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           'a[data-cadence-orig-shorts-href], a[href*="/shorts/"]'
         );
         if (shortsAnchor) {
-          const rawShortsHref =
-            shortsAnchor.getAttribute('data-cadence-orig-shorts-href') ||
-            shortsAnchor.getAttribute('href') ||
-            '';
+          const shortsState = getCanonicalAnchorHrefState(shortsAnchor);
+          const rawShortsHref = (shortsState && shortsState.effectiveShortsHref) || '';
           const convertedWatchUrl = buildWatchUrlFromShortsHref(rawShortsHref);
           if (convertedWatchUrl) {
             e.preventDefault();
@@ -5664,6 +5698,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
   }
 
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   const WARNING_ICON_SVG =
     '<svg class="cadence-toast-warn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
     '<path d="M8 2.25L14.25 13.25H1.75L8 2.25Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
@@ -8047,11 +8090,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
-    const safeVersion = String(version)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    const safeVersion = escapeHtml(version);
     const notice = document.createElement('div');
     notice.id = 'cadence-update-notice';
     notice.className = 'cadence-update-notice';
@@ -8065,7 +8104,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         <p class="cadence-update-notice-copy">
           <strong class="cadence-update-notice-title">Cadence updated to v\${safeVersion}</strong>
           <span class="cadence-update-notice-sep" aria-hidden="true">·</span>
-          <span class="cadence-update-notice-summary">Collapsible Watch Bar, Theater Mode Options, 1-Click Watch Later Removal &amp; Time Saved Charts.</span>
+          <span class="cadence-update-notice-summary">Thumbnail preview click &amp; Shorts link fixes, plus Collapsible Watch Bar, Theater Mode &amp; Charts.</span>
         </p>
       </div>
       <div class="cadence-update-notice-actions">
@@ -8223,12 +8262,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? 'is-rule'
             : 'is-default';
 
+    const safeChannelTitle = escapeHtml(currentChannel.channelName || 'this channel');
+    const safeShortChannelTitle = escapeHtml(currentChannel.channelName || 'channel');
+    const safeTooltip = escapeHtml(tooltip);
+    const safeModePrefix = escapeHtml(modePrefix);
+    const safeShortModePrefix = escapeHtml(shortModePrefix);
+
     let ruleSlotHtml = '';
     if (!matchedRule) {
       const saveTargetRate = adActive ? baselineSpeed : effectiveSpeed;
       ruleSlotHtml = \`
         <span class="cadence-rule-status">No rule</span>
-        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Save \${formatDisplaySpeed(saveTargetRate)}× Rule for \${currentChannel.channelName || 'this channel'}\`}">
+        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Save \${formatDisplaySpeed(saveTargetRate)}× Rule for \${safeChannelTitle}\`}">
           <span class="cadence-rule-plus" aria-hidden="true">+</span>
           <span>Save \${formatDisplaySpeed(saveTargetRate)}× Rule</span>
         </button>
@@ -8236,14 +8281,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } else if (isSessionActive && !adActive) {
       ruleSlotHtml = \`
         <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">\${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
-        <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="\${\`Update \${currentChannel.channelName || 'channel'} Rule (\${formatDisplaySpeed(ruleResolvedSpeed)}× → \${formatDisplaySpeed(effectiveSpeed)}×)\`}">
+        <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="\${\`Update \${safeShortChannelTitle} Rule (\${formatDisplaySpeed(ruleResolvedSpeed)}× → \${formatDisplaySpeed(effectiveSpeed)}×)\`}">
           <span>Update → \${formatDisplaySpeed(effectiveSpeed)}×</span>
         </button>
       \`;
     } else {
       ruleSlotHtml = \`
         <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">\${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
-        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Remove \${currentChannel.channelName || 'channel'} Channel Rule\`}">
+        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear\${adActive ? ' is-ad-blocked' : ''}"\${adActive ? ' aria-disabled="true"' : ''} title="\${adActive ? adBlockedTooltip : \`Remove \${safeShortChannelTitle} Channel Rule\`}">
           <span>Clear</span>
           <span class="cadence-rule-clear-x" aria-hidden="true">×</span>
         </button>
@@ -8299,10 +8344,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         <div class="cadence-row-compact">
           <div class="cadence-compact-left">
-            <span class="cadence-source-readout \${sourceToneClass}" title="\${tooltip}">
+            <span class="cadence-source-readout \${sourceToneClass}" title="\${safeTooltip}">
               <span class="cadence-source-label">
-                <span class="cadence-source-full">\${modePrefix}</span>
-                <span class="cadence-source-short">\${shortModePrefix}</span>
+                <span class="cadence-source-full">\${safeModePrefix}</span>
+                <span class="cadence-source-short">\${safeShortModePrefix}</span>
               </span>
               <span class="cadence-source-sep" aria-hidden="true">·</span>
               <span class="cadence-rate-grid">
@@ -8365,8 +8410,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       <div class="cadence-row-top">
         <div class="cadence-row-top-left">
-          <span class="cadence-source-readout \${sourceToneClass}" title="\${tooltip}">
-            <span class="cadence-source-label">\${modePrefix}</span>
+          <span class="cadence-source-readout \${sourceToneClass}" title="\${safeTooltip}">
+            <span class="cadence-source-label">\${safeModePrefix}</span>
             <span class="cadence-source-sep" aria-hidden="true">·</span>
             <span class="cadence-rate-grid">
               <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
@@ -12296,10 +12341,10 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
           </button>
         </div>
         <ul class="update-card-list">
+          <li><strong>Thumbnail &amp; Shorts Fixes (v1.8.1):</strong> Fixed thumbnail clicks with Disable Video Previews, globalized preview blocking, &amp; fixed recycled Shorts links.</li>
           <li><strong>Collapsible Watch Bar:</strong> Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.</li>
           <li><strong>Theater Mode Options:</strong> Automatically open videos in Theater Mode (Off · Shorts Only · Always).</li>
-          <li><strong>1-Click Watch Later Removal:</strong> Remove watched videos right from the End-of-Video bar when detected in Watch Later.</li>
-          <li><strong>Time Saved Charts:</strong> Track your lifetime hours saved alongside new weekly and monthly breakdowns.</li>
+          <li><strong>1-Click Watch Later Removal &amp; Charts:</strong> Remove finished videos from Watch Later and track weekly/monthly saved time.</li>
         </ul>
         <div class="update-card-actions">
           <button type="button" class="update-card-btn" id="popup-update-dismiss">Dismiss</button>

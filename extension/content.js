@@ -85,7 +85,7 @@
     videoId: null,
     status: 'idle',
   };
-  const CADENCE_EXT_VERSION = "1.8.0";
+  const CADENCE_EXT_VERSION = "1.8.1";
   let debugHudEnabled = false;
   try {
     debugHudEnabled = sessionStorage.getItem('cadence_debug_hud') === '1';
@@ -138,6 +138,15 @@
     } else if (style) {
       style.remove();
     }
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   const WARNING_ICON_SVG =
@@ -2523,11 +2532,7 @@
       return;
     }
 
-    const safeVersion = String(version)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    const safeVersion = escapeHtml(version);
     const notice = document.createElement('div');
     notice.id = 'cadence-update-notice';
     notice.className = 'cadence-update-notice';
@@ -2541,7 +2546,7 @@
         <p class="cadence-update-notice-copy">
           <strong class="cadence-update-notice-title">Cadence updated to v${safeVersion}</strong>
           <span class="cadence-update-notice-sep" aria-hidden="true">·</span>
-          <span class="cadence-update-notice-summary">Collapsible Watch Bar, Theater Mode Options, 1-Click Watch Later Removal &amp; Time Saved Charts.</span>
+          <span class="cadence-update-notice-summary">Thumbnail preview click &amp; Shorts link fixes, plus Collapsible Watch Bar, Theater Mode &amp; Charts.</span>
         </p>
       </div>
       <div class="cadence-update-notice-actions">
@@ -2699,12 +2704,18 @@
             ? 'is-rule'
             : 'is-default';
 
+    const safeChannelTitle = escapeHtml(currentChannel.channelName || 'this channel');
+    const safeShortChannelTitle = escapeHtml(currentChannel.channelName || 'channel');
+    const safeTooltip = escapeHtml(tooltip);
+    const safeModePrefix = escapeHtml(modePrefix);
+    const safeShortModePrefix = escapeHtml(shortModePrefix);
+
     let ruleSlotHtml = '';
     if (!matchedRule) {
       const saveTargetRate = adActive ? baselineSpeed : effectiveSpeed;
       ruleSlotHtml = `
         <span class="cadence-rule-status">No rule</span>
-        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Save ${formatDisplaySpeed(saveTargetRate)}× Rule for ${currentChannel.channelName || 'this channel'}`}">
+        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Save ${formatDisplaySpeed(saveTargetRate)}× Rule for ${safeChannelTitle}`}">
           <span class="cadence-rule-plus" aria-hidden="true">+</span>
           <span>Save ${formatDisplaySpeed(saveTargetRate)}× Rule</span>
         </button>
@@ -2712,14 +2723,14 @@
     } else if (isSessionActive && !adActive) {
       ruleSlotHtml = `
         <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
-        <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="${`Update ${currentChannel.channelName || 'channel'} Rule (${formatDisplaySpeed(ruleResolvedSpeed)}× → ${formatDisplaySpeed(effectiveSpeed)}×)`}">
+        <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="${`Update ${safeShortChannelTitle} Rule (${formatDisplaySpeed(ruleResolvedSpeed)}× → ${formatDisplaySpeed(effectiveSpeed)}×)`}">
           <span>Update → ${formatDisplaySpeed(effectiveSpeed)}×</span>
         </button>
       `;
     } else {
       ruleSlotHtml = `
         <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
-        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Remove ${currentChannel.channelName || 'channel'} Channel Rule`}">
+        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Remove ${safeShortChannelTitle} Channel Rule`}">
           <span>Clear</span>
           <span class="cadence-rule-clear-x" aria-hidden="true">×</span>
         </button>
@@ -2775,10 +2786,10 @@
 
         <div class="cadence-row-compact">
           <div class="cadence-compact-left">
-            <span class="cadence-source-readout ${sourceToneClass}" title="${tooltip}">
+            <span class="cadence-source-readout ${sourceToneClass}" title="${safeTooltip}">
               <span class="cadence-source-label">
-                <span class="cadence-source-full">${modePrefix}</span>
-                <span class="cadence-source-short">${shortModePrefix}</span>
+                <span class="cadence-source-full">${safeModePrefix}</span>
+                <span class="cadence-source-short">${safeShortModePrefix}</span>
               </span>
               <span class="cadence-source-sep" aria-hidden="true">·</span>
               <span class="cadence-rate-grid">
@@ -2841,8 +2852,8 @@
 
       <div class="cadence-row-top">
         <div class="cadence-row-top-left">
-          <span class="cadence-source-readout ${sourceToneClass}" title="${tooltip}">
-            <span class="cadence-source-label">${modePrefix}</span>
+          <span class="cadence-source-readout ${sourceToneClass}" title="${safeTooltip}">
+            <span class="cadence-source-label">${safeModePrefix}</span>
             <span class="cadence-source-sep" aria-hidden="true">·</span>
             <span class="cadence-rate-grid">
               <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>

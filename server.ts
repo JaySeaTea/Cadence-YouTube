@@ -87,8 +87,11 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Cadence server listening on http://0.0.0.0:${PORT}`);
+  const host =
+    process.env.CADENCE_HOST ||
+    (process.env.K_SERVICE || process.env.APP_URL ? '0.0.0.0' : '127.0.0.1');
+  app.listen(PORT, host, () => {
+    console.log(`Cadence server listening on http://${host}:${PORT}`);
   });
 }
 

@@ -4,6 +4,17 @@ All notable changes to **Cadence — YouTube Speed Controller & Autoplay Stop** 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.1] - 2026-12-17
+
+### Fixed
+- **Disable Video Previews Blocking Thumbnail Clicks (#50) & Global Coverage**: Hid and disabled pointer events on YouTube's newer floating preview loader container (`.ytdVideoPreviewLoaderVideoPreviewContainer` / `ytd-video-preview-loader`), added `elementsFromPoint` non-button thumbnail click rescue so clicking thumbnails always navigates reliably when YouTube's global Video Previews setting is enabled, and removed the channel trailer exemption so **Disable Video Previews** applies globally across all `youtube.com` pages (including creator Videos tabs and channel homepages) while leaving Watch Later / Add to Queue hover buttons intact.
+- **Recycled Shorts-to-Watch Card Mismatch**: Stored `data-cadence-watch-href` alongside `data-cadence-orig-shorts-href` and validated anchor `href` values both during `syncShortsLinksInDom()` sweeps and immediately at click time so YouTube/Polymer card recycling never opens an old cached Short instead of the displayed video.
+
+### Security & Hygiene
+- **HTML Attribute Escaping (`content.js`)**: Centralized an `escapeHtml()` helper in the Watch Bar renderer and escaped dynamic channel names and status tooltips inside `title="..."` attributes in `renderInPageBar()` as well as `renderUpdateNoticeBanner()`.
+- **Privacy Policy Clarification (`PRIVACY.md`)**: Clarified that Cadence makes zero third-party or off-YouTube network requests, documenting optional user-triggered same-origin YouTube Innertube API calls (`*.youtube.com`) when clicking **Remove from Watch Later**.
+- **Workbench Hygiene**: Removed the unused `@google/genai` dependency from `package.json` and defaulted the local dev workbench (`server.ts`) to `127.0.0.1` outside cloud preview environments (`CADENCE_HOST` override supported).
+
 ## [1.8.0] - 2026-12-13
 
 ### Added

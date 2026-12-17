@@ -628,6 +628,26 @@
     return true;
   }
 
+  function getCanonicalAnchorHrefState(anchor) {
+    if (!anchor) return null;
+    const rawHref = anchor.getAttribute('href') || '';
+    let origShortsHref = anchor.getAttribute('data-cadence-orig-shorts-href') || '';
+    const rewrittenHref = anchor.getAttribute('data-cadence-watch-href') || '';
+    if (rewrittenHref && rawHref && rawHref !== rewrittenHref) {
+      anchor.removeAttribute('data-cadence-orig-shorts-href');
+      anchor.removeAttribute('data-cadence-watch-href');
+      origShortsHref = '';
+    }
+    const isShortsUrl = rawHref.includes('/shorts/');
+    const effectiveShortsHref = origShortsHref || (isShortsUrl ? rawHref : '');
+    return {
+      rawHref,
+      origShortsHref,
+      effectiveShortsHref,
+      isShorts: Boolean(effectiveShortsHref),
+    };
+  }
+
   function syncShortsLinksInDom(force = false) {
     if (!hasReceivedConfig) return;
     const now = Date.now();
@@ -635,24 +655,39 @@
     lastShortsLinkSyncAt = now;
 
     if (shouldConvertShorts()) {
+      const taggedAnchors = document.querySelectorAll(
+        'a[data-cadence-watch-href], a[data-cadence-orig-shorts-href]'
+      );
+      for (const anchor of taggedAnchors) {
+        const currentHref = anchor.getAttribute('href') || '';
+        const rewrittenHref = anchor.getAttribute('data-cadence-watch-href') || '';
+        if (rewrittenHref && currentHref && currentHref !== rewrittenHref) {
+          anchor.removeAttribute('data-cadence-orig-shorts-href');
+          anchor.removeAttribute('data-cadence-watch-href');
+        }
+      }
       const shortsAnchors = document.querySelectorAll('a[href*="/shorts/"]');
       for (const anchor of shortsAnchors) {
         const currentHref = anchor.getAttribute('href') || '';
         const watchHref = buildWatchUrlFromShortsHref(currentHref);
         if (!watchHref) continue;
-        if (!anchor.hasAttribute('data-cadence-orig-shorts-href')) {
-          anchor.setAttribute('data-cadence-orig-shorts-href', currentHref);
-        }
+        anchor.setAttribute('data-cadence-orig-shorts-href', currentHref);
+        anchor.setAttribute('data-cadence-watch-href', watchHref);
         anchor.setAttribute('href', watchHref);
       }
     } else {
-      const rewrittenAnchors = document.querySelectorAll('a[data-cadence-orig-shorts-href]');
+      const rewrittenAnchors = document.querySelectorAll(
+        'a[data-cadence-orig-shorts-href], a[data-cadence-watch-href]'
+      );
       for (const anchor of rewrittenAnchors) {
-        const origHref = anchor.getAttribute('data-cadence-orig-shorts-href');
-        if (origHref) {
+        const currentHref = anchor.getAttribute('href') || '';
+        const rewrittenHref = anchor.getAttribute('data-cadence-watch-href') || '';
+        const origHref = anchor.getAttribute('data-cadence-orig-shorts-href') || '';
+        if (origHref && (!rewrittenHref || currentHref === rewrittenHref)) {
           anchor.setAttribute('href', origHref);
         }
         anchor.removeAttribute('data-cadence-orig-shorts-href');
+        anchor.removeAttribute('data-cadence-watch-href');
       }
     }
   }
@@ -670,12 +705,13 @@
       'a[href*="/watch"], a[href*="/shorts/"], a[data-cadence-orig-shorts-href]'
     );
     if (!watchAnchor) return null;
-    const rawHref = watchAnchor.getAttribute('href') || '';
-    const origShortsHref = watchAnchor.getAttribute('data-cadence-orig-shorts-href') || '';
+    const anchorState = getCanonicalAnchorHrefState(watchAnchor);
+    const rawHref = (anchorState && anchorState.rawHref) || '';
+    const effectiveShortsHref = (anchorState && anchorState.effectiveShortsHref) || '';
     const videoId =
       parseVideoIdFromHref(rawHref) ||
       parseShortsIdFromHref(rawHref) ||
-      parseShortsIdFromHref(origShortsHref);
+      parseShortsIdFromHref(effectiveShortsHref);
     if (!videoId) return null;
 
     const card = target.closest(
@@ -781,13 +817,13 @@
       );
     }
     if (!anchor) return null;
-    const rawHref = anchor.getAttribute('href') || '';
-    const origShortsHref = anchor.getAttribute('data-cadence-orig-shorts-href') || '';
-    const effectiveRaw = origShortsHref || rawHref;
-    if (!effectiveRaw) return null;
+    const anchorState = getCanonicalAnchorHrefState(anchor);
+    const rawHref = (anchorState && anchorState.rawHref) || '';
+    const effectiveShortsHref = (anchorState && anchorState.effectiveShortsHref) || '';
+    if (!rawHref && !effectiveShortsHref) return null;
     let destUrl = '';
-    if (shouldConvertShorts() && (effectiveRaw.includes('/shorts/') || origShortsHref)) {
-      destUrl = buildWatchUrlFromShortsHref(effectiveRaw) || '';
+    if (shouldConvertShorts() && effectiveShortsHref) {
+      destUrl = buildWatchUrlFromShortsHref(effectiveShortsHref) || '';
     }
     if (!destUrl && rawHref) {
       try {
@@ -997,10 +1033,8 @@
           'a[data-cadence-orig-shorts-href], a[href*="/shorts/"]'
         );
         if (shortsAnchor) {
-          const rawShortsHref =
-            shortsAnchor.getAttribute('data-cadence-orig-shorts-href') ||
-            shortsAnchor.getAttribute('href') ||
-            '';
+          const shortsState = getCanonicalAnchorHrefState(shortsAnchor);
+          const rawShortsHref = (shortsState && shortsState.effectiveShortsHref) || '';
           const convertedWatchUrl = buildWatchUrlFromShortsHref(rawShortsHref);
           if (convertedWatchUrl) {
             e.preventDefault();

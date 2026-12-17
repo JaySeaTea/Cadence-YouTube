@@ -134,7 +134,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   const prevSchemaVersion = (existing.settings && existing.settings.settingsSchemaVersion) || 1;
   const manifestVersion =
     (chrome.runtime && typeof chrome.runtime.getManifest === 'function' && chrome.runtime.getManifest().version) ||
-    "1.8.0";
+    "1.8.1";
   const installReason = details && details.reason ? details.reason : '';
 
   if (installReason === 'update' && manifestVersion) {

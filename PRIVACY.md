@@ -2,14 +2,14 @@
 
 **Extension Name:** Cadence — YouTube Speed Controller & Autoplay Stop  
 **Effective Date:** October 31, 2026  
-**Last Updated:** December 13, 2026  
+**Last Updated:** December 17, 2026  
 
 ---
 
 ## 1. Summary
 
 **Cadence collects, transmits, sells, or shares zero personal or browsing data.**  
-Every setting, category speed profile, and YouTube channel speed rule you configure stays 100% locally on your own computer inside Chrome’s local extension storage (`chrome.storage.local`). Cadence makes no external network requests, embeds no analytics or telemetry SDKs, and executes no remotely hosted code.
+Every setting, category speed profile, and YouTube channel speed rule you configure stays 100% locally on your own computer inside your browser's local extension storage (`chrome.storage.local`). Cadence makes **zero third-party or off-YouTube network requests**, embeds no analytics or telemetry SDKs, and executes no remotely hosted code. When you explicitly click **Remove from Watch Later** on the End-of-Video bar, Cadence sends a direct same-origin request solely to YouTube (`*.youtube.com`) on your behalf using your active YouTube session.
 
 ---
 
@@ -52,10 +52,10 @@ Cadence does **not** request the `"tabs"` browsing-history permission, `<all_url
 
 ---
 
-## 5. Third-Party Sharing & Remote Code
+## 5. Third-Party Sharing, Same-Origin Requests & Remote Code
 
-- **Zero Third-Party Transfers**: Because no user data ever leaves your browser, no data is sold, rented, or transferred to third parties, advertisers, data brokers, or analytics providers.
-- **Zero Remote Code**: All JavaScript, HTML, CSS, and icon assets are packaged statically inside the Chrome Extension archive in strict compliance with Manifest V3 policies.
+- **Zero Third-Party Transfers or Off-YouTube Requests**: Because no user data ever leaves your browser to any external server, no data is sold, rented, or transferred to third parties, advertisers, data brokers, or analytics providers. Cadence never contacts any domain outside `*://*.youtube.com/*`; the only network call Cadence initiates is an optional, user-triggered same-origin YouTube API request (`/youtubei/v1/playlist/...`) when you click **Remove from Watch Later**.
+- **Zero Remote Code**: All JavaScript, HTML, CSS, and icon assets are packaged statically inside the extension archive in strict compliance with Manifest V3 policies.
 
 ---
 
