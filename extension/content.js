@@ -102,6 +102,11 @@
         style.id = 'cadence-preview-blocker-style';
         style.textContent =
           'ytd-video-preview, ' +
+          'ytd-video-preview-loader, ' +
+          '.ytdVideoPreviewLoaderVideoPreviewContainer, ' +
+          '.ytdVideoPreviewLoaderVideoPreviewContainer.ytdVideoPreviewLoaderActive, ' +
+          '.ytdVideoPreviewLoaderVideoPreviewContainer video, ' +
+          'ytd-video-preview-loader video, ' +
           '#preview > ytd-video-preview, ' +
           '#inline-preview-player, ' +
           '#video-preview-container, ' +

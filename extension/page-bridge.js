@@ -340,7 +340,7 @@
     if (
       typeof video.closest === 'function' &&
       video.closest(
-        'ytd-video-preview, #inline-preview-player, #video-preview-container, ytd-moving-thumbnail-renderer, yt-animated-thumbnail-view-model, yt-thumbnail-hover-overlay-view-model, yt-lockup-view-model, ytd-video-renderer, ytd-rich-item-renderer, ytd-rich-grid-media, ytd-grid-video-renderer, ytd-compact-video-renderer, yt-thumbnail-view-model, ytd-channel-video-player-renderer, #c4-player, #mouseover-overlay'
+        'ytd-video-preview, ytd-video-preview-loader, .ytdVideoPreviewLoaderVideoPreviewContainer, #inline-preview-player, #video-preview-container, ytd-moving-thumbnail-renderer, yt-animated-thumbnail-view-model, yt-thumbnail-hover-overlay-view-model, yt-lockup-view-model, ytd-video-renderer, ytd-rich-item-renderer, ytd-rich-grid-media, ytd-grid-video-renderer, ytd-compact-video-renderer, yt-thumbnail-view-model, ytd-channel-video-player-renderer, #c4-player, #mouseover-overlay'
       )
     ) {
       return true;
@@ -361,11 +361,16 @@
 
   function suppressInlinePreviewPlayerIfNeeded() {
     if (!config.enabled || config.disableVideoPreviews === false) return;
-    const previewHosts = document.querySelectorAll('ytd-video-preview');
+    const previewHosts = document.querySelectorAll(
+      'ytd-video-preview, ytd-video-preview-loader, .ytdVideoPreviewLoaderVideoPreviewContainer'
+    );
     for (const host of previewHosts) {
       try {
         if (host.hasAttribute('active')) {
           host.removeAttribute('active');
+        }
+        if (host.classList && host.classList.contains('ytdVideoPreviewLoaderActive')) {
+          host.classList.remove('ytdVideoPreviewLoaderActive');
         }
         host.setAttribute('aria-hidden', 'true');
         if (host instanceof HTMLElement) {
@@ -373,7 +378,9 @@
         }
       } catch (_) {}
     }
-    const inlinePlayers = document.querySelectorAll('ytd-video-preview #inline-preview-player, #inline-preview-player');
+    const inlinePlayers = document.querySelectorAll(
+      'ytd-video-preview #inline-preview-player, ytd-video-preview-loader #inline-preview-player, .ytdVideoPreviewLoaderVideoPreviewContainer #inline-preview-player, #inline-preview-player'
+    );
     for (const inlinePlayer of inlinePlayers) {
       if (typeof inlinePlayer.mute === 'function') {
         try {
@@ -392,7 +399,7 @@
       }
     }
     const previewVideos = document.querySelectorAll(
-      'ytd-video-preview video, #inline-preview-player video, #video-preview-container video, yt-lockup-view-model video, ytd-video-renderer video, ytd-rich-item-renderer video, ytd-rich-grid-media video, ytd-grid-video-renderer video, ytd-compact-video-renderer video, yt-thumbnail-view-model video, ytd-moving-thumbnail-renderer video, yt-animated-thumbnail-view-model video, ytd-channel-video-player-renderer video, #c4-player video'
+      'ytd-video-preview video, ytd-video-preview-loader video, .ytdVideoPreviewLoaderVideoPreviewContainer video, #inline-preview-player video, #video-preview-container video, yt-lockup-view-model video, ytd-video-renderer video, ytd-rich-item-renderer video, ytd-rich-grid-media video, ytd-grid-video-renderer video, ytd-compact-video-renderer video, yt-thumbnail-view-model video, ytd-moving-thumbnail-renderer video, yt-animated-thumbnail-view-model video, ytd-channel-video-player-renderer video, #c4-player video'
     );
     for (const previewVideo of previewVideos) {
       if (isPreviewVideoElement(previewVideo)) {
@@ -721,25 +728,52 @@
     }
   }
 
-  function resolveCardThumbnailWatchTarget(target) {
+  function resolveCardThumbnailWatchTarget(target, clientX, clientY) {
     if (!target || typeof target.closest !== 'function') return null;
-    const thumbArea = target.closest(
-      'ytd-thumbnail, yt-thumbnail-view-model, a#thumbnail, a.yt-lockup-view-model__content-image, ytd-playlist-thumbnail'
-    );
-    if (!thumbArea) return null;
+    const THUMB_AREA_SELECTOR =
+      'ytd-thumbnail, yt-thumbnail-view-model, a#thumbnail, a.yt-lockup-view-model__content-image, ytd-playlist-thumbnail';
+    const ACTION_BUTTON_SELECTOR =
+      'button, yt-icon-button, ytd-thumbnail-overlay-toggle-button-renderer, ytd-thumbnail-overlay-button-renderer, #hover-overlays, #menu, ytd-menu-renderer, .yt-spec-button-shape-next, [role="button"]:not(a)';
+    let effectiveTarget = target;
+    let thumbArea = effectiveTarget.closest(THUMB_AREA_SELECTOR);
     if (
-      target.closest(
-        'button, yt-icon-button, ytd-thumbnail-overlay-toggle-button-renderer, ytd-thumbnail-overlay-button-renderer, #hover-overlays, #menu, ytd-menu-renderer, .yt-spec-button-shape-next, [role="button"]:not(a)'
+      !thumbArea &&
+      Number.isFinite(clientX) &&
+      Number.isFinite(clientY) &&
+      typeof document.elementsFromPoint === 'function' &&
+      effectiveTarget.closest(
+        'ytd-video-preview, ytd-video-preview-loader, .ytdVideoPreviewLoaderVideoPreviewContainer'
       )
     ) {
+      const stack = document.elementsFromPoint(clientX, clientY);
+      for (const el of stack) {
+        if (!(el instanceof Element)) continue;
+        if (
+          el.closest(
+            'ytd-video-preview, ytd-video-preview-loader, .ytdVideoPreviewLoaderVideoPreviewContainer'
+          )
+        ) {
+          continue;
+        }
+        const underThumb = el.closest(THUMB_AREA_SELECTOR);
+        if (underThumb) {
+          if (el.closest(ACTION_BUTTON_SELECTOR)) return null;
+          effectiveTarget = el;
+          thumbArea = underThumb;
+          break;
+        }
+      }
+    }
+    if (!thumbArea) return null;
+    if (effectiveTarget.closest(ACTION_BUTTON_SELECTOR)) {
       return null;
     }
-    let anchor = target.closest(
+    let anchor = effectiveTarget.closest(
       'a[href*="/watch"], a[href*="/shorts/"], a[data-cadence-orig-shorts-href]'
     );
     if (!anchor) {
       const container =
-        target.closest(
+        effectiveTarget.closest(
           'ytd-thumbnail, yt-thumbnail-view-model, ytd-playlist-thumbnail, ytd-rich-item-renderer, ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-playlist-video-renderer, ytd-playlist-panel-video-renderer, yt-lockup-view-model'
         ) || thumbArea;
       anchor = container.querySelector(
@@ -993,7 +1027,7 @@
 
       const thumbWatchTarget =
         config.enabled && config.disableVideoPreviews !== false
-          ? resolveCardThumbnailWatchTarget(target)
+          ? resolveCardThumbnailWatchTarget(target, e.clientX, e.clientY)
           : null;
       const hintSource = (thumbWatchTarget && thumbWatchTarget.anchor) || target;
       const hint = extractCardPreviewHint(hintSource);
