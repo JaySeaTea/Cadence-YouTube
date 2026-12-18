@@ -13,7 +13,11 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_TOTAL_TIME_SAVED_SEC,
   EXTENSION_VERSION,
+  findReleaseNote,
+  getLatestNotifiableRelease,
   INITIAL_CHANNEL_RULES,
+  RELEASE_NOTES,
+  resolveCrossingNotifiableVersion,
 } from './sampleDefaults';
 
 export {
@@ -21,7 +25,11 @@ export {
   DEFAULT_SETTINGS,
   DEFAULT_TOTAL_TIME_SAVED_SEC,
   EXTENSION_VERSION,
+  findReleaseNote,
+  getLatestNotifiableRelease,
   INITIAL_CHANNEL_RULES,
+  RELEASE_NOTES,
+  resolveCrossingNotifiableVersion,
 };
 
 export function normalizeHandle(raw: string): string {

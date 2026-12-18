@@ -191,12 +191,29 @@
         background: #334155;
         color: #ffffff;
       }
-      .version-meta {
+      .version-meta-btn {
+        border: none;
+        background: transparent;
+        padding: 2px 4px;
+        margin: -2px -4px;
+        border-radius: 4px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 11px;
         font-weight: 500;
         color: #94a3b8;
         font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .version-meta-btn:hover {
+        color: #f8fafc;
+        background: rgba(30, 41, 59, 0.7);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .version-meta-btn:focus-visible {
+        outline: 2px solid #94a3b8;
+        outline-offset: 2px;
       }
       .footer-left {
         display: inline-flex;
@@ -555,7 +572,7 @@
         <a href="https://buymeacoffee.com/jayseatea" target="_blank" rel="noopener noreferrer" class="popup-coffee" title="Support Cadence on Buy Me a Coffee">☕</a>
         <span class="header-new-flag" id="header-new-flag" style="display:none;">NEW</span>
         <span class="header-new-sep" id="header-new-sep" style="display:none;" aria-hidden="true">·</span>
-        <span class="version-meta" id="header-version"></span>
+        <button type="button" class="version-meta-btn" id="header-version" title="View version history &amp; release notes in Options"></button>
       </div>
     </div>
 
@@ -570,12 +587,7 @@
             </svg>
           </button>
         </div>
-        <ul class="update-card-list">
-          <li><strong>Thumbnail &amp; Shorts Fixes (v1.8.1):</strong> Fixed thumbnail clicks with Disable Video Previews, globalized preview blocking, &amp; fixed recycled Shorts links.</li>
-          <li><strong>Collapsible Watch Bar:</strong> Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.</li>
-          <li><strong>Theater Mode Options:</strong> Automatically open videos in Theater Mode (Off · Shorts Only · Always).</li>
-          <li><strong>1-Click Watch Later Removal &amp; Charts:</strong> Remove finished videos from Watch Later and track weekly/monthly saved time.</li>
-        </ul>
+        <ul class="update-card-list" id="popup-update-list"></ul>
         <div class="update-card-actions">
           <button type="button" class="update-card-btn" id="popup-update-dismiss">Dismiss</button>
           <button type="button" class="update-card-btn is-primary" id="popup-update-options">Explore in Options</button>

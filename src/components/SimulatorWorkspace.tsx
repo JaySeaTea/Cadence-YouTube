@@ -29,6 +29,8 @@ import {
 } from '../types/extension';
 import {
   EXTENSION_VERSION,
+  findReleaseNote,
+  getLatestNotifiableRelease,
   resolveRuleSpeed,
   SIMULATED_VIDEOS,
 } from '../data/initialData';
@@ -56,6 +58,7 @@ interface SimulatorWorkspaceProps {
   onAddLog: (action: string, detail: string) => void;
   onNavigateToRules: () => void;
   onNavigateToSavedAnalytics?: () => void;
+  onOpenReleaseNotes?: () => void;
   onNavigateToLayoutLab?: () => void;
 }
 
@@ -299,8 +302,13 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
   onAddLog,
   onNavigateToRules,
   onNavigateToSavedAnalytics,
+  onOpenReleaseNotes,
   onNavigateToLayoutLab,
 }) => {
+  const latestNotifiableRelease = getLatestNotifiableRelease();
+  const activeUpdateNote = pendingUpdateNotice
+    ? findReleaseNote(pendingUpdateNotice)
+    : undefined;
   const [playlistMode, setPlaylistMode] = useState<PlaylistContextMode>('watch_later');
   const [currentVideoIndex, setCurrentVideoIndex] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
@@ -2507,11 +2515,11 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                 ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200 hover:bg-emerald-500/25'
                 : 'text-slate-200 bg-[#111827] border-slate-700/90 hover:bg-slate-800'
             }`}
-            title="Preview the one-time Chrome Web Store v1.8.0 update banner (Watch Bar) and What's New card (Toolbar Popup)"
+            title={`Preview the one-time v${latestNotifiableRelease.version} update banner (Watch Bar) and What's New card (Toolbar Popup)`}
           >
             {pendingUpdateNotice
               ? `Hide v${pendingUpdateNotice} Update Notice`
-              : `Simulate v${EXTENSION_VERSION} Update`}
+              : `Simulate v${latestNotifiableRelease.version} Update`}
           </button>
 
           {onNavigateToLayoutLab && (
@@ -3414,7 +3422,8 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                           ·
                         </span>
                         <span className="text-slate-400">
-                          Collapsible Watch Bar, Theater Mode Options, 1-Click Watch Later Removal &amp; Time Saved Charts.
+                          {activeUpdateNote?.bannerSummary ||
+                            'New features and improvements are ready in Cadence Options.'}
                         </span>
                       </p>
                     </div>
@@ -4739,9 +4748,20 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     </span>
                   </>
                 )}
-                <span className="text-[11px] font-mono font-semibold tabular-nums text-slate-400">
-                  v{EXTENSION_VERSION}
-                </span>
+                {onOpenReleaseNotes ? (
+                  <button
+                    type="button"
+                    onClick={onOpenReleaseNotes}
+                    title="Open version history & release notes in Options"
+                    className="text-[11px] font-mono font-semibold tabular-nums text-slate-400 hover:text-slate-100 hover:underline underline-offset-4 px-1 -mx-1 py-0.5 rounded transition-colors cursor-pointer"
+                  >
+                    v{EXTENSION_VERSION}
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-mono font-semibold tabular-nums text-slate-400">
+                    v{EXTENSION_VERSION}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -4772,22 +4792,21 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                     </button>
                   </div>
                   <ul className="space-y-1.5 text-[11px] text-slate-300 leading-relaxed list-disc pl-4 marker:text-slate-500">
-                    <li>
-                      <strong className="font-semibold text-slate-100">Collapsible Watch Bar:</strong>{' '}
-                      Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.
-                    </li>
-                    <li>
-                      <strong className="font-semibold text-slate-100">Theater Mode Options:</strong>{' '}
-                      Automatically open videos in Theater Mode (Off · Shorts Only · Always).
-                    </li>
-                    <li>
-                      <strong className="font-semibold text-slate-100">1-Click Watch Later Removal:</strong>{' '}
-                      Remove watched videos right from the End-of-Video bar when detected in Watch Later.
-                    </li>
-                    <li>
-                      <strong className="font-semibold text-slate-100">Time Saved Charts:</strong>{' '}
-                      Track your lifetime hours saved alongside new weekly and monthly breakdowns.
-                    </li>
+                    {(activeUpdateNote?.highlights && activeUpdateNote.highlights.length > 0
+                      ? activeUpdateNote.highlights
+                      : [
+                          {
+                            title: 'Feature Update',
+                            detail:
+                              'Open Cadence Options to inspect new controls and version release notes.',
+                          },
+                        ]
+                    ).map((item) => (
+                      <li key={item.title}>
+                        <strong className="font-semibold text-slate-100">{item.title}:</strong>{' '}
+                        {item.detail}
+                      </li>
+                    ))}
                   </ul>
                   <div className="flex items-center justify-end gap-2 pt-0.5">
                     <button

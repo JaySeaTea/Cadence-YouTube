@@ -14,6 +14,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_TOTAL_TIME_SAVED_SEC,
   EXTENSION_VERSION,
+  getLatestNotifiableRelease,
   INITIAL_CHANNEL_RULES,
 } from './data/initialData';
 import {
@@ -156,10 +157,12 @@ function normalizeSettingsSchema(
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('simulator');
   const [optionsFocusRequest, setOptionsFocusRequest] = useState<{
-    panel: '01' | '02' | '03' | '04';
+    panel?: '01' | '02' | '03' | '04';
+    modal?: 'release-notes';
     nonce: number;
   } | null>(null);
-  const [pendingUpdateNotice, setPendingUpdateNotice] = useState<string | null>(EXTENSION_VERSION);
+  const latestNotifiableVersion = getLatestNotifiableRelease().version;
+  const [pendingUpdateNotice, setPendingUpdateNotice] = useState<string | null>(latestNotifiableVersion);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const hadInitialLocalRulesRef = useRef<boolean>(
     typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.rules) !== null
@@ -667,18 +670,19 @@ export default function App() {
             savedTimeByDay={savedTimeByDay}
             pendingUpdateNotice={pendingUpdateNotice}
             onDismissUpdateNotice={(sourceLabel?: string) => {
+              const dismissedVer = pendingUpdateNotice || latestNotifiableVersion;
               setPendingUpdateNotice(null);
               addLog(
-                `Dismissed v${EXTENSION_VERSION} update notice`,
+                `Dismissed v${dismissedVer} update notice`,
                 sourceLabel
                   ? `Cleared banner & popup notice from ${sourceLabel}`
                   : 'Cleared update notice across Watch Bar and Toolbar Popup'
               );
             }}
             onSimulateUpdateNotice={() => {
-              setPendingUpdateNotice(EXTENSION_VERSION);
+              setPendingUpdateNotice(latestNotifiableVersion);
               addLog(
-                `Simulated CWS update to v${EXTENSION_VERSION}`,
+                `Simulated update to v${latestNotifiableVersion}`,
                 'chrome.runtime.onInstalled (reason: "update") — surfaced Watch Bar notice & Popup card'
               );
             }}
@@ -693,6 +697,10 @@ export default function App() {
             }}
             onNavigateToSavedAnalytics={() => {
               setOptionsFocusRequest({ panel: '02', nonce: Date.now() });
+              setActiveTab('rules');
+            }}
+            onOpenReleaseNotes={() => {
+              setOptionsFocusRequest({ modal: 'release-notes', nonce: Date.now() });
               setActiveTab('rules');
             }}
             onNavigateToLayoutLab={() => setActiveTab('layout')}

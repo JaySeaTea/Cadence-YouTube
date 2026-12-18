@@ -72,4 +72,20 @@ export interface ExtensionEventLog {
   detail: string;
 }
 
+export type ReleaseNoteTier = 'major' | 'feature' | 'patch';
+
+export interface ReleaseNoteHighlight {
+  title: string;
+  detail: string;
+}
+
+export interface ReleaseNoteEntry {
+  version: string;
+  date: string;
+  tier: ReleaseNoteTier;
+  notify: boolean;
+  bannerSummary: string;
+  highlights: ReleaseNoteHighlight[];
+}
+
 export type ActiveTab = 'simulator' | 'layout' | 'branding' | 'rules' | 'code' | 'install';

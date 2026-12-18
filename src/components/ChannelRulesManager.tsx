@@ -30,6 +30,7 @@ import {
 import {
   EXTENSION_VERSION,
   normalizeHandle,
+  RELEASE_NOTES,
   resolveRuleSpeed,
 } from '../data/initialData';
 import {
@@ -58,7 +59,7 @@ interface ChannelRulesManagerProps {
   onResetDefaultSettings: () => void;
   onUpdateRule: (id: string, patch: Partial<ChannelRule>) => void;
   onDeleteRule: (id: string) => void;
-  focusRequest?: { panel: PanelId; nonce: number } | null;
+  focusRequest?: { panel?: PanelId; modal?: 'release-notes'; nonce: number } | null;
   onConsumeFocusRequest?: () => void;
 }
 
@@ -268,17 +269,35 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
     '04': null,
   });
 
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+
   useEffect(() => {
     if (!focusRequest) return;
     const pid = focusRequest.panel;
-    setExpandedPanels((prev) => (prev[pid] ? prev : { ...prev, [pid]: true }));
-    onConsumeFocusRequest?.();
-    requestAnimationFrame(() => {
+    if (pid) {
+      setExpandedPanels((prev) => (prev[pid] ? prev : { ...prev, [pid]: true }));
       requestAnimationFrame(() => {
-        panelRefs.current[pid]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        requestAnimationFrame(() => {
+          panelRefs.current[pid]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
       });
-    });
+    }
+    if (focusRequest.modal === 'release-notes') {
+      setReleaseNotesOpen(true);
+    }
+    onConsumeFocusRequest?.();
   }, [focusRequest, onConsumeFocusRequest]);
+
+  useEffect(() => {
+    if (!releaseNotesOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setReleaseNotesOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [releaseNotesOpen]);
 
   const togglePanel = (id: PanelId) => {
     setExpandedPanels((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -569,9 +588,15 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                 <h1 className="text-2xl font-bold tracking-tight text-slate-50 font-display leading-none">
                   Cadence
                 </h1>
-                <span className="text-xs font-mono font-medium tabular-nums text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => setReleaseNotesOpen(true)}
+                  title="View release notes & version history"
+                  aria-haspopup="dialog"
+                  className="text-xs font-mono font-medium tabular-nums text-slate-400 hover:text-slate-100 hover:underline underline-offset-4 px-1.5 -mx-1.5 py-0.5 rounded transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
                   · v{EXTENSION_VERSION}
-                </span>
+                </button>
               </div>
               <div className="text-[11px] font-semibold tracking-[0.11em] italic text-slate-400 mt-1.5">
                 YOUTUBE AT YOUR SPEED
@@ -1591,6 +1616,116 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Release Notes Overlay Modal */}
+      {releaseNotesOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="workbench-rn-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setReleaseNotesOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-[3px]"
+        >
+          <div className="relative w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden bg-[#0F172A] border border-slate-800 rounded-xl shadow-2xl shadow-black/70">
+            <div
+              aria-hidden="true"
+              className="absolute top-0 left-0 right-0 h-[2.5px] pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(90deg, #dc2626 0%, rgba(220, 38, 38, 0.72) 45%, rgba(220, 38, 38, 0.16) 80%, rgba(220, 38, 38, 0) 100%)',
+              }}
+            />
+            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-800 bg-[#0B0F19]">
+              <div>
+                <h2
+                  id="workbench-rn-modal-title"
+                  className="text-lg font-bold tracking-tight text-slate-50"
+                >
+                  Release Notes
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400 tabular-nums">
+                  Cadence v{EXTENSION_VERSION} · Major milestones trigger update notices
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReleaseNotesOpen(false)}
+                aria-label="Close release notes"
+                title="Close (Esc)"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-[#111827] border border-slate-800 text-slate-400 hover:text-slate-100 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-2 divide-y divide-slate-800/90">
+              {RELEASE_NOTES.map((entry, idx) => (
+                <article key={entry.version} className="py-4 first:pt-3 last:pb-3">
+                  <div className="flex items-baseline flex-wrap gap-2 text-xs mb-1.5">
+                    <span className="font-mono text-sm font-bold text-slate-100 tabular-nums">
+                      v{entry.version}
+                    </span>
+                    <span className="text-slate-600" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-slate-400 tabular-nums">{entry.date}</span>
+                    <span className="text-slate-600" aria-hidden="true">
+                      ·
+                    </span>
+                    <span
+                      className={`font-semibold ${
+                        entry.tier === 'patch' ? 'text-slate-400' : 'text-rose-300'
+                      }`}
+                    >
+                      {entry.tier === 'major'
+                        ? 'Major Release'
+                        : entry.tier === 'feature'
+                          ? 'Feature Update'
+                          : 'Patch Fix'}
+                    </span>
+                    {idx === 0 && (
+                      <>
+                        <span className="text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-semibold text-emerald-400">Current</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed mb-2">
+                    {entry.bannerSummary}
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-slate-400 leading-relaxed list-disc pl-4 marker:text-slate-600">
+                    {entry.highlights.map((hl) => (
+                      <li key={hl.title}>
+                        <strong className="font-semibold text-slate-200">{hl.title}:</strong>{' '}
+                        {hl.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-800 bg-[#0B0F19]">
+              <span className="text-[11px] text-slate-500">
+                Release history back to v1.5.0 · Stored locally
+              </span>
+              <button
+                type="button"
+                onClick={() => setReleaseNotesOpen(false)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-200 bg-[#111827] border border-slate-700 rounded-md hover:bg-slate-800 hover:border-slate-600 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Non-Shifting Floating Confirmation Toast */}
       {toastMessage && (

@@ -8,6 +8,7 @@ import {
   DEFAULT_PRESETS,
   DEFAULT_SETTINGS,
   EXTENSION_VERSION,
+  RELEASE_NOTES,
 } from '../data/sampleDefaults';
 
 export interface GeneratedExtensionFile {
@@ -109,7 +110,78 @@ export function buildExtensionFiles(
     2
   );
 
+  const releaseNotesJson = JSON.stringify(RELEASE_NOTES);
+
   const backgroundJs = `const INITIAL_STATE = ${initialSeed};
+const RELEASE_NOTES = ${releaseNotesJson};
+
+function parseSemverTuple(version) {
+  const match = String(version || '').match(/(\\d+)\\.(\\d+)\\.(\\d+)/);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function compareSemverTuples(a, b) {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+function isNotifiableReleaseEntry(version) {
+  const clean = String(version || '').trim();
+  if (!clean) return false;
+  const entry = RELEASE_NOTES.find((n) => n.version === clean);
+  if (entry) return Boolean(entry.notify);
+  const tuple = parseSemverTuple(clean);
+  if (!tuple) return false;
+  return tuple[2] === 0;
+}
+
+function resolveUpdateNoticeVersion(previousVersion, currentVersion, dismissedVersion) {
+  const curr = String(currentVersion || '').trim();
+  const currTuple = parseSemverTuple(curr);
+  if (!currTuple) return '';
+
+  const prevTuple = parseSemverTuple(previousVersion);
+  const dismissedStr = String(dismissedVersion || '').trim();
+  const dismissedTuple = parseSemverTuple(dismissedStr);
+
+  for (const entry of RELEASE_NOTES) {
+    if (!entry.notify) continue;
+    const entryTuple = parseSemverTuple(entry.version);
+    if (!entryTuple) continue;
+    if (compareSemverTuples(entryTuple, currTuple) > 0) continue;
+
+    const crossed = prevTuple
+      ? compareSemverTuples(prevTuple, entryTuple) < 0
+      : entryTuple[0] === currTuple[0] &&
+        entryTuple[1] === currTuple[1] &&
+        entryTuple[2] === currTuple[2];
+    if (!crossed) continue;
+
+    const alreadyDismissed =
+      dismissedStr === entry.version ||
+      dismissedStr === curr ||
+      (dismissedTuple !== null && compareSemverTuples(dismissedTuple, entryTuple) >= 0);
+    if (alreadyDismissed) return '';
+
+    return entry.version;
+  }
+
+  if (
+    prevTuple &&
+    (currTuple[0] > prevTuple[0] ||
+      (currTuple[0] === prevTuple[0] && currTuple[1] > prevTuple[1]))
+  ) {
+    const alreadyDismissed =
+      dismissedStr === curr ||
+      (dismissedTuple !== null && compareSemverTuples(dismissedTuple, currTuple) >= 0);
+    return alreadyDismissed ? '' : curr;
+  }
+
+  return '';
+}
 
 function formatBadgeSpeed(speed) {
   const num = Number(speed);
@@ -200,6 +272,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     'totalTimeSavedSec',
     'timeSavedSince',
     'savedTimeByDay',
+    'pendingUpdateNoticeVersion',
     'dismissedUpdateNoticeVersion',
   ]);
   const nextPayload = {};
@@ -210,8 +283,20 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   const installReason = details && details.reason ? details.reason : '';
 
   if (installReason === 'update' && manifestVersion) {
-    if (existing.dismissedUpdateNoticeVersion !== manifestVersion) {
-      nextPayload.pendingUpdateNoticeVersion = manifestVersion;
+    const previousVersion = details && details.previousVersion ? details.previousVersion : '';
+    const crossedNoticeVersion = resolveUpdateNoticeVersion(
+      previousVersion,
+      manifestVersion,
+      existing.dismissedUpdateNoticeVersion
+    );
+    if (crossedNoticeVersion) {
+      nextPayload.pendingUpdateNoticeVersion = crossedNoticeVersion;
+    } else if (existing.pendingUpdateNoticeVersion) {
+      const existingPending = String(existing.pendingUpdateNoticeVersion).trim();
+      const existingDismissed = String(existing.dismissedUpdateNoticeVersion || '').trim();
+      if (!isNotifiableReleaseEntry(existingPending) || existingPending === existingDismissed) {
+        await chrome.storage.local.remove('pendingUpdateNoticeVersion').catch(() => {});
+      }
     }
   } else if (installReason === 'install' && manifestVersion) {
     nextPayload.dismissedUpdateNoticeVersion = manifestVersion;
@@ -356,10 +441,19 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === 'CADENCE_OPEN_OPTIONS') {
     const panel = typeof message.panel === 'string' && message.panel ? message.panel : '';
-    const storageOp = panel
-      ? chrome.storage.local.set({ pendingOptionsExpandPanel: { panel, requestedAt: Date.now() } })
-      : chrome.storage.local.remove('pendingOptionsExpandPanel');
-    storageOp
+    const action = typeof message.action === 'string' && message.action ? message.action : '';
+    const opList = [];
+    if (panel) {
+      opList.push(chrome.storage.local.set({ pendingOptionsExpandPanel: { panel, requestedAt: Date.now() } }));
+    } else {
+      opList.push(chrome.storage.local.remove('pendingOptionsExpandPanel'));
+    }
+    if (action) {
+      opList.push(chrome.storage.local.set({ pendingOptionsAction: { action, requestedAt: Date.now() } }));
+    } else {
+      opList.push(chrome.storage.local.remove('pendingOptionsAction'));
+    }
+    Promise.all(opList)
       .catch(() => {})
       .finally(() => {
         chrome.runtime.openOptionsPage();
@@ -5644,6 +5738,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     status: 'idle',
   };
   const CADENCE_EXT_VERSION = ${JSON.stringify(EXTENSION_VERSION)};
+  const RELEASE_NOTES = ${releaseNotesJson};
+
+  function findReleaseNote(ver) {
+    const clean = String(ver || '').trim();
+    if (!clean) return null;
+    const exact = RELEASE_NOTES.find((n) => n.version === clean);
+    if (exact) return exact;
+    const match = clean.match(/(\\d+)\\.(\\d+)\\.(\\d+)/);
+    if (!match) return null;
+    const targetPrefix = match[1] + '.' + match[2] + '.' + match[3];
+    return RELEASE_NOTES.find((n) => String(n.version || '').indexOf(targetPrefix) === 0) || null;
+  }
   let debugHudEnabled = false;
   try {
     debugHudEnabled = sessionStorage.getItem('cadence_debug_hud') === '1';
@@ -8091,6 +8197,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     const safeVersion = escapeHtml(version);
+    const releaseEntry = findReleaseNote(version);
+    const safeSummary = escapeHtml(
+      (releaseEntry && releaseEntry.bannerSummary) ||
+        'New features and improvements are ready in Cadence Options.'
+    );
     const notice = document.createElement('div');
     notice.id = 'cadence-update-notice';
     notice.className = 'cadence-update-notice';
@@ -8104,7 +8215,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         <p class="cadence-update-notice-copy">
           <strong class="cadence-update-notice-title">Cadence updated to v\${safeVersion}</strong>
           <span class="cadence-update-notice-sep" aria-hidden="true">·</span>
-          <span class="cadence-update-notice-summary">Thumbnail preview click &amp; Shorts link fixes, plus Collapsible Watch Bar, Theater Mode &amp; Charts.</span>
+          <span class="cadence-update-notice-summary">\${safeSummary}</span>
         </p>
       </div>
       <div class="cadence-update-notice-actions">
@@ -11961,12 +12072,29 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
         background: #334155;
         color: #ffffff;
       }
-      .version-meta {
+      .version-meta-btn {
+        border: none;
+        background: transparent;
+        padding: 2px 4px;
+        margin: -2px -4px;
+        border-radius: 4px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 11px;
         font-weight: 500;
         color: #94a3b8;
         font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .version-meta-btn:hover {
+        color: #f8fafc;
+        background: rgba(30, 41, 59, 0.7);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .version-meta-btn:focus-visible {
+        outline: 2px solid #94a3b8;
+        outline-offset: 2px;
       }
       .footer-left {
         display: inline-flex;
@@ -12325,7 +12453,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
         <a href="https://buymeacoffee.com/jayseatea" target="_blank" rel="noopener noreferrer" class="popup-coffee" title="Support Cadence on Buy Me a Coffee">☕</a>
         <span class="header-new-flag" id="header-new-flag" style="display:none;">NEW</span>
         <span class="header-new-sep" id="header-new-sep" style="display:none;" aria-hidden="true">·</span>
-        <span class="version-meta" id="header-version"></span>
+        <button type="button" class="version-meta-btn" id="header-version" title="View version history &amp; release notes in Options"></button>
       </div>
     </div>
 
@@ -12340,12 +12468,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
             </svg>
           </button>
         </div>
-        <ul class="update-card-list">
-          <li><strong>Thumbnail &amp; Shorts Fixes (v1.8.1):</strong> Fixed thumbnail clicks with Disable Video Previews, globalized preview blocking, &amp; fixed recycled Shorts links.</li>
-          <li><strong>Collapsible Watch Bar:</strong> Shrink to a sleek single-row bar with speed, ±10s skip, and stop controls still anchored.</li>
-          <li><strong>Theater Mode Options:</strong> Automatically open videos in Theater Mode (Off · Shorts Only · Always).</li>
-          <li><strong>1-Click Watch Later Removal &amp; Charts:</strong> Remove finished videos from Watch Later and track weekly/monthly saved time.</li>
-        </ul>
+        <ul class="update-card-list" id="popup-update-list"></ul>
         <div class="update-card-actions">
           <button type="button" class="update-card-btn" id="popup-update-dismiss">Dismiss</button>
           <button type="button" class="update-card-btn is-primary" id="popup-update-options">Explore in Options</button>
@@ -12462,6 +12585,19 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     return mins > 0 ? \`\${hrs}h \${mins}m\` : \`\${hrs}h\`;
   }
 
+  const RELEASE_NOTES = ${releaseNotesJson};
+
+  function findReleaseNote(ver) {
+    const clean = String(ver || '').trim();
+    if (!clean) return null;
+    const exact = RELEASE_NOTES.find((n) => n.version === clean);
+    if (exact) return exact;
+    const match = clean.match(/(\\d+)\\.(\\d+)\\.(\\d+)/);
+    if (!match) return null;
+    const targetPrefix = match[1] + '.' + match[2] + '.' + match[3];
+    return RELEASE_NOTES.find((n) => String(n.version || '').indexOf(targetPrefix) === 0) || null;
+  }
+
   const manifestVersion =
     chrome.runtime && typeof chrome.runtime.getManifest === 'function'
       ? chrome.runtime.getManifest().version
@@ -12518,6 +12654,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   const headerNewSepEl = document.getElementById('header-new-sep');
   const popupUpdateCardEl = document.getElementById('popup-update-card');
   const popupUpdateTitleEl = document.getElementById('popup-update-title');
+  const popupUpdateListEl = document.getElementById('popup-update-list');
   const popupUpdateCloseBtn = document.getElementById('popup-update-close');
   const popupUpdateDismissBtn = document.getElementById('popup-update-dismiss');
   const popupUpdateOptionsBtn = document.getElementById('popup-update-options');
@@ -12547,6 +12684,31 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     if (popupUpdateCardEl) popupUpdateCardEl.style.display = showNotice ? 'block' : 'none';
     if (popupUpdateTitleEl && showNotice) {
       popupUpdateTitleEl.textContent = \`What's New in v\${pendingUpdateNoticeVersion}\`;
+    }
+    if (popupUpdateListEl) {
+      popupUpdateListEl.textContent = '';
+      if (showNotice) {
+        const releaseEntry = findReleaseNote(pendingUpdateNoticeVersion);
+        const items =
+          releaseEntry && Array.isArray(releaseEntry.highlights) && releaseEntry.highlights.length > 0
+            ? releaseEntry.highlights
+            : [
+                {
+                  title: 'Feature Update',
+                  detail: 'Open Cadence Options to inspect new controls and version release notes.',
+                },
+              ];
+        items.forEach((item) => {
+          const li = document.createElement('li');
+          if (item.title) {
+            const strong = document.createElement('strong');
+            strong.textContent = \`\${item.title}: \`;
+            li.appendChild(strong);
+          }
+          li.appendChild(document.createTextNode(item.detail || ''));
+          popupUpdateListEl.appendChild(li);
+        });
+      }
     }
     if (popupUpdateCloseBtn && showNotice) {
       popupUpdateCloseBtn.setAttribute('aria-label', \`Dismiss What's New in v\${pendingUpdateNoticeVersion}\`);
@@ -12680,10 +12842,26 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       dismissUpdateNotice();
     });
   }
+  if (headerVersionEl) {
+    headerVersionEl.addEventListener('click', () => {
+      chrome.storage.local
+        .remove('pendingOptionsExpandPanel')
+        .catch(() => {})
+        .finally(() => {
+          chrome.storage.local
+            .set({ pendingOptionsAction: { action: 'release-notes', requestedAt: Date.now() } })
+            .catch(() => {})
+            .finally(() => {
+              chrome.runtime.openOptionsPage();
+            });
+        });
+    });
+  }
+
   if (popupUpdateOptionsBtn) {
     popupUpdateOptionsBtn.addEventListener('click', async () => {
       await dismissUpdateNotice();
-      chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
+      chrome.storage.local.remove(['pendingOptionsExpandPanel', 'pendingOptionsAction']).catch(() => {});
       chrome.runtime.openOptionsPage();
     });
   }
@@ -12691,17 +12869,22 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   const openOptionsBtn = document.getElementById('open-options');
   if (openOptionsBtn) {
     openOptionsBtn.addEventListener('click', () => {
-      chrome.storage.local.remove('pendingOptionsExpandPanel').catch(() => {});
+      chrome.storage.local.remove(['pendingOptionsExpandPanel', 'pendingOptionsAction']).catch(() => {});
       chrome.runtime.openOptionsPage();
     });
   }
   if (footerSavedBtnEl) {
     footerSavedBtnEl.addEventListener('click', () => {
       chrome.storage.local
-        .set({ pendingOptionsExpandPanel: { panel: '02', requestedAt: Date.now() } })
+        .remove('pendingOptionsAction')
         .catch(() => {})
         .finally(() => {
-          chrome.runtime.openOptionsPage();
+          chrome.storage.local
+            .set({ pendingOptionsExpandPanel: { panel: '02', requestedAt: Date.now() } })
+            .catch(() => {})
+            .finally(() => {
+              chrome.runtime.openOptionsPage();
+            });
         });
     });
   }
@@ -13383,11 +13566,205 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
         color: #94a3b8;
         margin-top: 6px;
       }
-      .version-meta {
+      .version-meta-btn {
+        border: none;
+        background: transparent;
+        padding: 3px 6px;
+        margin: -3px -6px;
+        border-radius: 5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 13px;
         font-weight: 500;
         color: #94a3b8;
         font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .version-meta-btn:hover {
+        color: #f8fafc;
+        background: rgba(30, 41, 59, 0.75);
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .version-meta-btn:focus-visible {
+        outline: 2px solid #94a3b8;
+        outline-offset: 2px;
+      }
+
+      /* Release Notes Overlay Modal */
+      .rn-modal-backdrop[hidden] { display: none; }
+      .rn-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(2, 6, 23, 0.76);
+        backdrop-filter: blur(3px);
+      }
+      .rn-modal-card {
+        position: relative;
+        width: 100%;
+        max-width: 680px;
+        max-height: 82vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      }
+      .rn-modal-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2.5px;
+        background: linear-gradient(
+          90deg,
+          #dc2626 0%,
+          rgba(220, 38, 38, 0.72) 45%,
+          rgba(220, 38, 38, 0.16) 80%,
+          rgba(220, 38, 38, 0) 100%
+        );
+        pointer-events: none;
+      }
+      .rn-modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 18px 22px 15px;
+        border-bottom: 1px solid #1e293b;
+        background: #0b0f19;
+      }
+      .rn-modal-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: -0.015em;
+      }
+      .rn-modal-subtitle {
+        margin-top: 3px;
+        font-size: 12px;
+        color: #94a3b8;
+        font-variant-numeric: tabular-nums;
+      }
+      .rn-modal-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border: 1px solid #1e293b;
+        border-radius: 6px;
+        background: #111827;
+        color: #94a3b8;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+      }
+      .rn-modal-close:hover {
+        color: #f8fafc;
+        background: #1e293b;
+        border-color: #334155;
+      }
+      .rn-modal-close:focus-visible {
+        outline: 2px solid #94a3b8;
+        outline-offset: 2px;
+      }
+      .rn-modal-close svg {
+        width: 15px;
+        height: 15px;
+      }
+      .rn-modal-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 6px 22px 18px;
+      }
+      .rn-entry {
+        padding: 16px 0;
+        border-bottom: 1px solid #1e293b;
+      }
+      .rn-entry:last-child {
+        border-bottom: none;
+        padding-bottom: 4px;
+      }
+      .rn-entry-meta {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 7px;
+        font-size: 12.5px;
+        margin-bottom: 5px;
+      }
+      .rn-entry-version {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 14px;
+        font-weight: 700;
+        color: #f8fafc;
+        font-variant-numeric: tabular-nums;
+      }
+      .rn-entry-sep {
+        color: #475569;
+      }
+      .rn-entry-date {
+        color: #94a3b8;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .rn-entry-tier {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #94a3b8;
+      }
+      .rn-entry-tier.is-feature {
+        color: #fda4af;
+      }
+      .rn-entry-current {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #34d399;
+      }
+      .rn-entry-summary {
+        font-size: 12.5px;
+        color: #cbd5e1;
+        line-height: 1.5;
+        margin-bottom: 8px;
+      }
+      .rn-highlights {
+        margin: 0;
+        padding-left: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: #94a3b8;
+      }
+      .rn-highlights li::marker {
+        color: #475569;
+      }
+      .rn-highlights strong {
+        color: #e2e8f0;
+        font-weight: 600;
+      }
+      .rn-modal-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 22px;
+        border-top: 1px solid #1e293b;
+        background: #0b0f19;
+      }
+      .rn-modal-foot-note {
+        font-size: 11.5px;
+        color: #64748b;
       }
       .sub { color: #94a3b8; font-size: 14px; max-width: 580px; line-height: 1.5; }
       .toolbar-actions {
@@ -14316,7 +14693,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
             <div class="title-stack">
               <div class="title-main-line">
                 <h1>Cadence</h1>
-                <span id="ext-version" class="version-meta"></span>
+                <button type="button" id="ext-version" class="version-meta-btn" title="View release notes &amp; version history" aria-haspopup="dialog"></button>
               </div>
               <span class="title-tagline">YOUTUBE AT YOUR SPEED</span>
             </div>
@@ -14704,6 +15081,28 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
       </div>
     </div>
 
+    <div id="release-notes-modal" class="rn-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rn-modal-title" hidden>
+      <div class="rn-modal-card">
+        <div class="rn-modal-head">
+          <div>
+            <h2 id="rn-modal-title" class="rn-modal-title">Release Notes</h2>
+            <p id="rn-modal-subtitle" class="rn-modal-subtitle"></p>
+          </div>
+          <button type="button" id="rn-modal-close" class="rn-modal-close" aria-label="Close release notes" title="Close (Esc)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 4L12 12"/>
+              <path d="M12 4L4 12"/>
+            </svg>
+          </button>
+        </div>
+        <div id="rn-modal-list" class="rn-modal-body"></div>
+        <div class="rn-modal-foot">
+          <span class="rn-modal-foot-note">Release history back to v1.5.0 · Stored locally</span>
+          <button type="button" id="rn-modal-done" class="ghost">Close</button>
+        </div>
+      </div>
+    </div>
+
     <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
 
     <script src="options.js"></script>
@@ -14713,6 +15112,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
 
   const optionsJs = `(async () => {
   const DEFAULT_PRESETS = ${defaultPresetsJson};
+  const RELEASE_NOTES = ${releaseNotesJson};
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const WEEKDAY_MON_FIRST = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -14839,6 +15239,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     'timeSavedSince',
     'savedTimeByDay',
     'pendingOptionsExpandPanel',
+    'pendingOptionsAction',
   ]);
   let settings = normalizeOptionsSettings(stored.settings);
   let presets = Array.isArray(stored.presets) && stored.presets.length > 0
@@ -15458,6 +15859,153 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
   }
 
   focusRequestedPanel(stored.pendingOptionsExpandPanel);
+
+  // Release Notes Overlay Modal
+  const releaseNotesModalEl = document.getElementById('release-notes-modal');
+  const releaseNotesSubtitleEl = document.getElementById('rn-modal-subtitle');
+  const releaseNotesListEl = document.getElementById('rn-modal-list');
+  const releaseNotesCloseBtnEl = document.getElementById('rn-modal-close');
+  const releaseNotesDoneBtnEl = document.getElementById('rn-modal-done');
+  let releaseNotesRendered = false;
+
+  function renderReleaseNotesModal() {
+    if (releaseNotesSubtitleEl) {
+      releaseNotesSubtitleEl.textContent = \`Cadence v\${manifestVersion || '${EXTENSION_VERSION}'} · Major milestones trigger update notices\`;
+    }
+    if (!releaseNotesListEl || releaseNotesRendered) return;
+    releaseNotesRendered = true;
+    releaseNotesListEl.textContent = '';
+
+    RELEASE_NOTES.forEach((entry, idx) => {
+      const article = document.createElement('article');
+      article.className = 'rn-entry';
+
+      const meta = document.createElement('div');
+      meta.className = 'rn-entry-meta';
+
+      const verSpan = document.createElement('span');
+      verSpan.className = 'rn-entry-version';
+      verSpan.textContent = \`v\${entry.version}\`;
+      meta.appendChild(verSpan);
+
+      const sep1 = document.createElement('span');
+      sep1.className = 'rn-entry-sep';
+      sep1.setAttribute('aria-hidden', 'true');
+      sep1.textContent = '·';
+      meta.appendChild(sep1);
+
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'rn-entry-date';
+      dateSpan.textContent = entry.date;
+      meta.appendChild(dateSpan);
+
+      const sep2 = document.createElement('span');
+      sep2.className = 'rn-entry-sep';
+      sep2.setAttribute('aria-hidden', 'true');
+      sep2.textContent = '·';
+      meta.appendChild(sep2);
+
+      const tierSpan = document.createElement('span');
+      tierSpan.className = entry.tier === 'patch' ? 'rn-entry-tier' : 'rn-entry-tier is-feature';
+      tierSpan.textContent =
+        entry.tier === 'major'
+          ? 'Major Release'
+          : entry.tier === 'feature'
+            ? 'Feature Update'
+            : 'Patch Fix';
+      meta.appendChild(tierSpan);
+
+      if (idx === 0) {
+        const sep3 = document.createElement('span');
+        sep3.className = 'rn-entry-sep';
+        sep3.setAttribute('aria-hidden', 'true');
+        sep3.textContent = '·';
+        meta.appendChild(sep3);
+
+        const currSpan = document.createElement('span');
+        currSpan.className = 'rn-entry-current';
+        currSpan.textContent = 'Current';
+        meta.appendChild(currSpan);
+      }
+
+      article.appendChild(meta);
+
+      if (entry.bannerSummary) {
+        const summaryP = document.createElement('p');
+        summaryP.className = 'rn-entry-summary';
+        summaryP.textContent = entry.bannerSummary;
+        article.appendChild(summaryP);
+      }
+
+      if (Array.isArray(entry.highlights) && entry.highlights.length > 0) {
+        const ul = document.createElement('ul');
+        ul.className = 'rn-highlights';
+        entry.highlights.forEach((hl) => {
+          const li = document.createElement('li');
+          if (hl.title) {
+            const strong = document.createElement('strong');
+            strong.textContent = \`\${hl.title}: \`;
+            li.appendChild(strong);
+          }
+          li.appendChild(document.createTextNode(hl.detail || ''));
+          ul.appendChild(li);
+        });
+        article.appendChild(ul);
+      }
+
+      releaseNotesListEl.appendChild(article);
+    });
+  }
+
+  function openReleaseNotesModal() {
+    if (!releaseNotesModalEl) return;
+    renderReleaseNotesModal();
+    releaseNotesModalEl.hidden = false;
+    if (releaseNotesCloseBtnEl && typeof releaseNotesCloseBtnEl.focus === 'function') {
+      releaseNotesCloseBtnEl.focus();
+    }
+  }
+
+  function closeReleaseNotesModal() {
+    if (!releaseNotesModalEl || releaseNotesModalEl.hidden) return;
+    releaseNotesModalEl.hidden = true;
+    if (versionEl && typeof versionEl.focus === 'function') {
+      versionEl.focus();
+    }
+  }
+
+  function handlePendingOptionsAction(pendingAction) {
+    if (!pendingAction || typeof pendingAction !== 'object') return;
+    const requestedAt = Number(pendingAction.requestedAt) || 0;
+    if (pendingAction.action !== 'release-notes') return;
+    if (Date.now() - requestedAt > 15000) return;
+    chrome.storage.local.remove('pendingOptionsAction').catch(() => {});
+    openReleaseNotesModal();
+  }
+
+  if (versionEl) {
+    versionEl.addEventListener('click', openReleaseNotesModal);
+  }
+  if (releaseNotesCloseBtnEl) {
+    releaseNotesCloseBtnEl.addEventListener('click', closeReleaseNotesModal);
+  }
+  if (releaseNotesDoneBtnEl) {
+    releaseNotesDoneBtnEl.addEventListener('click', closeReleaseNotesModal);
+  }
+  if (releaseNotesModalEl) {
+    releaseNotesModalEl.addEventListener('click', (e) => {
+      if (e.target === releaseNotesModalEl) {
+        closeReleaseNotesModal();
+      }
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && releaseNotesModalEl && !releaseNotesModalEl.hidden) {
+      closeReleaseNotesModal();
+    }
+  });
+
+  handlePendingOptionsAction(stored.pendingOptionsAction);
 
   function renderCollapsedSummaries() {
     if (summary01El) {
@@ -16648,6 +17196,9 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
     }
     if (changes.pendingOptionsExpandPanel && changes.pendingOptionsExpandPanel.newValue) {
       focusRequestedPanel(changes.pendingOptionsExpandPanel.newValue);
+    }
+    if (changes.pendingOptionsAction && changes.pendingOptionsAction.newValue) {
+      handlePendingOptionsAction(changes.pendingOptionsAction.newValue);
     }
   });
 
