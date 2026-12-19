@@ -745,7 +745,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                     Disable Video Previews
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    Block autoplay hover previews on Home, Search, and Feeds while keeping channel trailers intact.
+                    Blocks autoplay video previews across YouTube — including Home, Search, subscriptions, and channel pages.
                   </div>
                 </div>
                 <ToggleSwitch
@@ -885,7 +885,7 @@ export const ChannelRulesManager: React.FC<ChannelRulesManagerProps> = ({
                     Show &ldquo;Remove from Watch Later&rdquo; on Video End
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    Check your logged-in Watch Later playlist when a video ends so you can remove it directly from the player pop-up.
+                    Checks your signed-in YouTube Watch Later list when a video ends so you can remove it from the player pop-up. Turn off to stop these checks.
                   </div>
                 </div>
                 <ToggleSwitch

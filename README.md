@@ -45,7 +45,7 @@ Cadence is published and available directly on the official Chrome Web Store:
 
 - One-click installation and automatic updates.
 - Verified Manifest V3 with minimal permissions (`storage`, `scripting`).
-- 100% private: zero analytics, zero cookies, zero external trackers.
+- 100% private: zero analytics, zero stored cookies, zero external trackers.
 
 ---
 
@@ -66,7 +66,7 @@ You can also load Cadence directly from a local clone of this repository without
 
 ## Privacy & Backing Up Your Channel Rules
 
-Cadence collects **zero user data** and makes **zero third-party or off-YouTube network requests** (see [`PRIVACY.md`](./PRIVACY.md) for optional same-origin Watch Later removal calls on `youtube.com`). Both `/extension` and `CWS.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
+Cadence collects **zero user data** and makes **zero third-party or off-YouTube network requests** (see [`PRIVACY.md`](./PRIVACY.md) for the same-origin `youtube.com` Watch Later membership check on video end and click-triggered removal, which stop when toggled off in Options Panel `01`). Both `/extension` and `CWS.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
 
 ### Backing Up & Restoring Your Personal Rules
 Both the **Chrome Extension Options Page** (`All Cadence Options` in the popup) and the **Web Workbench** (`Channel Rules` tab) share the exact same JSON backup format:

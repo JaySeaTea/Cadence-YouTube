@@ -5111,7 +5111,7 @@ export const SimulatorWorkspace: React.FC<SimulatorWorkspaceProps> = ({
                       Disable Video Previews
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      Blocks hover previews on Home, Search &amp; Feeds
+                      Blocks hover previews across all YouTube pages
                     </div>
                   </div>
                   <button

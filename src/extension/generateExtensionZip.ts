@@ -12511,7 +12511,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
         <div class="row">
           <div>
             <div class="row-label">Disable Video Previews</div>
-            <div class="row-sub">Blocks hover previews on Home, Search &amp; Feeds</div>
+            <div class="row-sub">Blocks hover previews across all YouTube pages</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="toggle-previews" />
@@ -14752,7 +14752,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
             <div class="toggle-row">
               <div class="toggle-info">
                 <h3>Disable Video Previews</h3>
-                <p>Block autoplay hover previews on Home, Search, and Feeds while keeping channel trailers intact.</p>
+                <p>Blocks autoplay video previews across YouTube — including Home, Search, subscriptions, and channel pages.</p>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-previews" />
@@ -14809,7 +14809,7 @@ html[dark] .cadence-speed-chip.is-ad-blocked {
             <div class="toggle-row">
               <div class="toggle-info">
                 <h3>Show &ldquo;Remove from Watch Later&rdquo; on Video End</h3>
-                <p>Check your logged-in Watch Later playlist when a video ends so you can remove it directly from the player pop-up.</p>
+                <p>Checks your signed-in YouTube Watch Later list when a video ends so you can remove it from the player pop-up. Turn off to stop these checks.</p>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-watch-later" />

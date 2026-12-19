@@ -2,14 +2,14 @@
 
 **Extension Name:** Cadence — YouTube Speed Controller & Autoplay Stop  
 **Effective Date:** October 31, 2026  
-**Last Updated:** December 17, 2026  
+**Last Updated:** December 18, 2026  
 
 ---
 
 ## 1. Summary
 
 **Cadence collects, transmits, sells, or shares zero personal or browsing data.**  
-Every setting, category speed profile, and YouTube channel speed rule you configure stays 100% locally on your own computer inside your browser's local extension storage (`chrome.storage.local`). Cadence makes **zero third-party or off-YouTube network requests**, embeds no analytics or telemetry SDKs, and executes no remotely hosted code. When you explicitly click **Remove from Watch Later** on the End-of-Video bar, Cadence sends a direct same-origin request solely to YouTube (`*.youtube.com`) on your behalf using your active YouTube session.
+Every setting, category speed profile, and YouTube channel speed rule you configure stays 100% locally on your own computer inside your browser's local extension storage (`chrome.storage.local`). Cadence makes **zero third-party or off-YouTube network requests**, embeds no analytics or telemetry SDKs, and executes no remotely hosted code. When the **Show "Remove from Watch Later" on Video End** feature is enabled (on by default; toggleable in Options Panel `01`), Cadence makes direct same-origin requests solely to YouTube (`*.youtube.com`) using your active YouTube session to check whether the finished video is on your Watch Later list and, if you click **Remove from Watch Later**, to remove it.
 
 ---
 
@@ -33,7 +33,7 @@ The Options page footer includes **Import JSON**, **Backup JSON**, and **Reset t
 Cadence **never** collects, logs, transmits, or accesses:
 - Personally identifiable information (names, email addresses, account credentials, or IP addresses)
 - Web browsing history outside active YouTube pages, or historical logs of videos watched
-- Authentication cookies, session tokens, payment details, or private communications
+- Authentication cookies, session tokens, payment details, or private communications *(note: solely to authorize YouTube's own same-origin Watch Later requests inside your active tab, Cadence computes a temporary authorization header in memory from your YouTube session—it is never stored, logged, or sent outside `*.youtube.com`)*
 - Analytics, crash telemetry, keystroke logs, or behavioral tracking metrics
 
 ---
@@ -54,7 +54,9 @@ Cadence does **not** request the `"tabs"` browsing-history permission, `<all_url
 
 ## 5. Third-Party Sharing, Same-Origin Requests & Remote Code
 
-- **Zero Third-Party Transfers or Off-YouTube Requests**: Because no user data ever leaves your browser to any external server, no data is sold, rented, or transferred to third parties, advertisers, data brokers, or analytics providers. Cadence never contacts any domain outside `*://*.youtube.com/*`; the only network call Cadence initiates is an optional, user-triggered same-origin YouTube API request (`/youtubei/v1/playlist/...`) when you click **Remove from Watch Later**.
+- **Zero Third-Party Transfers or Off-YouTube Requests**: Because no user data ever leaves your browser to any external server, no data is sold, rented, or transferred to third parties, advertisers, data brokers, or analytics providers. Cadence never contacts any domain outside `*://*.youtube.com/*`. The only network requests Cadence initiates are same-origin YouTube API calls when **Show "Remove from Watch Later" on Video End** is enabled (on by default and toggleable in Options Panel `01`):
+  1. **Video-end membership check** (`/youtubei/v1/playlist/get_add_to_playlist`): Sent automatically when the End-of-Video banner opens (via natural video end, clicking **Stop**, or early End Cards when enabled) to check whether that video is saved to your Watch Later list. Skipped if the toggle is off, if you are already inside a Watch Later playlist or panel (`list=WL`), or if the status is already cached in memory for that tab session.
+  2. **Click-triggered removal** (`/youtubei/v1/browse/edit_playlist`): Sent only when you explicitly click **Remove from Watch Later** to remove that video from your Watch Later list.
 - **Zero Remote Code**: All JavaScript, HTML, CSS, and icon assets are packaged statically inside the extension archive in strict compliance with Manifest V3 policies.
 
 ---

@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security & Hygiene
 - **HTML Attribute Escaping (`content.js`)**: Centralized an `escapeHtml()` helper in the Watch Bar renderer and escaped dynamic channel names and status tooltips inside `title="..."` attributes in `renderInPageBar()` as well as `renderUpdateNoticeBanner()`.
-- **Privacy Policy Clarification (`PRIVACY.md`)**: Clarified that Cadence makes zero third-party or off-YouTube network requests, documenting optional user-triggered same-origin YouTube Innertube API calls (`*.youtube.com`) when clicking **Remove from Watch Later**.
+- **Privacy Policy Clarification (`PRIVACY.md`)**: Clarified that Cadence makes zero third-party or off-YouTube network requests, documenting both same-origin YouTube API calls (`*.youtube.com`) when **Show "Remove from Watch Later" on Video End** is enabled—the automatic video-end membership check (`get_add_to_playlist`, skipped when disabled or already on `list=WL`) and the click-triggered removal (`browse/edit_playlist`)—along with the temporary in-memory session header used solely for those requests.
 - **Workbench Hygiene**: Removed the unused `@google/genai` dependency from `package.json` and defaulted the local dev workbench (`server.ts`) to `127.0.0.1` outside cloud preview environments (`CADENCE_HOST` override supported).
 
 ## [1.8.0] - 2026-12-13
