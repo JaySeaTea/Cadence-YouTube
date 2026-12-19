@@ -75,7 +75,10 @@
   let barMountRetryTimer = null;
   let barMountAttempts = 0;
   let barResizeObserver = null;
+  let barResizeRafId = null;
   let stoppedBannerResizeObserver = null;
+  let stoppedBannerResizeRafId = null;
+  let resizeCoalescedFrames = 0;
   let bannerProtectedUntil = 0;
   let stoppedBannerVideoId = null;
   let activeStoppedBannerReason = null;
@@ -238,6 +241,10 @@
     '</svg>';
 
   function disconnectBarResizeObserver() {
+    if (barResizeRafId !== null) {
+      cancelAnimationFrame(barResizeRafId);
+      barResizeRafId = null;
+    }
     if (barResizeObserver) {
       try {
         barResizeObserver.disconnect();
@@ -247,6 +254,10 @@
   }
 
   function disconnectStoppedBannerResizeObserver() {
+    if (stoppedBannerResizeRafId !== null) {
+      cancelAnimationFrame(stoppedBannerResizeRafId);
+      stoppedBannerResizeRafId = null;
+    }
     if (stoppedBannerResizeObserver) {
       try {
         stoppedBannerResizeObserver.disconnect();
@@ -357,6 +368,7 @@
         barSavedText:
           (remainingState.savedTimeModel && remainingState.savedTimeModel.text) || '',
         barSlotMode: computeDurationSlotModel().mode,
+        resizeCoalescedFrames,
       },
     };
   }
@@ -431,6 +443,13 @@
             <span class="cadence-hud-k">Head / Badge / PS</span><span class="cadence-hud-v" data-hud="liveHead">—</span>
             <span class="cadence-hud-k">Lag (DVR/PS/UI)</span><span class="cadence-hud-v" data-hud="liveLag">—</span>
             <span class="cadence-hud-k">HeldEnd / MSECap</span><span class="cadence-hud-v" data-hud="liveEnd">—</span>
+          </div>
+          <div class="cadence-hud-sec">SCHEDULER (PHASE 2)</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Tier / Cadence</span><span class="cadence-hud-v" data-hud="schedTier">—</span>
+            <span class="cadence-hud-k">Ticks / Wake</span><span class="cadence-hud-v" data-hud="schedTicks">—</span>
+            <span class="cadence-hud-k">Shorts (O/F/Tot)</span><span class="cadence-hud-v" data-hud="schedShorts">—</span>
+            <span class="cadence-hud-k">Resize rAF</span><span class="cadence-hud-v" data-hud="schedRaf">—</span>
           </div>
         </div>
       `;
@@ -592,6 +611,31 @@
       `heldEnd=${b.heldAtEnd ? 'YES' : 'no'} · mseCap=${lv.psHasMseCeiling ? 'YES' : 'no'} · pin=${lv.pinnedCeiling ? 'YES' : 'no'}`,
       b.heldAtEnd ? 'alert' : ''
     );
+
+    const sc = b.scheduler || {};
+    const tierTone =
+      sc.tier === 'WATCH_ACTIVE'
+        ? 'ok'
+        : sc.tier === 'WATCH_PAUSED' || sc.tier === 'WATCH_AD' || sc.tier === 'HIDDEN_PLAYING'
+          ? 'warn'
+          : 'dim';
+    setHudField(
+      hud,
+      'schedTier',
+      `${sc.tier || '—'} · ${typeof sc.cadenceMs === 'number' ? sc.cadenceMs + 'ms' : '—'}`,
+      tierTone
+    );
+    setHudField(
+      hud,
+      'schedTicks',
+      `#${typeof sc.tickCount === 'number' ? sc.tickCount : '—'} · ${sc.lastWakeReason || '—'}`
+    );
+    setHudField(
+      hud,
+      'schedShorts',
+      `${sc.shortsObserverRuns ?? '—'} / ${sc.shortsFallbackRuns ?? '—'} / ${sc.shortsSyncCount ?? '—'}`
+    );
+    setHudField(hud, 'schedRaf', `${resizeCoalescedFrames} frames`);
   }
 
   function setDebugHudEnabled(nextEnabled) {
@@ -1399,13 +1443,19 @@
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const isCollapsed = bar.classList.contains('is-collapsed');
     barResizeObserver = new ResizeObserver(() => {
-      if (bar.classList.contains('is-collapsed')) {
-        syncCompactBarLayout(bar);
-        return;
-      }
-      syncRow1BrandCollapse(bar);
-      syncRow2StopCollapse(bar);
-      syncRow3SavedReadoutCollapse(bar);
+      if (barResizeRafId !== null || isDestroyed) return;
+      barResizeRafId = requestAnimationFrame(() => {
+        barResizeRafId = null;
+        if (isDestroyed || !bar.isConnected) return;
+        resizeCoalescedFrames += 1;
+        if (bar.classList.contains('is-collapsed')) {
+          syncCompactBarLayout(bar);
+          return;
+        }
+        syncRow1BrandCollapse(bar);
+        syncRow2StopCollapse(bar);
+        syncRow3SavedReadoutCollapse(bar);
+      });
     });
     barResizeObserver.observe(bar);
     if (isCollapsed) {
@@ -1930,7 +1980,13 @@
     disconnectStoppedBannerResizeObserver();
     if (!banner || typeof ResizeObserver === 'undefined') return;
     stoppedBannerResizeObserver = new ResizeObserver(() => {
-      updateStoppedBannerLayout(banner);
+      if (stoppedBannerResizeRafId !== null || isDestroyed) return;
+      stoppedBannerResizeRafId = requestAnimationFrame(() => {
+        stoppedBannerResizeRafId = null;
+        if (isDestroyed || !banner.isConnected) return;
+        resizeCoalescedFrames += 1;
+        updateStoppedBannerLayout(banner);
+      });
     });
     stoppedBannerResizeObserver.observe(banner);
     if (banner.parentElement) {

@@ -567,8 +567,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   let isApplyingProgrammatically = false;
   let programmaticTimer = null;
-  let heartbeatInterval = null;
+  let heartbeatTimer = null;
   let fastBurstInterval = null;
+  let shortsLinkObserver = null;
+  let shortsObservedRoot = null;
+  let shortsSyncDebounceTimer = null;
+  let lastShortsFallbackSyncAt = 0;
+  let lastTimeupdateWakeAt = 0;
+  let bridgeCleanedUp = false;
+  let schedulerStats = {
+    tier: 'INIT',
+    cadenceMs: 250,
+    tickCount: 0,
+    lastWakeReason: 'init',
+    lastTickAt: 0,
+    shortsSyncCount: 0,
+    shortsObserverRuns: 0,
+    shortsFallbackRuns: 0,
+  };
   let lastAppliedSpeed = Number(config.targetSpeed) || 1.0;
   let lastDetectedKey = '';
   let lockedVideoId = '';
@@ -1188,11 +1204,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     };
   }
 
-  function syncShortsLinksInDom(force = false) {
+  function syncShortsLinksInDom(force = false, source = 'direct') {
     if (!hasReceivedConfig) return;
     const now = Date.now();
     if (!force && now - lastShortsLinkSyncAt < 900) return;
     lastShortsLinkSyncAt = now;
+    lastShortsFallbackSyncAt = now;
+    schedulerStats.shortsSyncCount += 1;
+    if (source === 'observer') {
+      schedulerStats.shortsObserverRuns += 1;
+    } else if (source === 'fallback') {
+      schedulerStats.shortsFallbackRuns += 1;
+    }
 
     if (shouldConvertShorts()) {
       const taggedAnchors = document.querySelectorAll(
@@ -1229,6 +1252,96 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         anchor.removeAttribute('data-cadence-orig-shorts-href');
         anchor.removeAttribute('data-cadence-watch-href');
       }
+    }
+  }
+
+  function scheduleDebouncedShortsSync() {
+    if (bridgeCleanedUp || !hasReceivedConfig) return;
+    if (shortsSyncDebounceTimer !== null) {
+      clearTimeout(shortsSyncDebounceTimer);
+    }
+    shortsSyncDebounceTimer = setTimeout(() => {
+      shortsSyncDebounceTimer = null;
+      if (bridgeCleanedUp) return;
+      syncShortsLinksInDom(true, 'observer');
+    }, 200);
+  }
+
+  function nodeMayNeedShortsSync(node, convertShorts) {
+    if (!node || node.nodeType !== 1) return false;
+    const selector = convertShorts
+      ? 'a[href*="/shorts/"]'
+      : 'a[data-cadence-orig-shorts-href], a[data-cadence-watch-href]';
+    if (typeof node.matches === 'function' && node.matches(selector)) {
+      if (convertShorts) {
+        const href = node.getAttribute('href') || '';
+        const rewritten = node.getAttribute('data-cadence-watch-href') || '';
+        if (rewritten && href === rewritten) return false;
+      }
+      return true;
+    }
+    if (typeof node.querySelector === 'function') {
+      return Boolean(node.querySelector(selector));
+    }
+    return false;
+  }
+
+  function ensureShortsLinkObserver() {
+    if (bridgeCleanedUp || typeof MutationObserver === 'undefined') return;
+    const root = document.querySelector('ytd-app') || document.body || document.documentElement;
+    if (!root) return;
+    if (shortsLinkObserver && shortsObservedRoot === root) return;
+    if (shortsLinkObserver) {
+      try {
+        shortsLinkObserver.disconnect();
+      } catch (_) {}
+      shortsLinkObserver = null;
+    }
+    shortsObservedRoot = root;
+    shortsLinkObserver = new MutationObserver((mutations) => {
+      if (bridgeCleanedUp || !hasReceivedConfig) return;
+      const convertShorts = shouldConvertShorts();
+      for (let i = 0; i < mutations.length; i += 1) {
+        const m = mutations[i];
+        if (!m) continue;
+        if (m.type === 'attributes') {
+          const target = m.target;
+          if (!target || target.nodeName !== 'A') continue;
+          const href = target.getAttribute('href') || '';
+          const rewritten = target.getAttribute('data-cadence-watch-href') || '';
+          if (rewritten && href === rewritten) continue;
+          if (convertShorts) {
+            if (href.includes('/shorts/')) {
+              scheduleDebouncedShortsSync();
+              return;
+            }
+          } else if (
+            target.hasAttribute('data-cadence-orig-shorts-href') ||
+            target.hasAttribute('data-cadence-watch-href')
+          ) {
+            scheduleDebouncedShortsSync();
+            return;
+          }
+        } else if (m.type === 'childList' && m.addedNodes && m.addedNodes.length > 0) {
+          for (let j = 0; j < m.addedNodes.length; j += 1) {
+            if (nodeMayNeedShortsSync(m.addedNodes[j], convertShorts)) {
+              scheduleDebouncedShortsSync();
+              return;
+            }
+          }
+        }
+      }
+    });
+    try {
+      shortsLinkObserver.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['href'],
+      });
+    } catch (_) {
+      shortsLinkObserver = null;
+      shortsObservedRoot = null;
     }
   }
 
@@ -3387,6 +3500,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         catchupActive,
         pinnedCeiling: Boolean(liveDbg && liveDbg.pinnedCeiling),
       },
+      scheduler: (() => {
+        const liveSched = resolveSchedulerState();
+        schedulerStats.tier = liveSched.tier;
+        schedulerStats.cadenceMs = liveSched.cadenceMs;
+        return {
+          tier: schedulerStats.tier,
+          cadenceMs: schedulerStats.cadenceMs,
+          tickCount: schedulerStats.tickCount,
+          lastWakeReason: schedulerStats.lastWakeReason,
+          shortsSyncCount: schedulerStats.shortsSyncCount,
+          shortsObserverRuns: schedulerStats.shortsObserverRuns,
+          shortsFallbackRuns: schedulerStats.shortsFallbackRuns,
+        };
+      })(),
     };
   }
 
@@ -4590,6 +4717,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     observedPlayerEl = player;
     playerClassObserver = new MutationObserver(() => {
       checkAdTransition();
+      requestSchedulerWake('player-class');
     });
     playerClassObserver.observe(player, {
       attributes: true,
@@ -5002,7 +5130,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (maybeRedirectCurrentShortsRoute()) {
           return;
         }
-        syncShortsLinksInDom(true);
+        syncShortsLinksInDom(true, 'config');
+        ensureShortsLinkObserver();
         suppressInlinePreviewPlayerIfNeeded();
         suppressNativeAutoplayAndPlaylist();
         checkEarlyEndCardState();
@@ -5016,6 +5145,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ) {
           applyPlaybackSpeed(payload.targetSpeed);
         }
+        requestSchedulerWake('config');
       } else if (type === 'COMMAND') {
         if (payload.action === 'SET_SPEED') {
           const requestedSpeed = Number(payload.speed) || 1.0;
@@ -5421,12 +5551,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (config.debugHudEnabled) {
             emitDebugHudTick();
           }
+          requestSchedulerWake('command-speed');
         } else if (payload.action === 'SET_DEBUG_HUD') {
           config.debugHudEnabled = Boolean(payload.enabled);
           window.__CADENCE_LAST_CONFIG__ = config;
           if (config.debugHudEnabled) {
             emitDebugHudTick();
           }
+          requestSchedulerWake('hud-toggle');
         }
       }
     },
@@ -5477,6 +5609,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
       }
       startFastDetectionBurst();
+      requestSchedulerWake('nav-start');
     },
     { signal: bridgeSignal }
   );
@@ -5497,14 +5630,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       resetCurrentVideoTimeSaved();
       if (maybeRedirectCurrentShortsRoute()) return;
-      syncShortsLinksInDom(true);
+      syncShortsLinksInDom(true, 'nav');
+      ensureShortsLinkObserver();
       if (!isSupportedWatchPage()) {
         handleNonWatchRoute();
+        requestSchedulerWake('nav-finish-browse');
         return;
       }
       broadcastChannelMetadata(true);
       evaluateDefaultTheaterMode();
       startFastDetectionBurst();
+      requestSchedulerWake('nav-finish');
       setTimeout(() => broadcastChannelMetadata(false), 120);
       setTimeout(() => broadcastChannelMetadata(false), 500);
     },
@@ -5515,13 +5651,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     'yt-page-data-updated',
     () => {
       if (maybeRedirectCurrentShortsRoute()) return;
-      syncShortsLinksInDom(true);
+      syncShortsLinksInDom(true, 'page-data');
+      ensureShortsLinkObserver();
       if (!isSupportedWatchPage()) {
         handleNonWatchRoute();
+        requestSchedulerWake('page-data-browse');
         return;
       }
       broadcastChannelMetadata(true);
       evaluateDefaultTheaterMode();
+      requestSchedulerWake('page-data');
     },
     { signal: bridgeSignal }
   );
@@ -5536,6 +5675,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         startFastDetectionBurst();
         evaluateDefaultTheaterMode();
       }
+      requestSchedulerWake('popstate');
+    },
+    { signal: bridgeSignal }
+  );
+
+  window.addEventListener(
+    'pageshow',
+    () => {
+      if (maybeRedirectCurrentShortsRoute()) return;
+      if (!isSupportedWatchPage()) {
+        handleNonWatchRoute();
+      }
+      requestSchedulerWake('pageshow');
     },
     { signal: bridgeSignal }
   );
@@ -5543,10 +5695,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   document.addEventListener(
     'play',
     (event) => {
-      if (!config.enabled || config.disableVideoPreviews === false) return;
       const target = event && event.target;
-      if (target && target.nodeName === 'VIDEO' && isPreviewVideoElement(target)) {
-        stopPreviewVideoElement(target);
+      if (target && target.nodeName === 'VIDEO') {
+        if (config.enabled && config.disableVideoPreviews !== false && isPreviewVideoElement(target)) {
+          stopPreviewVideoElement(target);
+          return;
+        }
+        if (target === getMainVideo()) {
+          requestSchedulerWake('play');
+        }
       }
     },
     { capture: true, signal: bridgeSignal }
@@ -5555,10 +5712,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   document.addEventListener(
     'playing',
     (event) => {
-      if (!config.enabled || config.disableVideoPreviews === false) return;
       const target = event && event.target;
-      if (target && target.nodeName === 'VIDEO' && isPreviewVideoElement(target)) {
-        stopPreviewVideoElement(target);
+      if (target && target.nodeName === 'VIDEO') {
+        if (config.enabled && config.disableVideoPreviews !== false && isPreviewVideoElement(target)) {
+          stopPreviewVideoElement(target);
+          return;
+        }
+        if (target === getMainVideo()) {
+          requestSchedulerWake('playing');
+        }
+      }
+    },
+    { capture: true, signal: bridgeSignal }
+  );
+
+  ['pause', 'ended', 'seeking', 'seeked', 'ratechange'].forEach((evtName) => {
+    document.addEventListener(
+      evtName,
+      (event) => {
+        const target = event && event.target;
+        if (target && target.nodeName === 'VIDEO' && target === getMainVideo()) {
+          requestSchedulerWake(evtName);
+        }
+      },
+      { capture: true, signal: bridgeSignal }
+    );
+  });
+
+  document.addEventListener(
+    'timeupdate',
+    (event) => {
+      if (!isSupportedWatchPage()) return;
+      const target = event && event.target;
+      if (!target || target.nodeName !== 'VIDEO' || target !== getMainVideo()) return;
+      if (!document.hidden && schedulerStats.cadenceMs <= 250) return;
+      const dur = Number(target.duration);
+      const cur = Number(target.currentTime);
+      if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(cur)) return;
+      const rate = Math.max(0.25, Number(target.playbackRate) || 1);
+      const wakeWindowSec = Math.max(6, rate * 2.5);
+      if (dur - cur <= wakeWindowSec) {
+        const now = Date.now();
+        if (now - lastTimeupdateWakeAt >= 180) {
+          lastTimeupdateWakeAt = now;
+          requestSchedulerWake('near-end');
+        }
       }
     },
     { capture: true, signal: bridgeSignal }
@@ -5570,6 +5768,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (document.visibilityState === 'visible' && isSupportedWatchPage()) {
         emitTimeRemaining(true);
       }
+      requestSchedulerWake(document.hidden ? 'hidden' : 'visible');
     },
     { signal: bridgeSignal }
   );
@@ -5580,14 +5779,99 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (isSupportedWatchPage()) {
         emitTimeRemaining(true);
       }
+      requestSchedulerWake('focus');
     },
     { signal: bridgeSignal }
   );
 
-  heartbeatInterval = setInterval(() => {
-    if (maybeRedirectCurrentShortsRoute()) return;
-    syncShortsLinksInDom(false);
+  function resolveSchedulerState() {
+    if (!isSupportedWatchPage()) {
+      return document.hidden
+        ? { tier: 'HIDDEN_BROWSE', cadenceMs: 2000 }
+        : { tier: 'BROWSE', cadenceMs: 1500 };
+    }
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const adActive = isAdPlaying(player);
+    const isPausedOrEnded = !video || video.paused || video.ended;
+    if (document.hidden) {
+      return isPausedOrEnded
+        ? { tier: 'HIDDEN_PAUSED', cadenceMs: 2000 }
+        : { tier: 'HIDDEN_PLAYING', cadenceMs: 1000 };
+    }
+    if (adActive) {
+      return { tier: 'WATCH_AD', cadenceMs: 600 };
+    }
+    if (isPausedOrEnded) {
+      return { tier: 'WATCH_PAUSED', cadenceMs: 600 };
+    }
+    return { tier: 'WATCH_ACTIVE', cadenceMs: 250 };
+  }
+
+  function clearHeartbeatTimer() {
+    if (heartbeatTimer !== null) {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function scheduleNextHeartbeat(delayMsOverride = null) {
+    if (bridgeCleanedUp) return;
+    clearHeartbeatTimer();
+    const nextState = resolveSchedulerState();
+    schedulerStats.tier = nextState.tier;
+    schedulerStats.cadenceMs = nextState.cadenceMs;
+    const delay =
+      typeof delayMsOverride === 'number' && Number.isFinite(delayMsOverride)
+        ? Math.max(0, Math.floor(delayMsOverride))
+        : nextState.cadenceMs;
+    heartbeatTimer = setTimeout(() => {
+      heartbeatTimer = null;
+      runHeartbeatTick('timer');
+    }, delay);
+  }
+
+  function requestSchedulerWake(reason = 'wake') {
+    if (bridgeCleanedUp) return;
+    schedulerStats.lastWakeReason = String(reason || 'wake');
+    scheduleNextHeartbeat(0);
+  }
+
+  function runHeartbeatTick(triggerReason = 'timer') {
+    if (bridgeCleanedUp) return;
+    const now = Date.now();
+    schedulerStats.tickCount += 1;
+    schedulerStats.lastTickAt = now;
+    if (triggerReason && triggerReason !== 'timer') {
+      schedulerStats.lastWakeReason = triggerReason;
+    }
+
+    if (maybeRedirectCurrentShortsRoute()) {
+      scheduleNextHeartbeat();
+      return;
+    }
+
+    ensureShortsLinkObserver();
+    if (hasReceivedConfig && now - lastShortsFallbackSyncAt >= 1500) {
+      syncShortsLinksInDom(true, 'fallback');
+    }
+
     suppressInlinePreviewPlayerIfNeeded();
+
+    if (!isSupportedWatchPage()) {
+      if (
+        wasOnWatchPage ||
+        lastDetectedKey !== '' ||
+        lockedVideoId !== '' ||
+        heldAtEndVideoId ||
+        earlyEndCardActiveVideoId
+      ) {
+        handleNonWatchRoute();
+      }
+      scheduleNextHeartbeat();
+      return;
+    }
+
     trackTimeSavedTick();
     checkAdTransition();
     broadcastChannelMetadata(false);
@@ -5600,7 +5884,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (config.debugHudEnabled) {
       emitDebugHudTick();
     }
-  }, 250);
+    scheduleNextHeartbeat();
+  }
 
   document.addEventListener(
     'visibilitychange',
@@ -5621,6 +5906,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   );
 
   window.__CADENCE_PAGE_BRIDGE_CLEANUP__ = () => {
+    bridgeCleanedUp = true;
     try {
       flushTimeSavedDelta();
     } catch (_) {}
@@ -5634,19 +5920,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       playerClassObserver = null;
       observedPlayerEl = null;
     }
-    stopFastDetectionBurst();
-    if (heartbeatInterval) {
-      clearInterval(heartbeatInterval);
-      heartbeatInterval = null;
+    if (shortsLinkObserver) {
+      try {
+        shortsLinkObserver.disconnect();
+      } catch (_) {}
+      shortsLinkObserver = null;
+      shortsObservedRoot = null;
     }
+    if (shortsSyncDebounceTimer !== null) {
+      clearTimeout(shortsSyncDebounceTimer);
+      shortsSyncDebounceTimer = null;
+    }
+    stopFastDetectionBurst();
+    clearHeartbeatTimer();
     clearTimeout(programmaticTimer);
     clearTimeout(postSpeedVerifyTimer);
   };
 
   if (!maybeRedirectCurrentShortsRoute()) {
-    syncShortsLinksInDom(true);
+    syncShortsLinksInDom(true, 'init');
+    ensureShortsLinkObserver();
     broadcastChannelMetadata(true);
   }
+  scheduleNextHeartbeat();
 })();
 `;
 
@@ -5727,7 +6023,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let barMountRetryTimer = null;
   let barMountAttempts = 0;
   let barResizeObserver = null;
+  let barResizeRafId = null;
   let stoppedBannerResizeObserver = null;
+  let stoppedBannerResizeRafId = null;
+  let resizeCoalescedFrames = 0;
   let bannerProtectedUntil = 0;
   let stoppedBannerVideoId = null;
   let activeStoppedBannerReason = null;
@@ -5890,6 +6189,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     '</svg>';
 
   function disconnectBarResizeObserver() {
+    if (barResizeRafId !== null) {
+      cancelAnimationFrame(barResizeRafId);
+      barResizeRafId = null;
+    }
     if (barResizeObserver) {
       try {
         barResizeObserver.disconnect();
@@ -5899,6 +6202,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   function disconnectStoppedBannerResizeObserver() {
+    if (stoppedBannerResizeRafId !== null) {
+      cancelAnimationFrame(stoppedBannerResizeRafId);
+      stoppedBannerResizeRafId = null;
+    }
     if (stoppedBannerResizeObserver) {
       try {
         stoppedBannerResizeObserver.disconnect();
@@ -6009,6 +6316,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         barSavedText:
           (remainingState.savedTimeModel && remainingState.savedTimeModel.text) || '',
         barSlotMode: computeDurationSlotModel().mode,
+        resizeCoalescedFrames,
       },
     };
   }
@@ -6083,6 +6391,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             <span class="cadence-hud-k">Head / Badge / PS</span><span class="cadence-hud-v" data-hud="liveHead">—</span>
             <span class="cadence-hud-k">Lag (DVR/PS/UI)</span><span class="cadence-hud-v" data-hud="liveLag">—</span>
             <span class="cadence-hud-k">HeldEnd / MSECap</span><span class="cadence-hud-v" data-hud="liveEnd">—</span>
+          </div>
+          <div class="cadence-hud-sec">SCHEDULER (PHASE 2)</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Tier / Cadence</span><span class="cadence-hud-v" data-hud="schedTier">—</span>
+            <span class="cadence-hud-k">Ticks / Wake</span><span class="cadence-hud-v" data-hud="schedTicks">—</span>
+            <span class="cadence-hud-k">Shorts (O/F/Tot)</span><span class="cadence-hud-v" data-hud="schedShorts">—</span>
+            <span class="cadence-hud-k">Resize rAF</span><span class="cadence-hud-v" data-hud="schedRaf">—</span>
           </div>
         </div>
       \`;
@@ -6244,6 +6559,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       \`heldEnd=\${b.heldAtEnd ? 'YES' : 'no'} · mseCap=\${lv.psHasMseCeiling ? 'YES' : 'no'} · pin=\${lv.pinnedCeiling ? 'YES' : 'no'}\`,
       b.heldAtEnd ? 'alert' : ''
     );
+
+    const sc = b.scheduler || {};
+    const tierTone =
+      sc.tier === 'WATCH_ACTIVE'
+        ? 'ok'
+        : sc.tier === 'WATCH_PAUSED' || sc.tier === 'WATCH_AD' || sc.tier === 'HIDDEN_PLAYING'
+          ? 'warn'
+          : 'dim';
+    setHudField(
+      hud,
+      'schedTier',
+      \`\${sc.tier || '—'} · \${typeof sc.cadenceMs === 'number' ? sc.cadenceMs + 'ms' : '—'}\`,
+      tierTone
+    );
+    setHudField(
+      hud,
+      'schedTicks',
+      \`#\${typeof sc.tickCount === 'number' ? sc.tickCount : '—'} · \${sc.lastWakeReason || '—'}\`
+    );
+    setHudField(
+      hud,
+      'schedShorts',
+      \`\${sc.shortsObserverRuns ?? '—'} / \${sc.shortsFallbackRuns ?? '—'} / \${sc.shortsSyncCount ?? '—'}\`
+    );
+    setHudField(hud, 'schedRaf', \`\${resizeCoalescedFrames} frames\`);
   }
 
   function setDebugHudEnabled(nextEnabled) {
@@ -7051,13 +7391,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const isCollapsed = bar.classList.contains('is-collapsed');
     barResizeObserver = new ResizeObserver(() => {
-      if (bar.classList.contains('is-collapsed')) {
-        syncCompactBarLayout(bar);
-        return;
-      }
-      syncRow1BrandCollapse(bar);
-      syncRow2StopCollapse(bar);
-      syncRow3SavedReadoutCollapse(bar);
+      if (barResizeRafId !== null || isDestroyed) return;
+      barResizeRafId = requestAnimationFrame(() => {
+        barResizeRafId = null;
+        if (isDestroyed || !bar.isConnected) return;
+        resizeCoalescedFrames += 1;
+        if (bar.classList.contains('is-collapsed')) {
+          syncCompactBarLayout(bar);
+          return;
+        }
+        syncRow1BrandCollapse(bar);
+        syncRow2StopCollapse(bar);
+        syncRow3SavedReadoutCollapse(bar);
+      });
     });
     barResizeObserver.observe(bar);
     if (isCollapsed) {
@@ -7582,7 +7928,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     disconnectStoppedBannerResizeObserver();
     if (!banner || typeof ResizeObserver === 'undefined') return;
     stoppedBannerResizeObserver = new ResizeObserver(() => {
-      updateStoppedBannerLayout(banner);
+      if (stoppedBannerResizeRafId !== null || isDestroyed) return;
+      stoppedBannerResizeRafId = requestAnimationFrame(() => {
+        stoppedBannerResizeRafId = null;
+        if (isDestroyed || !banner.isConnected) return;
+        resizeCoalescedFrames += 1;
+        updateStoppedBannerLayout(banner);
+      });
     });
     stoppedBannerResizeObserver.observe(banner);
     if (banner.parentElement) {

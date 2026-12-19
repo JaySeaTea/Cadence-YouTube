@@ -27,8 +27,24 @@
 
   let isApplyingProgrammatically = false;
   let programmaticTimer = null;
-  let heartbeatInterval = null;
+  let heartbeatTimer = null;
   let fastBurstInterval = null;
+  let shortsLinkObserver = null;
+  let shortsObservedRoot = null;
+  let shortsSyncDebounceTimer = null;
+  let lastShortsFallbackSyncAt = 0;
+  let lastTimeupdateWakeAt = 0;
+  let bridgeCleanedUp = false;
+  let schedulerStats = {
+    tier: 'INIT',
+    cadenceMs: 250,
+    tickCount: 0,
+    lastWakeReason: 'init',
+    lastTickAt: 0,
+    shortsSyncCount: 0,
+    shortsObserverRuns: 0,
+    shortsFallbackRuns: 0,
+  };
   let lastAppliedSpeed = Number(config.targetSpeed) || 1.0;
   let lastDetectedKey = '';
   let lockedVideoId = '';
@@ -648,11 +664,18 @@
     };
   }
 
-  function syncShortsLinksInDom(force = false) {
+  function syncShortsLinksInDom(force = false, source = 'direct') {
     if (!hasReceivedConfig) return;
     const now = Date.now();
     if (!force && now - lastShortsLinkSyncAt < 900) return;
     lastShortsLinkSyncAt = now;
+    lastShortsFallbackSyncAt = now;
+    schedulerStats.shortsSyncCount += 1;
+    if (source === 'observer') {
+      schedulerStats.shortsObserverRuns += 1;
+    } else if (source === 'fallback') {
+      schedulerStats.shortsFallbackRuns += 1;
+    }
 
     if (shouldConvertShorts()) {
       const taggedAnchors = document.querySelectorAll(
@@ -689,6 +712,96 @@
         anchor.removeAttribute('data-cadence-orig-shorts-href');
         anchor.removeAttribute('data-cadence-watch-href');
       }
+    }
+  }
+
+  function scheduleDebouncedShortsSync() {
+    if (bridgeCleanedUp || !hasReceivedConfig) return;
+    if (shortsSyncDebounceTimer !== null) {
+      clearTimeout(shortsSyncDebounceTimer);
+    }
+    shortsSyncDebounceTimer = setTimeout(() => {
+      shortsSyncDebounceTimer = null;
+      if (bridgeCleanedUp) return;
+      syncShortsLinksInDom(true, 'observer');
+    }, 200);
+  }
+
+  function nodeMayNeedShortsSync(node, convertShorts) {
+    if (!node || node.nodeType !== 1) return false;
+    const selector = convertShorts
+      ? 'a[href*="/shorts/"]'
+      : 'a[data-cadence-orig-shorts-href], a[data-cadence-watch-href]';
+    if (typeof node.matches === 'function' && node.matches(selector)) {
+      if (convertShorts) {
+        const href = node.getAttribute('href') || '';
+        const rewritten = node.getAttribute('data-cadence-watch-href') || '';
+        if (rewritten && href === rewritten) return false;
+      }
+      return true;
+    }
+    if (typeof node.querySelector === 'function') {
+      return Boolean(node.querySelector(selector));
+    }
+    return false;
+  }
+
+  function ensureShortsLinkObserver() {
+    if (bridgeCleanedUp || typeof MutationObserver === 'undefined') return;
+    const root = document.querySelector('ytd-app') || document.body || document.documentElement;
+    if (!root) return;
+    if (shortsLinkObserver && shortsObservedRoot === root) return;
+    if (shortsLinkObserver) {
+      try {
+        shortsLinkObserver.disconnect();
+      } catch (_) {}
+      shortsLinkObserver = null;
+    }
+    shortsObservedRoot = root;
+    shortsLinkObserver = new MutationObserver((mutations) => {
+      if (bridgeCleanedUp || !hasReceivedConfig) return;
+      const convertShorts = shouldConvertShorts();
+      for (let i = 0; i < mutations.length; i += 1) {
+        const m = mutations[i];
+        if (!m) continue;
+        if (m.type === 'attributes') {
+          const target = m.target;
+          if (!target || target.nodeName !== 'A') continue;
+          const href = target.getAttribute('href') || '';
+          const rewritten = target.getAttribute('data-cadence-watch-href') || '';
+          if (rewritten && href === rewritten) continue;
+          if (convertShorts) {
+            if (href.includes('/shorts/')) {
+              scheduleDebouncedShortsSync();
+              return;
+            }
+          } else if (
+            target.hasAttribute('data-cadence-orig-shorts-href') ||
+            target.hasAttribute('data-cadence-watch-href')
+          ) {
+            scheduleDebouncedShortsSync();
+            return;
+          }
+        } else if (m.type === 'childList' && m.addedNodes && m.addedNodes.length > 0) {
+          for (let j = 0; j < m.addedNodes.length; j += 1) {
+            if (nodeMayNeedShortsSync(m.addedNodes[j], convertShorts)) {
+              scheduleDebouncedShortsSync();
+              return;
+            }
+          }
+        }
+      }
+    });
+    try {
+      shortsLinkObserver.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['href'],
+      });
+    } catch (_) {
+      shortsLinkObserver = null;
+      shortsObservedRoot = null;
     }
   }
 
@@ -2847,6 +2960,20 @@
         catchupActive,
         pinnedCeiling: Boolean(liveDbg && liveDbg.pinnedCeiling),
       },
+      scheduler: (() => {
+        const liveSched = resolveSchedulerState();
+        schedulerStats.tier = liveSched.tier;
+        schedulerStats.cadenceMs = liveSched.cadenceMs;
+        return {
+          tier: schedulerStats.tier,
+          cadenceMs: schedulerStats.cadenceMs,
+          tickCount: schedulerStats.tickCount,
+          lastWakeReason: schedulerStats.lastWakeReason,
+          shortsSyncCount: schedulerStats.shortsSyncCount,
+          shortsObserverRuns: schedulerStats.shortsObserverRuns,
+          shortsFallbackRuns: schedulerStats.shortsFallbackRuns,
+        };
+      })(),
     };
   }
 
@@ -4050,6 +4177,7 @@
     observedPlayerEl = player;
     playerClassObserver = new MutationObserver(() => {
       checkAdTransition();
+      requestSchedulerWake('player-class');
     });
     playerClassObserver.observe(player, {
       attributes: true,
@@ -4462,7 +4590,8 @@
         if (maybeRedirectCurrentShortsRoute()) {
           return;
         }
-        syncShortsLinksInDom(true);
+        syncShortsLinksInDom(true, 'config');
+        ensureShortsLinkObserver();
         suppressInlinePreviewPlayerIfNeeded();
         suppressNativeAutoplayAndPlaylist();
         checkEarlyEndCardState();
@@ -4476,6 +4605,7 @@
         ) {
           applyPlaybackSpeed(payload.targetSpeed);
         }
+        requestSchedulerWake('config');
       } else if (type === 'COMMAND') {
         if (payload.action === 'SET_SPEED') {
           const requestedSpeed = Number(payload.speed) || 1.0;
@@ -4881,12 +5011,14 @@
           if (config.debugHudEnabled) {
             emitDebugHudTick();
           }
+          requestSchedulerWake('command-speed');
         } else if (payload.action === 'SET_DEBUG_HUD') {
           config.debugHudEnabled = Boolean(payload.enabled);
           window.__CADENCE_LAST_CONFIG__ = config;
           if (config.debugHudEnabled) {
             emitDebugHudTick();
           }
+          requestSchedulerWake('hud-toggle');
         }
       }
     },
@@ -4937,6 +5069,7 @@
         }
       }
       startFastDetectionBurst();
+      requestSchedulerWake('nav-start');
     },
     { signal: bridgeSignal }
   );
@@ -4957,14 +5090,17 @@
       }
       resetCurrentVideoTimeSaved();
       if (maybeRedirectCurrentShortsRoute()) return;
-      syncShortsLinksInDom(true);
+      syncShortsLinksInDom(true, 'nav');
+      ensureShortsLinkObserver();
       if (!isSupportedWatchPage()) {
         handleNonWatchRoute();
+        requestSchedulerWake('nav-finish-browse');
         return;
       }
       broadcastChannelMetadata(true);
       evaluateDefaultTheaterMode();
       startFastDetectionBurst();
+      requestSchedulerWake('nav-finish');
       setTimeout(() => broadcastChannelMetadata(false), 120);
       setTimeout(() => broadcastChannelMetadata(false), 500);
     },
@@ -4975,13 +5111,16 @@
     'yt-page-data-updated',
     () => {
       if (maybeRedirectCurrentShortsRoute()) return;
-      syncShortsLinksInDom(true);
+      syncShortsLinksInDom(true, 'page-data');
+      ensureShortsLinkObserver();
       if (!isSupportedWatchPage()) {
         handleNonWatchRoute();
+        requestSchedulerWake('page-data-browse');
         return;
       }
       broadcastChannelMetadata(true);
       evaluateDefaultTheaterMode();
+      requestSchedulerWake('page-data');
     },
     { signal: bridgeSignal }
   );
@@ -4996,6 +5135,19 @@
         startFastDetectionBurst();
         evaluateDefaultTheaterMode();
       }
+      requestSchedulerWake('popstate');
+    },
+    { signal: bridgeSignal }
+  );
+
+  window.addEventListener(
+    'pageshow',
+    () => {
+      if (maybeRedirectCurrentShortsRoute()) return;
+      if (!isSupportedWatchPage()) {
+        handleNonWatchRoute();
+      }
+      requestSchedulerWake('pageshow');
     },
     { signal: bridgeSignal }
   );
@@ -5003,10 +5155,15 @@
   document.addEventListener(
     'play',
     (event) => {
-      if (!config.enabled || config.disableVideoPreviews === false) return;
       const target = event && event.target;
-      if (target && target.nodeName === 'VIDEO' && isPreviewVideoElement(target)) {
-        stopPreviewVideoElement(target);
+      if (target && target.nodeName === 'VIDEO') {
+        if (config.enabled && config.disableVideoPreviews !== false && isPreviewVideoElement(target)) {
+          stopPreviewVideoElement(target);
+          return;
+        }
+        if (target === getMainVideo()) {
+          requestSchedulerWake('play');
+        }
       }
     },
     { capture: true, signal: bridgeSignal }
@@ -5015,10 +5172,51 @@
   document.addEventListener(
     'playing',
     (event) => {
-      if (!config.enabled || config.disableVideoPreviews === false) return;
       const target = event && event.target;
-      if (target && target.nodeName === 'VIDEO' && isPreviewVideoElement(target)) {
-        stopPreviewVideoElement(target);
+      if (target && target.nodeName === 'VIDEO') {
+        if (config.enabled && config.disableVideoPreviews !== false && isPreviewVideoElement(target)) {
+          stopPreviewVideoElement(target);
+          return;
+        }
+        if (target === getMainVideo()) {
+          requestSchedulerWake('playing');
+        }
+      }
+    },
+    { capture: true, signal: bridgeSignal }
+  );
+
+  ['pause', 'ended', 'seeking', 'seeked', 'ratechange'].forEach((evtName) => {
+    document.addEventListener(
+      evtName,
+      (event) => {
+        const target = event && event.target;
+        if (target && target.nodeName === 'VIDEO' && target === getMainVideo()) {
+          requestSchedulerWake(evtName);
+        }
+      },
+      { capture: true, signal: bridgeSignal }
+    );
+  });
+
+  document.addEventListener(
+    'timeupdate',
+    (event) => {
+      if (!isSupportedWatchPage()) return;
+      const target = event && event.target;
+      if (!target || target.nodeName !== 'VIDEO' || target !== getMainVideo()) return;
+      if (!document.hidden && schedulerStats.cadenceMs <= 250) return;
+      const dur = Number(target.duration);
+      const cur = Number(target.currentTime);
+      if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(cur)) return;
+      const rate = Math.max(0.25, Number(target.playbackRate) || 1);
+      const wakeWindowSec = Math.max(6, rate * 2.5);
+      if (dur - cur <= wakeWindowSec) {
+        const now = Date.now();
+        if (now - lastTimeupdateWakeAt >= 180) {
+          lastTimeupdateWakeAt = now;
+          requestSchedulerWake('near-end');
+        }
       }
     },
     { capture: true, signal: bridgeSignal }
@@ -5030,6 +5228,7 @@
       if (document.visibilityState === 'visible' && isSupportedWatchPage()) {
         emitTimeRemaining(true);
       }
+      requestSchedulerWake(document.hidden ? 'hidden' : 'visible');
     },
     { signal: bridgeSignal }
   );
@@ -5040,14 +5239,99 @@
       if (isSupportedWatchPage()) {
         emitTimeRemaining(true);
       }
+      requestSchedulerWake('focus');
     },
     { signal: bridgeSignal }
   );
 
-  heartbeatInterval = setInterval(() => {
-    if (maybeRedirectCurrentShortsRoute()) return;
-    syncShortsLinksInDom(false);
+  function resolveSchedulerState() {
+    if (!isSupportedWatchPage()) {
+      return document.hidden
+        ? { tier: 'HIDDEN_BROWSE', cadenceMs: 2000 }
+        : { tier: 'BROWSE', cadenceMs: 1500 };
+    }
+    const player = getMoviePlayer();
+    const video = getMainVideo();
+    const adActive = isAdPlaying(player);
+    const isPausedOrEnded = !video || video.paused || video.ended;
+    if (document.hidden) {
+      return isPausedOrEnded
+        ? { tier: 'HIDDEN_PAUSED', cadenceMs: 2000 }
+        : { tier: 'HIDDEN_PLAYING', cadenceMs: 1000 };
+    }
+    if (adActive) {
+      return { tier: 'WATCH_AD', cadenceMs: 600 };
+    }
+    if (isPausedOrEnded) {
+      return { tier: 'WATCH_PAUSED', cadenceMs: 600 };
+    }
+    return { tier: 'WATCH_ACTIVE', cadenceMs: 250 };
+  }
+
+  function clearHeartbeatTimer() {
+    if (heartbeatTimer !== null) {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function scheduleNextHeartbeat(delayMsOverride = null) {
+    if (bridgeCleanedUp) return;
+    clearHeartbeatTimer();
+    const nextState = resolveSchedulerState();
+    schedulerStats.tier = nextState.tier;
+    schedulerStats.cadenceMs = nextState.cadenceMs;
+    const delay =
+      typeof delayMsOverride === 'number' && Number.isFinite(delayMsOverride)
+        ? Math.max(0, Math.floor(delayMsOverride))
+        : nextState.cadenceMs;
+    heartbeatTimer = setTimeout(() => {
+      heartbeatTimer = null;
+      runHeartbeatTick('timer');
+    }, delay);
+  }
+
+  function requestSchedulerWake(reason = 'wake') {
+    if (bridgeCleanedUp) return;
+    schedulerStats.lastWakeReason = String(reason || 'wake');
+    scheduleNextHeartbeat(0);
+  }
+
+  function runHeartbeatTick(triggerReason = 'timer') {
+    if (bridgeCleanedUp) return;
+    const now = Date.now();
+    schedulerStats.tickCount += 1;
+    schedulerStats.lastTickAt = now;
+    if (triggerReason && triggerReason !== 'timer') {
+      schedulerStats.lastWakeReason = triggerReason;
+    }
+
+    if (maybeRedirectCurrentShortsRoute()) {
+      scheduleNextHeartbeat();
+      return;
+    }
+
+    ensureShortsLinkObserver();
+    if (hasReceivedConfig && now - lastShortsFallbackSyncAt >= 1500) {
+      syncShortsLinksInDom(true, 'fallback');
+    }
+
     suppressInlinePreviewPlayerIfNeeded();
+
+    if (!isSupportedWatchPage()) {
+      if (
+        wasOnWatchPage ||
+        lastDetectedKey !== '' ||
+        lockedVideoId !== '' ||
+        heldAtEndVideoId ||
+        earlyEndCardActiveVideoId
+      ) {
+        handleNonWatchRoute();
+      }
+      scheduleNextHeartbeat();
+      return;
+    }
+
     trackTimeSavedTick();
     checkAdTransition();
     broadcastChannelMetadata(false);
@@ -5060,7 +5344,8 @@
     if (config.debugHudEnabled) {
       emitDebugHudTick();
     }
-  }, 250);
+    scheduleNextHeartbeat();
+  }
 
   document.addEventListener(
     'visibilitychange',
@@ -5081,6 +5366,7 @@
   );
 
   window.__CADENCE_PAGE_BRIDGE_CLEANUP__ = () => {
+    bridgeCleanedUp = true;
     try {
       flushTimeSavedDelta();
     } catch (_) {}
@@ -5094,17 +5380,27 @@
       playerClassObserver = null;
       observedPlayerEl = null;
     }
-    stopFastDetectionBurst();
-    if (heartbeatInterval) {
-      clearInterval(heartbeatInterval);
-      heartbeatInterval = null;
+    if (shortsLinkObserver) {
+      try {
+        shortsLinkObserver.disconnect();
+      } catch (_) {}
+      shortsLinkObserver = null;
+      shortsObservedRoot = null;
     }
+    if (shortsSyncDebounceTimer !== null) {
+      clearTimeout(shortsSyncDebounceTimer);
+      shortsSyncDebounceTimer = null;
+    }
+    stopFastDetectionBurst();
+    clearHeartbeatTimer();
     clearTimeout(programmaticTimer);
     clearTimeout(postSpeedVerifyTimer);
   };
 
   if (!maybeRedirectCurrentShortsRoute()) {
-    syncShortsLinksInDom(true);
+    syncShortsLinksInDom(true, 'init');
+    ensureShortsLinkObserver();
     broadcastChannelMetadata(true);
   }
+  scheduleNextHeartbeat();
 })();
