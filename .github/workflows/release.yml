@@ -28,19 +28,22 @@ jobs:
       - name: TypeScript lint check
         run: npm run lint
 
-      - name: Build companion web app
-        run: npm run build
+      - name: Unit tests
+        run: npm test
 
       - name: Build Chrome & Firefox extension packages
         run: npm run build:extension
+
+      - name: Build companion web app
+        run: npm run build
 
       - name: Upload zip artifacts to workflow run
         uses: actions/upload-artifact@v6
         with:
           name: cadence-extension-packages
           path: |
-            CWS.zip
-            Firefox.zip
+            CWS - v*.zip
+            Firefox - v*.zip
 
       - name: Attach zips to GitHub Release (on version tags)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -48,5 +51,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            CWS.zip
-            Firefox.zip
+            CWS - v*.zip
+            Firefox - v*.zip

@@ -5,7 +5,7 @@ import {
   ChannelRule,
   ExtensionSettings,
 } from '../types/extension';
-import { buildExtensionFiles } from '../extension/generateExtensionZip';
+import { buildExtensionFiles, getCwsZipFilename } from '../extension/generateExtensionZip';
 
 interface ExtensionCodeViewerProps {
   settings: ExtensionSettings;
@@ -53,7 +53,7 @@ export const ExtensionCodeViewer: React.FC<ExtensionCodeViewerProps> = ({
           <p className="mt-2 text-[15px] leading-relaxed text-slate-400">
             Inspect every file included in the Chrome Web Store package (
             <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded">
-              CWS.zip
+              {getCwsZipFilename()}
             </code>
             , 0 pre-seeded rules, minimal{' '}
             <code className="font-mono text-xs text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded">
@@ -85,7 +85,7 @@ export const ExtensionCodeViewer: React.FC<ExtensionCodeViewerProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            Download CWS.zip
+            Download {getCwsZipFilename()}
           </button>
         </div>
       </div>

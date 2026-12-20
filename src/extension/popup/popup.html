@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en" style="color-scheme: dark;">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cadence - YouTube at your speed</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        position: relative;
+        width: 356px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0b0f19;
+        color: #f1f5f9;
+        padding: 0;
+      }
+      .header {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: #111827;
+        padding: 12px 16px 10px;
+        border-bottom: 1px solid #1e293b;
+      }
+      .header::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2.5px;
+        background: linear-gradient(
+          90deg,
+          #dc2626 0%,
+          rgba(220, 38, 38, 0.72) 45%,
+          rgba(220, 38, 38, 0.16) 80%,
+          rgba(220, 38, 38, 0) 100%
+        );
+        pointer-events: none;
+      }
+      .brand-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand-emblem {
+        width: 30px;
+        height: 30px;
+        flex-shrink: 0;
+      }
+      .brand-stack {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.15;
+      }
+      .brand { font-size: 15px; font-weight: 700; letter-spacing: -0.015em; color: #f8fafc; }
+      .brand-tagline {
+        font-size: 9.5px;
+        font-weight: 600;
+        letter-spacing: 0.09em;
+        font-style: italic;
+        color: #94a3b8;
+        margin-top: 2px;
+      }
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        flex-shrink: 0;
+      }
+      .header-new-flag {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #fb7185;
+      }
+      .header-new-sep {
+        color: #475569;
+        font-size: 11px;
+      }
+      .popup-main {
+        padding: 14px 16px 10px;
+      }
+      .update-card {
+        position: relative;
+        overflow: hidden;
+        margin: 0 0 14px;
+        padding: 10px 12px;
+        border: 1px solid rgba(51, 65, 85, 0.9);
+        border-radius: 8px;
+        background: #111827;
+      }
+      .update-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          #dc2626 0%,
+          rgba(220, 38, 38, 0.72) 50%,
+          rgba(220, 38, 38, 0) 100%
+        );
+        pointer-events: none;
+      }
+      .update-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .update-card-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: #f1f5f9;
+        font-variant-numeric: tabular-nums;
+      }
+      .update-card-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .update-card-close:hover {
+        color: #f8fafc;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .update-card-close svg {
+        width: 13px;
+        height: 13px;
+        display: block;
+      }
+      .update-card-list {
+        margin: 0 0 9px;
+        padding-left: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 11px;
+        line-height: 1.45;
+        color: #cbd5e1;
+      }
+      .update-card-list li::marker {
+        color: #64748b;
+      }
+      .update-card-list strong {
+        font-weight: 600;
+        color: #f1f5f9;
+      }
+      .update-card-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 7px;
+      }
+      .update-card-btn {
+        padding: 4px 10px;
+        border-radius: 5px;
+        border: 1px solid #334155;
+        background: #0b0f19;
+        color: #cbd5e1;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+      }
+      .update-card-btn:hover {
+        background: #1e293b;
+        color: #f1f5f9;
+      }
+      .update-card-btn.is-primary {
+        border-color: rgba(251, 113, 133, 0.78);
+        background: rgba(30, 41, 59, 0.9);
+        color: #ffe4e6;
+        font-weight: 600;
+      }
+      .update-card-btn.is-primary:hover {
+        background: #334155;
+        color: #ffffff;
+      }
+      .version-meta-btn {
+        border: none;
+        background: transparent;
+        padding: 2px 4px;
+        margin: -2px -4px;
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 500;
+        color: #94a3b8;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .version-meta-btn:hover {
+        color: #f8fafc;
+        background: rgba(30, 41, 59, 0.7);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .version-meta-btn:focus-visible {
+        outline: 2px solid #94a3b8;
+        outline-offset: 2px;
+      }
+      .footer-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .footer-sep {
+        color: #475569;
+        font-size: 11px;
+      }
+      .footer-rules-meta {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        color: #94a3b8;
+        font-variant-numeric: tabular-nums;
+      }
+      .footer-saved-btn {
+        border: none;
+        background: none;
+        padding: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #34d399;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 0.15s;
+      }
+      .footer-saved-btn:hover { color: #6ee7b7; }
+      .link-btn {
+        border: none;
+        background: none;
+        color: #e2e8f0;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        padding: 0;
+      }
+      .link-btn:hover { color: #ffffff; }
+      .now-playing-box {
+        position: relative;
+        margin: 4px 0 6px;
+        padding: 14px 12px 12px;
+        border: 1.5px solid rgba(51, 65, 85, 0.9);
+        border-radius: 8px;
+        background: rgba(17, 24, 39, 0.55);
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+      .now-playing-box.is-active {
+        border-color: rgba(244, 63, 94, 0.55);
+        background: rgba(136, 19, 55, 0.1);
+      }
+      .now-playing-legend {
+        position: absolute;
+        top: -8px;
+        left: 10px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 0 6px;
+        background: #0b0f19;
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        line-height: 1.3;
+        transition: color 0.15s ease;
+      }
+      .now-playing-box.is-active .now-playing-legend {
+        color: #fda4af;
+      }
+      .now-playing-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #475569;
+        flex-shrink: 0;
+        transition: background-color 0.15s ease;
+      }
+      .now-playing-box.is-active .now-playing-dot {
+        background: #dc2626;
+      }
+      .section {
+        padding-top: 4px;
+      }
+      .meta-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .kicker { font-size: 11px; font-weight: 500; color: #94a3b8; }
+      .kicker.tone-rule { color: #7dd3fc; }
+      .kicker.tone-override { color: #fcd34d; }
+      .kicker.tone-ad { color: #fda4af; }
+      .speed-readout {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #f8fafc;
+        font-variant-numeric: tabular-nums;
+      }
+      .speed-readout.tone-rule { color: #7dd3fc; }
+      .speed-readout.tone-override { color: #fcd34d; }
+      .speed-readout.tone-ad { color: #fda4af; }
+      .channel-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #f8fafc;
+        word-break: break-word;
+      }
+      .channel-handle {
+        font-size: 11px;
+        color: #94a3b8;
+        margin-top: 2px;
+      }
+      .popup-toast {
+        position: absolute;
+        top: 46px;
+        left: 12px;
+        right: 12px;
+        z-index: 30;
+        pointer-events: none;
+        display: none;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(17, 24, 39, 0.96);
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        color: #f1f5f9;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.3;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+      }
+      .popup-toast.visible {
+        display: flex;
+      }
+      .popup-toast.is-warning {
+        border-color: rgba(245, 158, 11, 0.5);
+        color: #fde68a;
+      }
+      .popup-toast svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+      .popup-toast-msg {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .controls-wrap {
+        margin-top: 10px;
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .preset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .preset-btn {
+        padding: 8px;
+        border: 1px solid rgba(51, 65, 85, 0.9);
+        background: #111827;
+        color: #e2e8f0;
+        border-radius: 6px;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+      }
+      .preset-btn:hover { background: #1e293b; border-color: #64748b; }
+      .preset-btn.active {
+        background: rgba(30, 41, 59, 0.9);
+        border: 1.5px solid rgba(251, 113, 133, 0.8);
+        color: #ffe4e6;
+      }
+      .preset-name { font-size: 11px; font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .preset-spd {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #7dd3fc;
+        margin-top: 2px;
+        display: block;
+        font-variant-numeric: tabular-nums;
+      }
+      .preset-btn.active .preset-spd {
+        color: #ffe4e6;
+      }
+      .stepper-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 2px;
+      }
+      .stepper-label { font-size: 11px; color: #94a3b8; }
+      .stepper-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .step-btn {
+        padding: 4px 8px;
+        border: 1px solid #334155;
+        background: #111827;
+        color: #e2e8f0;
+        border-radius: 5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+        transition: background-color 0.15s, border-color 0.15s;
+      }
+      .step-btn:hover { background: #1e293b; }
+      .preset-btn.is-blocked:not(.active),
+      .step-btn.is-blocked {
+        opacity: 0.45;
+      }
+      .step-val {
+        min-width: 48px;
+        text-align: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #f8fafc;
+        font-variant-numeric: tabular-nums;
+      }
+      .step-val.tone-rule { color: #7dd3fc; }
+      .step-val.tone-override { color: #fcd34d; }
+      .step-val.tone-ad { color: #fda4af; }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+      }
+      .row + .row,
+      .row-theater {
+        border-top: 1px solid rgba(30, 41, 59, 0.8);
+      }
+      .row-theater {
+        padding: 9px 0 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .row-label { font-size: 13px; font-weight: 500; color: #f1f5f9; }
+      .row-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+      .theater-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2px;
+        padding: 4px;
+        background: #111827;
+        border: 1px solid #1e293b;
+        border-radius: 8px;
+      }
+      .theater-btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: #94a3b8;
+        padding: 4px 6px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+      }
+      .theater-btn:hover { color: #e2e8f0; }
+      .theater-btn.active-off {
+        background: #1e293b;
+        border-color: rgba(100, 116, 139, 0.8);
+        color: #f1f5f9;
+        font-weight: 600;
+      }
+      .theater-btn.active-accent {
+        background: rgba(30, 41, 59, 0.9);
+        border: 1.5px solid rgba(251, 113, 133, 0.8);
+        color: #ffe4e6;
+        font-weight: 600;
+      }
+      .switch {
+        position: relative;
+        display: inline-block;
+        width: 42px;
+        height: 24px;
+        flex-shrink: 0;
+      }
+      .switch input { opacity: 0; width: 0; height: 0; }
+      .slider {
+        position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+        background-color: #334155; transition: .2s; border-radius: 24px;
+      }
+      .slider:before {
+        position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
+        background-color: white; transition: .2s; border-radius: 50%;
+      }
+      input:checked + .slider { background-color: #dc2626; }
+      input:checked + .slider:before { transform: translateX(18px); }
+      .footer-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #111827;
+        padding: 12px 16px;
+        border-top: 1px solid #1e293b;
+      }
+      .popup-coffee {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        text-decoration: none;
+        font-size: 12px;
+        line-height: 1;
+        transition: border-color 0.15s, background-color 0.15s;
+      }
+      .popup-coffee:hover {
+        background: rgba(245, 158, 11, 0.2);
+        border-color: rgba(251, 191, 36, 0.55);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="brand-wrap">
+        <svg class="brand-emblem" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="0.75" y="0.75" width="18.5" height="18.5" rx="4.5" fill="#0F172A" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+          <path d="M7.1 4.1L14.3 8.2L7.1 12.3V4.1Z" fill="#EF4444"/>
+          <rect x="3.5" y="14.2" width="13" height="2.4" rx="1.2" fill="#F8FAFC"/>
+          <path d="M4.7 14.2H9.35V16.6H4.7A1.2 1.2 0 0 1 4.7 14.2Z" fill="#DC2626"/>
+        </svg>
+        <div class="brand-stack">
+          <span class="brand">Cadence</span>
+          <span class="brand-tagline">YOUTUBE AT YOUR SPEED</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a href="https://buymeacoffee.com/jayseatea" target="_blank" rel="noopener noreferrer" class="popup-coffee" title="Support Cadence on Buy Me a Coffee">☕</a>
+        <span class="header-new-flag" id="header-new-flag" style="display:none;">NEW</span>
+        <span class="header-new-sep" id="header-new-sep" style="display:none;" aria-hidden="true">·</span>
+        <button type="button" class="version-meta-btn" id="header-version" title="View version history &amp; release notes in Options"></button>
+      </div>
+    </div>
+
+    <div class="popup-main">
+      <div class="update-card" id="popup-update-card" style="display:none;">
+        <div class="update-card-head">
+          <span class="update-card-title" id="popup-update-title">What's New</span>
+          <button type="button" class="update-card-close" id="popup-update-close" title="Dismiss" aria-label="Dismiss What's New">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 4L12 12"/>
+              <path d="M12 4L4 12"/>
+            </svg>
+          </button>
+        </div>
+        <ul class="update-card-list" id="popup-update-list"></ul>
+        <div class="update-card-actions">
+          <button type="button" class="update-card-btn" id="popup-update-dismiss">Dismiss</button>
+          <button type="button" class="update-card-btn is-primary" id="popup-update-options">Explore in Options</button>
+        </div>
+      </div>
+
+      <div class="now-playing-box" id="active-channel-box">
+        <span class="now-playing-legend"><span class="now-playing-dot" aria-hidden="true"></span>Now Playing</span>
+        <div class="meta-row">
+          <span class="kicker" id="channel-status">Active YouTube Tab</span>
+          <span class="speed-readout" id="active-speed-readout"></span>
+        </div>
+        <div class="channel-title" id="channel-name">Open a YouTube video</div>
+        <div class="channel-handle" id="channel-handle"></div>
+
+        <div class="controls-wrap" id="controls-wrap">
+          <div class="preset-grid" id="preset-buttons"></div>
+          <div class="stepper-row">
+            <span class="stepper-label">Channel Rule Fine Stepper</span>
+            <div class="stepper-controls">
+              <button type="button" class="step-btn" id="step-down">−0.05×</button>
+              <span class="step-val" id="stepper-value">1.0×</span>
+              <button type="button" class="step-btn" id="step-up">+0.05×</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="row">
+          <div>
+            <div class="row-label">Stop Playback After Video Ends</div>
+            <div class="row-sub">Blocks Up Next, Watch Later &amp; Playlists</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-stop" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-label">Disable Video Previews</div>
+            <div class="row-sub">Blocks hover previews across all YouTube pages</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-previews" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-label">Convert Shorts to Standard Player</div>
+            <div class="row-sub">Auto-redirect /shorts/ &amp; rewrite feed links</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-shorts" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row-theater">
+          <div>
+            <div class="row-label">Default Theater Mode</div>
+            <div class="row-sub">Auto-Theater for converted Shorts or all watch videos</div>
+          </div>
+          <div class="theater-grid" id="theater-mode-controls" role="group" aria-label="Default Theater Mode">
+            <button type="button" class="theater-btn" data-theater-mode="off">Off</button>
+            <button type="button" class="theater-btn" data-theater-mode="shorts">Shorts Only</button>
+            <button type="button" class="theater-btn" data-theater-mode="always">Always</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="popup-toast" id="popup-toast" role="status" aria-live="polite"></div>
+
+    <div class="footer-row">
+      <div class="footer-left">
+        <button type="button" id="open-options" class="link-btn" title="Open Cadence Options">All Cadence Options</button>
+        <span class="footer-sep" aria-hidden="true">·</span>
+        <span class="footer-rules-meta" id="footer-rules-count">0 rules</span>
+      </div>
+      <button type="button" id="footer-saved-time" class="footer-saved-btn" style="display:none;"></button>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

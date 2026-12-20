@@ -528,7 +528,7 @@ export default function App() {
     try {
       await downloadCwsExtensionZip();
       addLog(
-        `Exported clean CWS.zip (v${EXTENSION_VERSION})`,
+        `Exported clean CWS - v${EXTENSION_VERSION}.zip`,
         'Bundled Chrome Web Store package with 0 sample rules and minimal permissions'
       );
     } finally {

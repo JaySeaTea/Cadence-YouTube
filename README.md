@@ -16,8 +16,8 @@
 ## Repository Structure
 
 ```text
-├── CWS.zip                     # Ready-to-upload Chrome/Brave/Edge package (manifest.json at root)
-├── Firefox.zip                 # Ready-to-upload Firefox Add-ons (AMO) package (manifest.json at root)
+├── CWS - v1.8.1.zip            # Ready-to-upload Chrome/Brave/Edge package (manifest.json at root)
+├── Firefox - v1.8.1.zip        # Ready-to-upload Firefox Add-ons (AMO) package (manifest.json at root)
 ├── PRIVACY.md                  # Store Privacy Policy & permission disclosures
 ├── extension/                  # Standalone Manifest V3 Chromium Extension (Chrome, Brave, Edge, Opera)
 │   ├── manifest.json           # Manifest V3 config (storage, scripting, Chrome 111+)
@@ -30,8 +30,8 @@
 │   └── icons/                  # 16×16, 32×32, 48×48, and 128×128 extension icons
 ├── extension-firefox/          # Standalone Manifest V3 Firefox 128+ Extension (Load Temporary Add-on)
 ├── scripts/
-│   └── build-extension.ts      # Regenerates /extension, /extension-firefox, CWS.zip & Firefox.zip
-├── src/                        # Interactive React + Tailwind dark-mode simulator & rule studio
+│   └── build-extension.ts      # Bundles modular src/extension/ via esbuild -> /extension, /extension-firefox & versioned ZIPs
+├── src/                        # Interactive React + Tailwind workbench & modular extension TypeScript sources
 └── server.ts                   # Express + Vite dev/start server with gitignored local state API
 ```
 
@@ -66,7 +66,7 @@ You can also load Cadence directly from a local clone of this repository without
 
 ## Privacy & Backing Up Your Channel Rules
 
-Cadence collects **zero user data** and makes **zero third-party or off-YouTube network requests** (see [`PRIVACY.md`](./PRIVACY.md) for the same-origin `youtube.com` Watch Later membership check on video end and click-triggered removal, which stop when toggled off in Options Panel `01`). Both `/extension` and `CWS.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
+Cadence collects **zero user data** and makes **zero third-party or off-YouTube network requests** (see [`PRIVACY.md`](./PRIVACY.md) for the same-origin `youtube.com` Watch Later membership check on video end and click-triggered removal, which stop when toggled off in Options Panel `01`). Both `/extension` and `CWS - v1.8.1.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
 
 ### Backing Up & Restoring Your Personal Rules
 Both the **Chrome Extension Options Page** (`All Cadence Options` in the popup) and the **Web Workbench** (`Channel Rules` tab) share the exact same JSON backup format:
@@ -88,7 +88,10 @@ npm install
 # Start the Express + Vite workbench on http://localhost:3000
 npm run dev
 
-# Regenerate standalone Chrome (/extension + CWS.zip) and Firefox (/extension-firefox + Firefox.zip) packages
+# Run Phase 4 unit tests (built-in Node test runner)
+npm test
+
+# Regenerate standalone Chrome (/extension + CWS - v<ver>.zip) and Firefox (/extension-firefox + Firefox - v<ver>.zip) packages
 npm run build:extension
 
 # Type-check and build production assets
