@@ -79,6 +79,14 @@
   let stoppedBannerResizeObserver = null;
   let stoppedBannerResizeRafId = null;
   let resizeCoalescedFrames = 0;
+  let domStats = {
+    barBuilt: 0,
+    barPatched: 0,
+    barSkipped: 0,
+    bannerBuilt: 0,
+    bannerPatched: 0,
+    bannerSkipped: 0,
+  };
   let bannerProtectedUntil = 0;
   let stoppedBannerVideoId = null;
   let activeStoppedBannerReason = null;
@@ -369,6 +377,7 @@
           (remainingState.savedTimeModel && remainingState.savedTimeModel.text) || '',
         barSlotMode: computeDurationSlotModel().mode,
         resizeCoalescedFrames,
+        domStats: { ...domStats },
       },
     };
   }
@@ -450,6 +459,11 @@
             <span class="cadence-hud-k">Ticks / Wake</span><span class="cadence-hud-v" data-hud="schedTicks">—</span>
             <span class="cadence-hud-k">Shorts (O/F/Tot)</span><span class="cadence-hud-v" data-hud="schedShorts">—</span>
             <span class="cadence-hud-k">Resize rAF</span><span class="cadence-hud-v" data-hud="schedRaf">—</span>
+          </div>
+          <div class="cadence-hud-sec">DOM (PHASE 3)</div>
+          <div class="cadence-hud-grid">
+            <span class="cadence-hud-k">Bar (B/P/S)</span><span class="cadence-hud-v" data-hud="domBar">—</span>
+            <span class="cadence-hud-k">Banner (B/P/S)</span><span class="cadence-hud-v" data-hud="domBanner">—</span>
           </div>
         </div>
       `;
@@ -636,6 +650,16 @@
       `${sc.shortsObserverRuns ?? '—'} / ${sc.shortsFallbackRuns ?? '—'} / ${sc.shortsSyncCount ?? '—'}`
     );
     setHudField(hud, 'schedRaf', `${resizeCoalescedFrames} frames`);
+    setHudField(
+      hud,
+      'domBar',
+      `${domStats.barBuilt} / ${domStats.barPatched} / ${domStats.barSkipped}`
+    );
+    setHudField(
+      hud,
+      'domBanner',
+      `${domStats.bannerBuilt} / ${domStats.bannerPatched} / ${domStats.bannerSkipped}`
+    );
   }
 
   function setDebugHudEnabled(nextEnabled) {
@@ -1378,7 +1402,10 @@
       const leftOverflow = Boolean(
         compactLeft && compactLeft.scrollWidth > compactLeft.clientWidth + 1
       );
-      const adOverflow = Boolean(adNoteEl && adNoteEl.scrollWidth > adNoteEl.clientWidth + 1);
+      const adNoteVisible = Boolean(adNoteEl && adNoteEl.style.display !== 'none');
+      const adOverflow = Boolean(
+        adNoteVisible && adNoteEl.scrollWidth > adNoteEl.clientWidth + 1
+      );
       const rowOverflow = compactRow.scrollWidth > availableWidth + 1;
       if (!leftOverflow && !adOverflow && !rowOverflow) {
         chosenTier = tier;
@@ -1734,7 +1761,17 @@
     }
     btn.classList.toggle('is-ad-blocked', adActive);
     btn.classList.toggle('is-resume-play', resumeMode);
-    btn.innerHTML = `${resumeMode ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}<span class="cadence-manual-stop-label">${resumeMode ? 'Play' : 'Stop'}</span>`;
+    const stopIconEl = btn.querySelector('.cadence-stop-icon-stop');
+    const playIconEl = btn.querySelector('.cadence-stop-icon-play');
+    const labelEl = btn.querySelector('.cadence-manual-stop-label');
+    if (stopIconEl && playIconEl && labelEl) {
+      stopIconEl.style.display = resumeMode ? 'none' : 'inline-flex';
+      playIconEl.style.display = resumeMode ? 'inline-flex' : 'none';
+      const nextLabel = resumeMode ? 'Play' : 'Stop';
+      if (labelEl.textContent !== nextLabel) labelEl.textContent = nextLabel;
+    } else {
+      btn.innerHTML = `<span class="cadence-stop-icon-stop" aria-hidden="true" style="display:${resumeMode ? 'none' : 'inline-flex'};">${STOP_ICON_SVG}</span><span class="cadence-stop-icon-play" aria-hidden="true" style="display:${resumeMode ? 'inline-flex' : 'none'};">${PLAY_RESUME_ICON_SVG}</span><span class="cadence-manual-stop-label">${resumeMode ? 'Play' : 'Stop'}</span>`;
+    }
     const nextTitle = adActive
       ? 'Stop locked during ad'
       : autoStopped
@@ -1743,7 +1780,10 @@
           ? 'Resume playback from stopped position (Cadence Play)'
           : 'Stop playback now & suppress autoplay (Cadence Manual Stop)';
     if (btn.title !== nextTitle) btn.title = nextTitle;
-    btn.setAttribute('aria-label', resumeMode ? 'Resume playback' : 'Manual Stop');
+    const nextAriaLabel = resumeMode ? 'Resume playback' : 'Manual Stop';
+    if (btn.getAttribute('aria-label') !== nextAriaLabel) {
+      btn.setAttribute('aria-label', nextAriaLabel);
+    }
     if (bar.classList.contains('is-collapsed')) {
       syncCompactBarLayout(bar);
     } else {
@@ -2001,6 +2041,10 @@
 
     const featureEnabled = !state.settings || state.settings.showWatchLaterRemoveAction !== false;
     const status = featureEnabled ? watchLaterState.status : 'idle';
+    if (wlBtn.getAttribute('data-wl-status') === status) {
+      return;
+    }
+    wlBtn.setAttribute('data-wl-status', status);
 
     wlBtn.classList.remove('is-removing', 'is-removed', 'is-error');
     if (status === 'idle') {
@@ -2011,29 +2055,53 @@
     }
 
     wlBtn.hidden = false;
+    const removeIconEl = wlBtn.querySelector('.cadence-wl-icon-remove');
+    const checkIconEl = wlBtn.querySelector('.cadence-wl-icon-check');
+    const fullLabelEl = wlBtn.querySelector('.cadence-wl-label-full');
+    const shortLabelEl = wlBtn.querySelector('.cadence-wl-label-short');
+
+    let isRemoved = false;
+    let isDisabled = false;
+    let fullText = 'Remove from Watch Later';
+    let shortText = 'Remove Watch Later';
+    let nextTitle = 'Remove video from Watch Later';
+    let nextAriaLabel = 'Remove video from Watch Later';
+
     if (status === 'removing') {
-      wlBtn.disabled = true;
+      isDisabled = true;
       wlBtn.classList.add('is-removing');
-      wlBtn.innerHTML = `${WL_REMOVE_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Removing…</span><span class="cadence-btn-label cadence-wl-label-short">Removing…</span>`;
-      wlBtn.title = 'Removing from Watch Later…';
-      wlBtn.setAttribute('aria-label', 'Removing from Watch Later');
+      fullText = 'Removing…';
+      shortText = 'Removing…';
+      nextTitle = 'Removing from Watch Later…';
+      nextAriaLabel = 'Removing from Watch Later';
     } else if (status === 'removed') {
-      wlBtn.disabled = true;
+      isDisabled = true;
+      isRemoved = true;
       wlBtn.classList.add('is-removed');
-      wlBtn.innerHTML = `${CHECK_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Removed from Watch Later</span><span class="cadence-btn-label cadence-wl-label-short">Removed</span>`;
-      wlBtn.title = 'Removed from Watch Later';
-      wlBtn.setAttribute('aria-label', 'Removed from Watch Later');
+      fullText = 'Removed from Watch Later';
+      shortText = 'Removed';
+      nextTitle = 'Removed from Watch Later';
+      nextAriaLabel = 'Removed from Watch Later';
     } else if (status === 'error') {
-      wlBtn.disabled = false;
       wlBtn.classList.add('is-error');
-      wlBtn.innerHTML = `${WL_REMOVE_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Retry Remove</span><span class="cadence-btn-label cadence-wl-label-short">Retry</span>`;
-      wlBtn.title = 'Removal failed — Click to retry';
-      wlBtn.setAttribute('aria-label', 'Removal failed — Click to retry');
+      fullText = 'Retry Remove';
+      shortText = 'Retry';
+      nextTitle = 'Removal failed — Click to retry';
+      nextAriaLabel = 'Removal failed — Click to retry';
+    }
+
+    wlBtn.disabled = isDisabled;
+    if (removeIconEl && checkIconEl && fullLabelEl && shortLabelEl) {
+      removeIconEl.style.display = isRemoved ? 'none' : 'inline-flex';
+      checkIconEl.style.display = isRemoved ? 'inline-flex' : 'none';
+      if (fullLabelEl.textContent !== fullText) fullLabelEl.textContent = fullText;
+      if (shortLabelEl.textContent !== shortText) shortLabelEl.textContent = shortText;
     } else {
-      wlBtn.disabled = false;
-      wlBtn.innerHTML = `${WL_REMOVE_ICON_SVG}<span class="cadence-btn-label cadence-wl-label-full">Remove from Watch Later</span><span class="cadence-btn-label cadence-wl-label-short">Remove Watch Later</span>`;
-      wlBtn.title = 'Remove video from Watch Later';
-      wlBtn.setAttribute('aria-label', 'Remove video from Watch Later');
+      wlBtn.innerHTML = `<span class="cadence-wl-icon-remove" aria-hidden="true" style="display:${isRemoved ? 'none' : 'inline-flex'};">${WL_REMOVE_ICON_SVG}</span><span class="cadence-wl-icon-check" aria-hidden="true" style="display:${isRemoved ? 'inline-flex' : 'none'};">${CHECK_ICON_SVG}</span><span class="cadence-btn-label cadence-wl-label-full">${fullText}</span><span class="cadence-btn-label cadence-wl-label-short">${shortText}</span>`;
+    }
+    if (wlBtn.title !== nextTitle) wlBtn.title = nextTitle;
+    if (wlBtn.getAttribute('aria-label') !== nextAriaLabel) {
+      wlBtn.setAttribute('aria-label', nextAriaLabel);
     }
     updateStoppedBannerLayout(banner);
   }
@@ -2070,13 +2138,16 @@
       }
     }
 
-    let banner = player.querySelector('.cadence-stopped-banner');
+    let banner = document.querySelector('.cadence-stopped-banner');
     if (banner && banner.getAttribute('data-cadence-instance') !== INSTANCE_TOKEN) {
       banner.remove();
       banner = null;
     }
     const wasVisible = Boolean(banner && banner.classList.contains('cadence-visible'));
+    let justBuiltBanner = false;
     if (!banner) {
+      justBuiltBanner = true;
+      domStats.bannerBuilt += 1;
       banner = document.createElement('div');
       banner.className = 'cadence-stopped-banner';
       banner.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
@@ -2092,7 +2163,12 @@
           <button type="button" class="cadence-btn cadence-replay-btn" title="Replay video" aria-label="Replay video">${REPLAY_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">Replay</span></button>
           <button type="button" class="cadence-btn cadence-play-next-btn" title="Play next video" aria-label="Play next video">${NEXT_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">Play Next</span></button>
           <button type="button" class="cadence-btn cadence-home-btn" title="Go to YouTube Home" aria-label="Go to YouTube Home">${HOME_ICON_SVG}<span class="cadence-btn-label cadence-nav-label">YouTube Home</span></button>
-          <button type="button" class="cadence-btn cadence-wl-btn" hidden></button>
+          <button type="button" class="cadence-btn cadence-wl-btn" data-wl-status="idle" hidden>
+            <span class="cadence-wl-icon-remove" aria-hidden="true" style="display:inline-flex;">${WL_REMOVE_ICON_SVG}</span>
+            <span class="cadence-wl-icon-check" aria-hidden="true" style="display:none;">${CHECK_ICON_SVG}</span>
+            <span class="cadence-btn-label cadence-wl-label-full">Remove from Watch Later</span>
+            <span class="cadence-btn-label cadence-wl-label-short">Remove Watch Later</span>
+          </button>
           <button type="button" class="cadence-btn cadence-dismiss-btn" aria-label="Dismiss banner" title="Dismiss banner">${CLOSE_ICON_SVG}</button>
         </div>
       `;
@@ -2191,6 +2267,8 @@
         { signal: lifecycleSignal }
       );
       player.appendChild(banner);
+    } else if (banner.parentElement !== player) {
+      player.appendChild(banner);
     }
 
     const copyEl = banner.querySelector('.cadence-stopped-copy');
@@ -2198,36 +2276,58 @@
     const savedWrapEl = banner.querySelector('.cadence-stopped-saved-wrap');
     const savedEl = banner.querySelector('.cadence-stopped-saved');
 
+    const hasSavedTime =
+      resolvedReason !== 'endcards' &&
+      typeof remainingState.bankedSavedSec === 'number' &&
+      remainingState.bankedSavedSec >= 1;
+    const savedText = hasSavedTime
+      ? `You saved ${formatExactMinutesSeconds(remainingState.bankedSavedSec)} with Cadence!`
+      : '';
+    const wlFeatureEnabled = !state.settings || state.settings.showWatchLaterRemoveAction !== false;
+    const resolvedWlStatus = wlFeatureEnabled ? watchLaterState.status : 'idle';
+    const bannerSig = [
+      resolvedReason,
+      hasPlaylist ? 'pl' : 'no',
+      hasSavedTime ? '1' : '0',
+      savedText,
+      resolvedWlStatus,
+    ].join('|');
+
     const applyBannerCopyContent = () => {
       if (primaryEl) {
-        if (resolvedReason === 'manual') {
-          primaryEl.textContent = 'Manual stop commanded';
-        } else if (resolvedReason === 'endcards') {
-          primaryEl.textContent = 'End cards detected';
-        } else {
-          primaryEl.textContent = hasPlaylist
-            ? 'Playlist advance prevented'
-            : 'Autoplay prevented';
+        const nextPrimary =
+          resolvedReason === 'manual'
+            ? 'Manual stop commanded'
+            : resolvedReason === 'endcards'
+              ? 'End cards detected'
+              : hasPlaylist
+                ? 'Playlist advance prevented'
+                : 'Autoplay prevented';
+        if (primaryEl.textContent !== nextPrimary) {
+          primaryEl.textContent = nextPrimary;
         }
       }
-      const hasSavedTime =
-        resolvedReason !== 'endcards' &&
-        typeof remainingState.bankedSavedSec === 'number' &&
-        remainingState.bankedSavedSec >= 1;
-      banner.setAttribute('data-has-saved-time', hasSavedTime ? '1' : '0');
+      const savedAttr = hasSavedTime ? '1' : '0';
+      if (banner.getAttribute('data-has-saved-time') !== savedAttr) {
+        banner.setAttribute('data-has-saved-time', savedAttr);
+      }
       if (savedWrapEl && savedEl) {
         if (hasSavedTime) {
-          savedEl.textContent = `You saved ${formatExactMinutesSeconds(remainingState.bankedSavedSec)} with Cadence!`;
-          savedWrapEl.hidden = false;
+          if (savedEl.textContent !== savedText) savedEl.textContent = savedText;
+          if (savedWrapEl.hidden) savedWrapEl.hidden = false;
         } else {
-          savedEl.textContent = '';
-          savedWrapEl.hidden = true;
+          if (savedEl.textContent !== '') savedEl.textContent = '';
+          if (!savedWrapEl.hidden) savedWrapEl.hidden = true;
         }
       }
+      banner.setAttribute('data-banner-patch-sig', bannerSig);
       updateStoppedBannerLayout(banner);
       requestAnimationFrame(() => updateStoppedBannerLayout(banner));
     };
 
+    const prevWlAttr = banner.querySelector('.cadence-wl-btn')
+      ? banner.querySelector('.cadence-wl-btn').getAttribute('data-wl-status')
+      : null;
     syncStoppedBannerWatchLaterUi(banner);
     bannerProtectedUntil = Date.now() + 900;
     banner.classList.add('cadence-visible');
@@ -2248,11 +2348,20 @@
           return;
         }
         applyBannerCopyContent();
+        if (!justBuiltBanner) domStats.bannerPatched += 1;
         copyEl.classList.remove('is-fading');
       }, 150);
+    } else if (
+      !justBuiltBanner &&
+      wasVisible &&
+      prevWlAttr === resolvedWlStatus &&
+      banner.getAttribute('data-banner-patch-sig') === bannerSig
+    ) {
+      domStats.bannerSkipped += 1;
     } else {
       cancelBannerCopyFade(banner);
       applyBannerCopyContent();
+      if (!justBuiltBanner) domStats.bannerPatched += 1;
     }
   }
 
@@ -2662,177 +2771,37 @@
     }
   }
 
-  function renderInPageBar() {
-    if (isDestroyed || !isExtensionContextValid()) {
-      teardownInstance();
-      return;
+  function setAriaDisabledAttr(el, disabled) {
+    if (!el) return;
+    if (disabled) {
+      if (el.getAttribute('aria-disabled') !== 'true') {
+        el.setAttribute('aria-disabled', 'true');
+      }
+    } else if (el.hasAttribute('aria-disabled')) {
+      el.removeAttribute('aria-disabled');
     }
+  }
 
-    try {
-      // Clean up any legacy v1.3.5 #cadence-owner-bar element on hot-upgrade
-    const legacyOwnerBar = document.getElementById('cadence-owner-bar');
-    if (legacyOwnerBar) {
-      legacyOwnerBar.remove();
-    }
-
-    let existing = document.getElementById('cadence-watch-bar');
-    if (existing && existing.getAttribute('data-cadence-instance') !== INSTANCE_TOKEN) {
-      existing.remove();
-      existing = null;
-    }
-
-    if (!isWatchLocation()) {
-      clearBarMountRetry();
-      hideBarToast(true);
-      disconnectBarResizeObserver();
-      if (existing) existing.remove();
-      renderUpdateNoticeBanner();
-      return;
-    }
-
-    if (!currentChannel) {
-      currentChannel = extractDomChannelFallback();
-    }
-    if (!state.settings.enabled || !state.settings.showInPageControlBar || !currentChannel) {
-      clearBarMountRetry();
-      hideBarToast(true);
-      disconnectBarResizeObserver();
-      if (existing) existing.remove();
-      renderUpdateNoticeBanner();
-      return;
-    }
-
-    const mountPoint = resolveWatchBarMountPoint();
-    if (!mountPoint || !mountPoint.container) {
-      scheduleBarMountRetryIfNeeded();
-      return;
-    }
-    clearBarMountRetry();
-
+  function buildWatchBarSkeleton(isCollapsed) {
     const bar = document.createElement('div');
-    const isCollapsed = Boolean(state.settings && state.settings.watchBarCollapsed);
+    const layoutKey = isCollapsed ? 'collapsed' : 'expanded';
     bar.id = 'cadence-watch-bar';
     bar.className = isCollapsed ? 'cadence-watch-bar is-collapsed' : 'cadence-watch-bar';
     bar.setAttribute('data-cadence-instance', INSTANCE_TOKEN);
-
-    clearSessionOverrideIfMatchesBaseline(currentChannel);
-    const adActive = isCurrentAdActive();
-    const isLiveStream = !adActive && (remainingState.isLive || isAnyLiveStreamActive());
-    const matchedRule = findMatchingRule(currentChannel);
-    const ruleResolvedSpeed = matchedRule ? resolveSpeedForRule(matchedRule) : null;
-    const baselineSpeed = getBaselineSpeedForChannel(currentChannel);
-    const isSessionActive = hasActiveSessionOverride(currentChannel.videoId);
-    const effectiveSpeed = getEffectiveSpeedForChannel(currentChannel);
-    const liveAtHead = !adActive && isLiveAtHeadForChannel(currentChannel);
-    const dvrUnsupported =
-      !adActive && Boolean(remainingState.isLive && remainingState.isDvrSupported === false);
-    const isLiveRuleClamped =
-      !adActive && !isSessionActive && isLiveStream && Math.abs(baselineSpeed - 1.0) > 0.015;
-    const isStepUpLiveBlocked = !adActive && liveAtHead && effectiveSpeed + 0.05 > 1.01;
-    const liveBlockedTooltip = 'Live edge locked — rewind stream to speed up';
-    const dvrUnsupportedTooltip = 'Rewind disabled on this live stream';
-    const adBlockedTooltip = 'Speed locked during ad';
-    const adSkipBlockedTooltip = 'Skip locked during ad';
-
-    const modePrefix = adActive
-      ? 'Sponsored Ad'
-      : isLiveStream
-        ? 'Streaming'
-        : isSessionActive
-          ? 'Session Override'
-          : matchedRule
-            ? 'Channel Rule'
-            : 'Default';
-    const shortModePrefix = adActive
-      ? 'Ad'
-      : isLiveStream
-        ? 'Live'
-        : isSessionActive
-          ? 'Session'
-          : matchedRule
-            ? 'Rule'
-            : 'Default';
-    const displayedBarRate = adActive ? 1.0 : effectiveSpeed;
-    const tooltip = adActive
-      ? 'Speed locked during ad'
-      : isLiveStream
-        ? liveAtHead
-          ? 'Live stream — 1.0× at live edge'
-          : isSessionActive
-            ? 'Live DVR catch-up active'
-            : 'Live DVR — 1.0× until accelerated'
-        : isSessionActive
-          ? `Session Override — Baseline ${formatDisplaySpeed(baselineSpeed)}×`
-          : 'Active playback speed source';
-
-    const durationModel = computeDurationSlotModel();
-    const savedTimeModel = computeSavedTimeModel();
-
-    const sourceToneClass =
-      adActive || isSessionActive
-        ? 'is-highlighted'
-        : isLiveStream
-          ? 'is-live'
-          : matchedRule
-            ? 'is-rule'
-            : 'is-default';
-
-    const safeChannelTitle = escapeHtml(currentChannel.channelName || 'this channel');
-    const safeShortChannelTitle = escapeHtml(currentChannel.channelName || 'channel');
-    const safeTooltip = escapeHtml(tooltip);
-    const safeModePrefix = escapeHtml(modePrefix);
-    const safeShortModePrefix = escapeHtml(shortModePrefix);
-
-    let ruleSlotHtml = '';
-    if (!matchedRule) {
-      const saveTargetRate = adActive ? baselineSpeed : effectiveSpeed;
-      ruleSlotHtml = `
-        <span class="cadence-rule-status">No rule</span>
-        <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Save ${formatDisplaySpeed(saveTargetRate)}× Rule for ${safeChannelTitle}`}">
-          <span class="cadence-rule-plus" aria-hidden="true">+</span>
-          <span>Save ${formatDisplaySpeed(saveTargetRate)}× Rule</span>
-        </button>
-      `;
-    } else if (isSessionActive && !adActive) {
-      ruleSlotHtml = `
-        <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
-        <button type="button" data-rule-action="update" class="cadence-rule-action-btn is-update" title="${`Update ${safeShortChannelTitle} Rule (${formatDisplaySpeed(ruleResolvedSpeed)}× → ${formatDisplaySpeed(effectiveSpeed)}×)`}">
-          <span>Update → ${formatDisplaySpeed(effectiveSpeed)}×</span>
-        </button>
-      `;
-    } else {
-      ruleSlotHtml = `
-        <span class="cadence-rule-status">Channel Rule: <strong class="cadence-rule-rate">${formatDisplaySpeed(ruleResolvedSpeed)}×</strong></span>
-        <button type="button" data-rule-action="clear" class="cadence-rule-action-btn is-clear${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : `Remove ${safeShortChannelTitle} Channel Rule`}">
-          <span>Clear</span>
-          <span class="cadence-rule-clear-x" aria-hidden="true">×</span>
-        </button>
-      `;
-    }
+    bar.setAttribute('data-bar-layout', layoutKey);
 
     const quickSpeeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     const replaySteps = [-60, -30, -10];
     const skipSteps = [10, 30, 60];
-    const seekBackwardBlocked = adActive || dvrUnsupported;
-    const seekForwardBlocked = adActive || liveAtHead || dvrUnsupported;
 
-    const autoStopped = !adActive && isAutoStoppedDisabled();
-    const resumeReady = !adActive && !autoStopped && isManualResumeReady();
-    const stopMode = adActive ? 'ad' : autoStopped ? 'auto-stopped' : resumeReady ? 'play' : 'stop';
-    const stopTitle = adActive
-      ? 'Stop locked during ad'
-      : autoStopped
-        ? 'Playback already stopped at video end'
-        : resumeReady
-          ? 'Resume playback'
-          : 'Stop playback now and block autoplay';
-    const stopBtnHtml = `
-      <button type="button" data-stop-mode="${stopMode}" class="cadence-manual-stop-btn${adActive ? ' is-ad-blocked' : resumeReady ? ' is-resume-play' : ''}"${adActive ? ' aria-disabled="true"' : ''}${autoStopped ? ' disabled' : ''} title="${stopTitle}" aria-label="${resumeReady ? 'Resume playback' : 'Manual Stop'}">
-        ${resumeReady ? PLAY_RESUME_ICON_SVG : STOP_ICON_SVG}
-        <span class="cadence-manual-stop-label">${resumeReady ? 'Play' : 'Stop'}</span>
+    const stopBtnSkeleton = `
+      <button type="button" data-stop-mode="stop" class="cadence-manual-stop-btn" title="Stop playback now & suppress autoplay (Cadence Manual Stop)" aria-label="Manual Stop">
+        <span class="cadence-stop-icon-stop" aria-hidden="true" style="display:inline-flex;">${STOP_ICON_SVG}</span>
+        <span class="cadence-stop-icon-play" aria-hidden="true" style="display:none;">${PLAY_RESUME_ICON_SVG}</span>
+        <span class="cadence-manual-stop-label">Stop</span>
       </button>`;
 
-    const brandRightHtml = `
+    const brandRightSkeleton = `
       <div class="cadence-row-top-right">
         <button type="button" class="cadence-brand-btn" title="Open Cadence Options">
           ${CADENCE_EMBLEM_SVG}
@@ -2844,8 +2813,6 @@
           ${isCollapsed ? CHEVRON_DOWN_ICON_SVG : CHEVRON_UP_ICON_SVG}
         </button>
       </div>`;
-
-    bar.setAttribute('data-bar-ui-mode', computeBarUiModeSignature());
 
     if (isCollapsed) {
       bar.innerHTML = `
@@ -2859,24 +2826,19 @@
 
         <div class="cadence-row-compact">
           <div class="cadence-compact-left">
-            <span class="cadence-source-readout ${sourceToneClass}" title="${safeTooltip}">
+            <span class="cadence-source-readout is-default" title="Active playback speed source">
               <span class="cadence-source-label">
-                <span class="cadence-source-full">${safeModePrefix}</span>
-                <span class="cadence-source-short">${safeShortModePrefix}</span>
+                <span class="cadence-source-full">Default</span>
+                <span class="cadence-source-short">Default</span>
               </span>
               <span class="cadence-source-sep" aria-hidden="true">·</span>
               <span class="cadence-rate-grid">
                 <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
-                <strong class="cadence-rate-value">${formatCompactSpeed(displayedBarRate)}×</strong>
+                <strong class="cadence-rate-value">1.0×</strong>
               </span>
             </span>
-            ${
-              adActive
-                ? `
-            <span class="cadence-bar-divider" aria-hidden="true"></span>
-            <span class="cadence-ad-paused-note" title="Controls paused until ad ends">Controls paused until ad ends</span>
-            `
-                : `
+            <span class="cadence-bar-divider cadence-ad-paused-divider" aria-hidden="true" style="display:none;"></span>
+            <span class="cadence-ad-paused-note" title="Controls paused until ad ends" style="display:none;">Controls paused until ad ends</span>
             <span class="cadence-remaining-wrap" style="display:none;">
               <span class="cadence-bar-divider" aria-hidden="true"></span>
               <button type="button" class="cadence-remaining-slot" disabled>
@@ -2892,26 +2854,24 @@
               <span class="cadence-bar-divider" aria-hidden="true"></span>
               <span class="cadence-saved-time" style="display:none;"></span>
             </span>
-            `
-            }
           </div>
 
           <div class="cadence-compact-controls">
             <div class="cadence-compact-capsule cadence-compact-speed-capsule" role="group" aria-label="Adjust speed by 0.05×">
-              <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Decrease speed by 0.05× (this video)'}">−0.05</button>
-              <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase speed by 0.05× (this video)'}">+0.05</button>
+              <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn" title="Decrease speed by 0.05× (this video)">−0.05</button>
+              <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn" title="Increase speed by 0.05× (this video)">+0.05</button>
             </div>
             <span class="cadence-compact-group-sep" aria-hidden="true"></span>
             <div class="cadence-compact-capsule cadence-compact-seek-capsule" role="group" aria-label="Replay or skip ahead 10 seconds">
-              <button type="button" data-seek="-10" class="cadence-seek-btn cadence-seek-btn-icon${adActive ? ' is-ad-blocked' : dvrUnsupported ? ' is-live-blocked' : ''}"${seekBackwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : 'Replay 10s'}" aria-label="Replay 10 seconds">${REPLAY_ICON_SVG}<span>10</span></button>
-              <button type="button" data-seek="10" class="cadence-seek-btn cadence-seek-btn-icon${adActive ? ' is-ad-blocked' : liveAtHead || dvrUnsupported ? ' is-live-blocked' : ''}"${seekForwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : liveAtHead ? 'Stream is at live edge' : 'Skip ahead 10s'}" aria-label="Skip ahead 10 seconds"><span>10</span>${SKIP_ICON_SVG}</button>
+              <button type="button" data-seek="-10" class="cadence-seek-btn cadence-seek-btn-icon" title="Replay 10s" aria-label="Replay 10 seconds">${REPLAY_ICON_SVG}<span>10</span></button>
+              <button type="button" data-seek="10" class="cadence-seek-btn cadence-seek-btn-icon" title="Skip ahead 10s" aria-label="Skip ahead 10 seconds"><span>10</span>${SKIP_ICON_SVG}</button>
             </div>
             <span class="cadence-compact-group-sep" aria-hidden="true"></span>
-            ${stopBtnHtml}
+            ${stopBtnSkeleton}
             <span class="cadence-compact-group-sep" aria-hidden="true"></span>
           </div>
 
-          ${brandRightHtml}
+          ${brandRightSkeleton}
         </div>
       `;
     } else {
@@ -2925,21 +2885,16 @@
 
       <div class="cadence-row-top">
         <div class="cadence-row-top-left">
-          <span class="cadence-source-readout ${sourceToneClass}" title="${safeTooltip}">
-            <span class="cadence-source-label">${safeModePrefix}</span>
+          <span class="cadence-source-readout is-default" title="Active playback speed source">
+            <span class="cadence-source-label">Default</span>
             <span class="cadence-source-sep" aria-hidden="true">·</span>
             <span class="cadence-rate-grid">
               <span class="cadence-rate-sizer" aria-hidden="true">8.88×</span>
-              <strong class="cadence-rate-value">${formatCompactSpeed(displayedBarRate)}×</strong>
+              <strong class="cadence-rate-value">1.0×</strong>
             </span>
           </span>
-          ${
-            adActive
-              ? `
-          <span class="cadence-bar-divider" aria-hidden="true"></span>
-          <span class="cadence-ad-paused-note">Controls paused until ad ends</span>
-          `
-              : `
+          <span class="cadence-bar-divider cadence-ad-paused-divider" aria-hidden="true" style="display:none;"></span>
+          <span class="cadence-ad-paused-note" style="display:none;">Controls paused until ad ends</span>
           <span class="cadence-remaining-wrap" style="display:none;">
             <span class="cadence-bar-divider" aria-hidden="true"></span>
             <button type="button" class="cadence-remaining-slot" disabled>
@@ -2951,65 +2906,46 @@
               </span>
             </button>
           </span>
-          `
-          }
         </div>
 
-        ${brandRightHtml}
+        ${brandRightSkeleton}
       </div>
 
       <div class="cadence-row-mid">
         <span class="cadence-manual-stop-sizer" aria-hidden="true">Stop</span>
         <div class="cadence-bar-buttons">
           ${quickSpeeds
-            .map((spd) => {
-              const isActive = !adActive && Math.abs(effectiveSpeed - spd) < 0.015;
-              const isLiveBlocked = !adActive && liveAtHead && spd > 1.01;
-              const isDisabledVisual = adActive || isLiveBlocked;
-              const chipClasses = [
-                'cadence-speed-chip',
-                isActive ? 'active' : '',
-                adActive ? 'is-ad-blocked' : isLiveBlocked ? 'is-live-blocked' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
-              const chipTitle = adActive
-                ? adBlockedTooltip
-                : isLiveBlocked
-                  ? liveBlockedTooltip
-                  : `Set ${formatDisplaySpeed(spd)}× for this video session`;
-              return `
-            <button type="button" data-speed="${spd}" class="${chipClasses}"${isDisabledVisual ? ' aria-disabled="true"' : ''} title="${chipTitle}">
-              ${formatDisplaySpeed(spd)}×
-            </button>
-          `;
-            })
+            .map(
+              (spd) => `
+            <button type="button" data-speed="${spd}" class="cadence-speed-chip" title="Set ${formatDisplaySpeed(spd)}× for this video session">${formatDisplaySpeed(spd)}×</button>
+          `
+            )
             .join('')}
         </div>
 
         <div class="cadence-seek-group">
-          <div class="cadence-seek-capsule${adActive ? ' is-ad-blocked' : dvrUnsupported ? ' is-live-blocked' : ''}">
+          <div class="cadence-seek-capsule cadence-seek-capsule-back">
             <span class="cadence-seek-icon-cell" aria-hidden="true">${REPLAY_ICON_SVG}</span>
             ${replaySteps
               .map(
                 (sec) => `
-              <button type="button" data-seek="${sec}" class="cadence-seek-btn"${seekBackwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : `Replay ${Math.abs(sec)}s`}">${Math.abs(sec)}</button>
+              <button type="button" data-seek="${sec}" class="cadence-seek-btn" title="Replay ${Math.abs(sec)}s">${Math.abs(sec)}</button>
             `
               )
               .join('')}
           </div>
-          <div class="cadence-seek-capsule${adActive ? ' is-ad-blocked' : liveAtHead || dvrUnsupported ? ' is-live-blocked' : ''}">
+          <div class="cadence-seek-capsule cadence-seek-capsule-fwd">
             ${skipSteps
               .map(
                 (sec) => `
-              <button type="button" data-seek="${sec}" class="cadence-seek-btn"${seekForwardBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adSkipBlockedTooltip : dvrUnsupported ? dvrUnsupportedTooltip : liveAtHead ? 'Stream is at live edge' : `Skip ahead ${sec}s`}">${sec}</button>
+              <button type="button" data-seek="${sec}" class="cadence-seek-btn" title="Skip ahead ${sec}s">${sec}</button>
             `
               )
               .join('')}
             <span class="cadence-seek-icon-cell" aria-hidden="true">${SKIP_ICON_SVG}</span>
           </div>
           <span class="cadence-compact-group-sep" aria-hidden="true"></span>
-          ${stopBtnHtml}
+          ${stopBtnSkeleton}
         </div>
       </div>
 
@@ -3017,10 +2953,10 @@
         <span class="cadence-global-saved-sizer" aria-hidden="true"></span>
         <div class="cadence-fine-group">
           <div class="cadence-compact-capsule" role="group" aria-label="Adjust speed by 0.05×">
-            <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : ''}"${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : 'Decrease speed by 0.05× (this video)'}">−0.05</button>
-            <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn${adActive ? ' is-ad-blocked' : isStepUpLiveBlocked ? ' is-live-blocked' : ''}"${adActive || isStepUpLiveBlocked ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isStepUpLiveBlocked ? liveBlockedTooltip : 'Increase speed by 0.05× (this video)'}">+0.05</button>
+            <button type="button" data-step="-0.05" class="cadence-step-chip cadence-compact-capsule-btn" title="Decrease speed by 0.05× (this video)">−0.05</button>
+            <button type="button" data-step="0.05" class="cadence-step-chip cadence-compact-capsule-btn" title="Increase speed by 0.05× (this video)">+0.05</button>
           </div>
-          <button type="button" data-action="reset" class="cadence-reset-chip ${!adActive && isSessionActive ? 'is-active' : ''}${adActive ? ' is-ad-blocked' : ''}" ${!adActive && !isSessionActive ? 'disabled' : ''}${adActive ? ' aria-disabled="true"' : ''} title="${adActive ? adBlockedTooltip : isLiveStream ? 'Reset to Live (1.0×)' : `Reset to ${matchedRule ? 'Channel Rule' : 'Default'} (${formatDisplaySpeed(baselineSpeed)}×)`}">Reset</button>
+          <button type="button" data-action="reset" class="cadence-reset-chip" disabled title="Reset">Reset</button>
           <span class="cadence-row3-saved-wrap" style="display:none;">
             <span class="cadence-bar-divider" aria-hidden="true"></span>
             <span class="cadence-saved-time" style="display:none;"></span>
@@ -3033,18 +2969,17 @@
             <span class="cadence-row3-sep" aria-hidden="true"></span>
           </span>
           <div class="cadence-rule-slot">
-            ${ruleSlotHtml}
+            <span class="cadence-rule-status"><span class="cadence-rule-status-text">No rule</span><strong class="cadence-rule-rate" hidden></strong></span>
+            <button type="button" data-rule-action="save" class="cadence-rule-action-btn is-save">
+              <span class="cadence-rule-plus" aria-hidden="true">+</span>
+              <span class="cadence-rule-btn-label">Save Rule</span>
+              <span class="cadence-rule-clear-x" aria-hidden="true" hidden>×</span>
+            </button>
           </div>
         </div>
       </div>
     `;
     }
-
-    if (!adActive) {
-      applyDurationModelToBar(bar, durationModel);
-    }
-    applySavedTimeModelToBar(bar, savedTimeModel);
-    applyGlobalSavedTimeToBar(bar);
 
     bar.addEventListener(
       'click',
@@ -3293,52 +3228,418 @@
       );
     }
 
-    bar.addEventListener(
-      'click',
-      (e) => {
-        const btn = e && e.target && e.target.closest ? e.target.closest('button') : null;
-        if (btn && e.detail > 0 && typeof btn.blur === 'function') {
-          btn.blur();
-        }
-      },
-      { signal: lifecycleSignal }
-    );
+    return bar;
+  }
 
-    // Atomic mount: only attach to the DOM once completely populated and verified
-    if (existing && existing.parentElement === mountPoint.container) {
-      existing.replaceWith(bar);
-    } else {
-      if (existing) existing.remove();
-      if (mountPoint.beforeNode && mountPoint.beforeNode.parentElement === mountPoint.container) {
-        mountPoint.container.insertBefore(bar, mountPoint.beforeNode);
+  function patchWatchBarInPlace(bar, isCollapsed, forcePatch = false) {
+    clearSessionOverrideIfMatchesBaseline(currentChannel);
+    const adActive = isCurrentAdActive();
+    const isLiveStream = !adActive && (remainingState.isLive || isAnyLiveStreamActive());
+    const matchedRule = findMatchingRule(currentChannel);
+    const ruleResolvedSpeed = matchedRule ? resolveSpeedForRule(matchedRule) : null;
+    const baselineSpeed = getBaselineSpeedForChannel(currentChannel);
+    const isSessionActive = hasActiveSessionOverride(currentChannel.videoId);
+    const effectiveSpeed = getEffectiveSpeedForChannel(currentChannel);
+    const liveAtHead = !adActive && isLiveAtHeadForChannel(currentChannel);
+    const dvrUnsupported =
+      !adActive && Boolean(remainingState.isLive && remainingState.isDvrSupported === false);
+    const isStepUpLiveBlocked = !adActive && liveAtHead && effectiveSpeed + 0.05 > 1.01;
+    const liveBlockedTooltip = 'Live edge locked — rewind stream to speed up';
+    const dvrUnsupportedTooltip = 'Rewind disabled on this live stream';
+    const adBlockedTooltip = 'Speed locked during ad';
+    const adSkipBlockedTooltip = 'Skip locked during ad';
+
+    const modePrefix = adActive
+      ? 'Sponsored Ad'
+      : isLiveStream
+        ? 'Streaming'
+        : isSessionActive
+          ? 'Session Override'
+          : matchedRule
+            ? 'Channel Rule'
+            : 'Default';
+    const shortModePrefix = adActive
+      ? 'Ad'
+      : isLiveStream
+        ? 'Live'
+        : isSessionActive
+          ? 'Session'
+          : matchedRule
+            ? 'Rule'
+            : 'Default';
+    const displayedBarRate = adActive ? 1.0 : effectiveSpeed;
+    const tooltip = adActive
+      ? 'Speed locked during ad'
+      : isLiveStream
+        ? liveAtHead
+          ? 'Live stream — 1.0× at live edge'
+          : isSessionActive
+            ? 'Live DVR catch-up active'
+            : 'Live DVR — 1.0× until accelerated'
+        : isSessionActive
+          ? `Session Override — Baseline ${formatDisplaySpeed(baselineSpeed)}×`
+          : 'Active playback speed source';
+
+    const durationModel = computeDurationSlotModel();
+    const savedTimeModel = computeSavedTimeModel();
+    const autoStopped = !adActive && isAutoStoppedDisabled();
+    const resumeReady = !adActive && !autoStopped && isManualResumeReady();
+    const stopMode = adActive ? 'ad' : autoStopped ? 'auto-stopped' : resumeReady ? 'play' : 'stop';
+    const channelLabel = currentChannel.channelName || '';
+    const uiModeSig = computeBarUiModeSignature();
+    if (bar.getAttribute('data-bar-ui-mode') !== uiModeSig) {
+      bar.setAttribute('data-bar-ui-mode', uiModeSig);
+    }
+
+    const patchSig = [
+      isCollapsed ? 'collapsed' : 'expanded',
+      currentChannel.videoId || '',
+      modePrefix,
+      shortModePrefix,
+      formatCompactSpeed(displayedBarRate),
+      formatDisplaySpeed(baselineSpeed),
+      matchedRule ? matchedRule.id || 'rule' : 'none',
+      ruleResolvedSpeed !== null ? formatDisplaySpeed(ruleResolvedSpeed) : '',
+      adActive ? 'ad' : 'ok',
+      isLiveStream ? 'live' : 'vod',
+      liveAtHead ? 'head' : 'behind',
+      dvrUnsupported ? 'nodvr' : 'dvr',
+      isSessionActive ? 'sess' : 'base',
+      adActive ? 'ad' : durationModel.mode,
+      stopMode,
+      channelLabel,
+    ].join('|');
+
+    if (!forcePatch && bar.getAttribute('data-bar-patch-sig') === patchSig) {
+      if (adActive) {
+        applySavedTimeModelToBar(bar, { visible: false });
       } else {
-        mountPoint.container.prepend(bar);
+        applyDurationModelToBar(bar, durationModel);
+        applySavedTimeModelToBar(bar, savedTimeModel);
+      }
+      applyGlobalSavedTimeToBar(bar);
+      domStats.barSkipped += 1;
+      return;
+    }
+
+    bar.setAttribute('data-bar-patch-sig', patchSig);
+
+    const sourceToneClass =
+      adActive || isSessionActive
+        ? 'is-highlighted'
+        : isLiveStream
+          ? 'is-live'
+          : matchedRule
+            ? 'is-rule'
+            : 'is-default';
+    const sourceReadout = bar.querySelector('.cadence-source-readout');
+    if (sourceReadout) {
+      const nextSourceClass = 'cadence-source-readout ' + sourceToneClass;
+      if (sourceReadout.className !== nextSourceClass) {
+        sourceReadout.className = nextSourceClass;
+      }
+      if (sourceReadout.title !== tooltip) {
+        sourceReadout.title = tooltip;
+      }
+    }
+    const sourceFullEl = bar.querySelector('.cadence-source-full');
+    const sourceShortEl = bar.querySelector('.cadence-source-short');
+    if (sourceFullEl && sourceShortEl) {
+      if (sourceFullEl.textContent !== modePrefix) sourceFullEl.textContent = modePrefix;
+      if (sourceShortEl.textContent !== shortModePrefix) sourceShortEl.textContent = shortModePrefix;
+    } else {
+      const sourceLabelEl = bar.querySelector('.cadence-source-label');
+      if (sourceLabelEl && sourceLabelEl.textContent !== modePrefix) {
+        sourceLabelEl.textContent = modePrefix;
+      }
+    }
+    const rateValEl = bar.querySelector('.cadence-rate-value');
+    const nextRateText = `${formatCompactSpeed(displayedBarRate)}×`;
+    if (rateValEl && rateValEl.textContent !== nextRateText) {
+      rateValEl.textContent = nextRateText;
+    }
+
+    const adDividerEl = bar.querySelector('.cadence-ad-paused-divider');
+    const adNoteEl = bar.querySelector('.cadence-ad-paused-note');
+    const remainingWrapEl = bar.querySelector('.cadence-remaining-wrap');
+    if (adDividerEl) {
+      adDividerEl.style.display = adActive ? '' : 'none';
+    }
+    if (adNoteEl) {
+      adNoteEl.style.display = adActive ? '' : 'none';
+    }
+    if (adActive) {
+      if (remainingWrapEl && remainingWrapEl.style.display !== 'none') {
+        remainingWrapEl.style.display = 'none';
+      }
+      applySavedTimeModelToBar(bar, { visible: false });
+    } else {
+      applyDurationModelToBar(bar, durationModel);
+      applySavedTimeModelToBar(bar, savedTimeModel);
+    }
+    applyGlobalSavedTimeToBar(bar);
+
+    const seekBackwardBlocked = adActive || dvrUnsupported;
+    const seekForwardBlocked = adActive || liveAtHead || dvrUnsupported;
+
+    bar.querySelectorAll('.cadence-speed-chip').forEach((chip) => {
+      const spd = Number(chip.getAttribute('data-speed'));
+      const isActive = !adActive && Math.abs(effectiveSpeed - spd) < 0.015;
+      const isLiveBlocked = !adActive && liveAtHead && spd > 1.01;
+      chip.classList.toggle('active', isActive);
+      chip.classList.toggle('is-ad-blocked', adActive);
+      chip.classList.toggle('is-live-blocked', isLiveBlocked);
+      setAriaDisabledAttr(chip, adActive || isLiveBlocked);
+      const chipTitle = adActive
+        ? adBlockedTooltip
+        : isLiveBlocked
+          ? liveBlockedTooltip
+          : `Set ${formatDisplaySpeed(spd)}× for this video session`;
+      if (chip.title !== chipTitle) chip.title = chipTitle;
+    });
+
+    const backCapsule = bar.querySelector('.cadence-seek-capsule-back');
+    if (backCapsule) {
+      backCapsule.classList.toggle('is-ad-blocked', adActive);
+      backCapsule.classList.toggle('is-live-blocked', !adActive && dvrUnsupported);
+    }
+    const fwdCapsule = bar.querySelector('.cadence-seek-capsule-fwd');
+    if (fwdCapsule) {
+      fwdCapsule.classList.toggle('is-ad-blocked', adActive);
+      fwdCapsule.classList.toggle('is-live-blocked', !adActive && (liveAtHead || dvrUnsupported));
+    }
+
+    bar.querySelectorAll('.cadence-seek-btn').forEach((btn) => {
+      const sec = Number(btn.getAttribute('data-seek')) || 0;
+      const isBack = sec < 0;
+      const blocked = isBack ? seekBackwardBlocked : seekForwardBlocked;
+      if (isCollapsed) {
+        btn.classList.toggle('is-ad-blocked', adActive);
+        btn.classList.toggle(
+          'is-live-blocked',
+          !adActive && (isBack ? dvrUnsupported : liveAtHead || dvrUnsupported)
+        );
+      }
+      setAriaDisabledAttr(btn, blocked);
+      const seekTitle = adActive
+        ? adSkipBlockedTooltip
+        : dvrUnsupported
+          ? dvrUnsupportedTooltip
+          : !isBack && liveAtHead
+            ? 'Stream is at live edge'
+            : isBack
+              ? `Replay ${Math.abs(sec)}s`
+              : `Skip ahead ${sec}s`;
+      if (btn.title !== seekTitle) btn.title = seekTitle;
+    });
+
+    bar.querySelectorAll('.cadence-step-chip').forEach((btn) => {
+      const step = Number(btn.getAttribute('data-step')) || 0;
+      const isUp = step > 0;
+      const liveBlocked = isUp && isStepUpLiveBlocked;
+      btn.classList.toggle('is-ad-blocked', adActive);
+      btn.classList.toggle('is-live-blocked', liveBlocked);
+      setAriaDisabledAttr(btn, adActive || liveBlocked);
+      const stepTitle = adActive
+        ? adBlockedTooltip
+        : liveBlocked
+          ? liveBlockedTooltip
+          : isUp
+            ? 'Increase speed by 0.05× (this video)'
+            : 'Decrease speed by 0.05× (this video)';
+      if (btn.title !== stepTitle) btn.title = stepTitle;
+    });
+
+    const resetBtn = bar.querySelector('.cadence-reset-chip');
+    if (resetBtn) {
+      resetBtn.classList.toggle('is-active', !adActive && isSessionActive);
+      resetBtn.classList.toggle('is-ad-blocked', adActive);
+      const shouldDisableReset = !adActive && !isSessionActive;
+      if (resetBtn.disabled !== shouldDisableReset) {
+        resetBtn.disabled = shouldDisableReset;
+      }
+      setAriaDisabledAttr(resetBtn, adActive);
+      const resetTitle = adActive
+        ? adBlockedTooltip
+        : isLiveStream
+          ? 'Reset to Live (1.0×)'
+          : `Reset to ${matchedRule ? 'Channel Rule' : 'Default'} (${formatDisplaySpeed(baselineSpeed)}×)`;
+      if (resetBtn.title !== resetTitle) resetBtn.title = resetTitle;
+    }
+
+    const ruleStatusTextEl = bar.querySelector('.cadence-rule-status-text');
+    const ruleRateEl = bar.querySelector('.cadence-rule-rate');
+    const ruleBtn = bar.querySelector('.cadence-rule-action-btn');
+    const rulePlusEl = bar.querySelector('.cadence-rule-plus');
+    const ruleClearXEl = bar.querySelector('.cadence-rule-clear-x');
+    const ruleBtnLabelEl = bar.querySelector('.cadence-rule-btn-label');
+    if (ruleStatusTextEl && ruleRateEl && ruleBtn && rulePlusEl && ruleClearXEl && ruleBtnLabelEl) {
+      const chTitle = channelLabel || 'this channel';
+      const chShortTitle = channelLabel || 'channel';
+      if (!matchedRule) {
+        const saveTargetRate = adActive ? baselineSpeed : effectiveSpeed;
+        if (ruleStatusTextEl.textContent !== 'No rule') ruleStatusTextEl.textContent = 'No rule';
+        ruleRateEl.hidden = true;
+        ruleBtn.setAttribute('data-rule-action', 'save');
+        ruleBtn.classList.add('is-save');
+        ruleBtn.classList.remove('is-update', 'is-clear');
+        ruleBtn.classList.toggle('is-ad-blocked', adActive);
+        setAriaDisabledAttr(ruleBtn, adActive);
+        const nextTitle = adActive
+          ? adBlockedTooltip
+          : `Save ${formatDisplaySpeed(saveTargetRate)}× Rule for ${chTitle}`;
+        if (ruleBtn.title !== nextTitle) ruleBtn.title = nextTitle;
+        rulePlusEl.hidden = false;
+        ruleClearXEl.hidden = true;
+        const nextLabel = `Save ${formatDisplaySpeed(saveTargetRate)}× Rule`;
+        if (ruleBtnLabelEl.textContent !== nextLabel) ruleBtnLabelEl.textContent = nextLabel;
+      } else if (isSessionActive && !adActive) {
+        if (ruleStatusTextEl.textContent !== 'Channel Rule: ') {
+          ruleStatusTextEl.textContent = 'Channel Rule: ';
+        }
+        const rateStr = `${formatDisplaySpeed(ruleResolvedSpeed)}×`;
+        if (ruleRateEl.textContent !== rateStr) ruleRateEl.textContent = rateStr;
+        ruleRateEl.hidden = false;
+        ruleBtn.setAttribute('data-rule-action', 'update');
+        ruleBtn.classList.add('is-update');
+        ruleBtn.classList.remove('is-save', 'is-clear', 'is-ad-blocked');
+        setAriaDisabledAttr(ruleBtn, false);
+        const nextTitle = `Update ${chShortTitle} Rule (${formatDisplaySpeed(ruleResolvedSpeed)}× → ${formatDisplaySpeed(effectiveSpeed)}×)`;
+        if (ruleBtn.title !== nextTitle) ruleBtn.title = nextTitle;
+        rulePlusEl.hidden = true;
+        ruleClearXEl.hidden = true;
+        const nextLabel = `Update → ${formatDisplaySpeed(effectiveSpeed)}×`;
+        if (ruleBtnLabelEl.textContent !== nextLabel) ruleBtnLabelEl.textContent = nextLabel;
+      } else {
+        if (ruleStatusTextEl.textContent !== 'Channel Rule: ') {
+          ruleStatusTextEl.textContent = 'Channel Rule: ';
+        }
+        const rateStr = `${formatDisplaySpeed(ruleResolvedSpeed)}×`;
+        if (ruleRateEl.textContent !== rateStr) ruleRateEl.textContent = rateStr;
+        ruleRateEl.hidden = false;
+        ruleBtn.setAttribute('data-rule-action', 'clear');
+        ruleBtn.classList.add('is-clear');
+        ruleBtn.classList.remove('is-save', 'is-update');
+        ruleBtn.classList.toggle('is-ad-blocked', adActive);
+        setAriaDisabledAttr(ruleBtn, adActive);
+        const nextTitle = adActive
+          ? adBlockedTooltip
+          : `Remove ${chShortTitle} Channel Rule`;
+        if (ruleBtn.title !== nextTitle) ruleBtn.title = nextTitle;
+        rulePlusEl.hidden = true;
+        ruleClearXEl.hidden = false;
+        if (ruleBtnLabelEl.textContent !== 'Clear') ruleBtnLabelEl.textContent = 'Clear';
       }
     }
 
-    ensureBarResizeObserver(bar);
-    renderUpdateNoticeBanner();
-    if (isCollapsed) {
-      syncCompactBarLayout(bar);
-    } else {
-      syncRow1BrandCollapse(bar);
-      syncRow2StopCollapse(bar);
-      syncRow3SavedReadoutCollapse(bar);
-    }
-    if (barToastVisible) {
-      positionBarToast();
-    }
-    if (debugHudEnabled) {
-      ensureDebugHudDom();
-      updateDebugHud();
-    }
-  } catch (err) {
-    const orphan = document.getElementById('cadence-watch-bar');
-    if (orphan && orphan.children.length === 0) {
-      orphan.remove();
+    syncManualStopButtonInPlace();
+    if (!forcePatch) {
+      domStats.barPatched += 1;
     }
   }
-}
+
+  function renderInPageBar() {
+    if (isDestroyed || !isExtensionContextValid()) {
+      teardownInstance();
+      return;
+    }
+
+    try {
+      // Clean up any legacy v1.3.5 #cadence-owner-bar element on hot-upgrade
+      const legacyOwnerBar = document.getElementById('cadence-owner-bar');
+      if (legacyOwnerBar) {
+        legacyOwnerBar.remove();
+      }
+
+      let existing = document.getElementById('cadence-watch-bar');
+      if (existing && existing.getAttribute('data-cadence-instance') !== INSTANCE_TOKEN) {
+        existing.remove();
+        existing = null;
+      }
+
+      if (!isWatchLocation()) {
+        clearBarMountRetry();
+        hideBarToast(true);
+        disconnectBarResizeObserver();
+        if (existing) existing.remove();
+        renderUpdateNoticeBanner();
+        return;
+      }
+
+      if (!currentChannel) {
+        currentChannel = extractDomChannelFallback();
+      }
+      if (!state.settings.enabled || !state.settings.showInPageControlBar || !currentChannel) {
+        clearBarMountRetry();
+        hideBarToast(true);
+        disconnectBarResizeObserver();
+        if (existing) existing.remove();
+        renderUpdateNoticeBanner();
+        return;
+      }
+
+      const mountPoint = resolveWatchBarMountPoint();
+      if (!mountPoint || !mountPoint.container) {
+        scheduleBarMountRetryIfNeeded();
+        return;
+      }
+      clearBarMountRetry();
+
+      const isCollapsed = Boolean(state.settings && state.settings.watchBarCollapsed);
+      const layoutKey = isCollapsed ? 'collapsed' : 'expanded';
+      let bar = existing;
+      let justBuilt = false;
+
+      if (bar && bar.getAttribute('data-bar-layout') === layoutKey) {
+        if (bar.parentElement !== mountPoint.container) {
+          if (mountPoint.beforeNode && mountPoint.beforeNode.parentElement === mountPoint.container) {
+            mountPoint.container.insertBefore(bar, mountPoint.beforeNode);
+          } else {
+            mountPoint.container.prepend(bar);
+          }
+          ensureBarResizeObserver(bar);
+        }
+        patchWatchBarInPlace(bar, isCollapsed, false);
+      } else {
+        justBuilt = true;
+        domStats.barBuilt += 1;
+        bar = buildWatchBarSkeleton(isCollapsed);
+        patchWatchBarInPlace(bar, isCollapsed, true);
+        if (existing && existing.parentElement === mountPoint.container) {
+          existing.replaceWith(bar);
+        } else {
+          if (existing) existing.remove();
+          if (mountPoint.beforeNode && mountPoint.beforeNode.parentElement === mountPoint.container) {
+            mountPoint.container.insertBefore(bar, mountPoint.beforeNode);
+          } else {
+            mountPoint.container.prepend(bar);
+          }
+        }
+        ensureBarResizeObserver(bar);
+      }
+
+      renderUpdateNoticeBanner();
+      if (isCollapsed) {
+        syncCompactBarLayout(bar);
+      } else {
+        syncRow1BrandCollapse(bar);
+        syncRow2StopCollapse(bar);
+        syncRow3SavedReadoutCollapse(bar);
+      }
+      if (barToastVisible) {
+        positionBarToast();
+      }
+      if (debugHudEnabled && (justBuilt || domStats.barPatched > 0)) {
+        ensureDebugHudDom();
+        updateDebugHud();
+      }
+    } catch (err) {
+      const orphan = document.getElementById('cadence-watch-bar');
+      if (orphan && orphan.children.length === 0) {
+        orphan.remove();
+      }
+    }
+  }
 
   function handleLeftWatchPage() {
     currentChannel = null;
