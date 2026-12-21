@@ -1,6 +1,6 @@
 # Cadence — YouTube Speed Controller & Autoplay Stop
 
-[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install%20v1.8.1-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/cadence-%E2%80%94-youtube-speed-c/flocdmlnhefmnkigiihbiloloinpfffe)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install%20v1.8.2-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/cadence-%E2%80%94-youtube-speed-c/flocdmlnhefmnkigiihbiloloinpfffe)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20Cadence-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/jayseatea)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-10b981?style=for-the-badge)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=for-the-badge)](./LICENSE)
@@ -16,8 +16,8 @@
 ## Repository Structure
 
 ```text
-├── CWS - v1.8.1.zip            # Ready-to-upload Chrome/Brave/Edge package (manifest.json at root)
-├── Firefox - v1.8.1.zip        # Ready-to-upload Firefox Add-ons (AMO) package (manifest.json at root)
+├── CWS - v1.8.2.zip            # Ready-to-upload Chrome/Brave/Edge package (manifest.json at root)
+├── Firefox - v1.8.2.zip        # Ready-to-upload Firefox Add-ons (AMO) package (manifest.json at root)
 ├── PRIVACY.md                  # Store Privacy Policy & permission disclosures
 ├── extension/                  # Standalone Manifest V3 Chromium Extension (Chrome, Brave, Edge, Opera)
 │   ├── manifest.json           # Manifest V3 config (storage, scripting, Chrome 111+)
@@ -66,7 +66,7 @@ You can also load Cadence directly from a local clone of this repository without
 
 ## Privacy & Backing Up Your Channel Rules
 
-Cadence collects **zero user data** and makes **zero third-party or off-YouTube network requests** (see [`PRIVACY.md`](./PRIVACY.md) for the same-origin `youtube.com` Watch Later membership check on video end and click-triggered removal, which stop when toggled off in Options Panel `01`). Both `/extension` and `CWS - v1.8.1.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
+Cadence collects **zero user data** and makes **zero third-party or off-YouTube network requests** (see [`PRIVACY.md`](./PRIVACY.md) for the same-origin `youtube.com` Watch Later membership check on video end and click-triggered removal, which stop when toggled off in Options Panel `01`). Both `/extension` and `CWS - v1.8.2.zip` ship with **0 pre-seeded channel rules** so fresh installs start completely clean, while local workbench state in `data/` remains gitignored.
 
 ### Backing Up & Restoring Your Personal Rules
 Both the **Chrome Extension Options Page** (`All Cadence Options` in the popup) and the **Web Workbench** (`Channel Rules` tab) share the exact same JSON backup format:

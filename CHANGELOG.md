@@ -4,6 +4,16 @@ All notable changes to **Cadence — YouTube Speed Controller & Autoplay Stop** 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.2] - 2026-12-20
+
+### Fixed
+- **Live DVR Catch-Up Completion (#53)**: Gated behind-live exit with `evaluateLiveBehindExit()` (`src/extension/shared/liveDvr.ts`) so catch-up no longer stops slightly behind live when YouTube still reports `psIsAtHead: false` and `badgeAtHead: false`. Stays `ps.seekableEnd`-free with immediate buffer-ceiling pin release and a 15-second near-head safety timeout past `2.5s` estimated lag.
+
+### Changed
+- **Adaptive Heartbeat & Route-Gated Shorts Observer (`page-bridge.js`)**: Implemented route-gated ticking with 6 adaptive cadence tiers (`250 ms` active, `600 ms` paused/ad, `1000 ms` hidden playing, `1500 ms` browse, `2000 ms` hidden browse/paused), event-driven wake-ups, and `resolveShortsSyncPolicy()` — disconnecting `shortsLinkObserver` and skipping fallback sweeps on `/watch` pages (VOD, Live, Premiere) while keeping observation active on browse pages (Home, Subscriptions, Playlists, Search) with a throttled `10s` safety fallback (`1.5s` only if detached).
+- **Incremental Watch Bar & Batched `rAF` Reflows (`content.js`)**: Switched `#cadence-watch-bar` and `#cadence-stopped-banner` to persistent skeletons with `data-bar-patch-sig` skip gating, coalesced `ResizeObserver` callbacks via `requestAnimationFrame`, removed the duplicate `syncRow3SavedReadoutCollapse()` call, and batched expanded row 1–3 layout reads into a single `rAF` read-then-write pass (`~44%` faster update clicks, `~42%` less Scripting, `~36–38%` less Painting/System).
+- **Build-Time Modularization, Tests & Versioned Release ZIPs**: Extracted shared TypeScript modules (`src/extension/shared/`), bundled readable unminified MV3 IIFEs via `esbuild` at build time (`scripts/build-extension.ts`) with `vm.Script`, CSP, token, cross-world, and manifest audits, added automated Node unit tests (`npm test`), and switched release archives to versioned names (`CWS - v1.8.2.zip` and `Firefox - v1.8.2.zip`).
+
 ## [1.8.1] - 2026-12-17
 
 ### Fixed

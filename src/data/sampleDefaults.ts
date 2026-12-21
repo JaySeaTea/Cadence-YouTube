@@ -5,10 +5,35 @@ import {
   ReleaseNoteEntry,
 } from '../types/extension';
 
-export const EXTENSION_VERSION = '1.8.1';
+export const EXTENSION_VERSION = '1.8.2';
 export const DEFAULT_TOTAL_TIME_SAVED_SEC = 52340; // 14h 32m 20s
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
+  {
+    version: '1.8.2',
+    date: 'Dec 20, 2026',
+    tier: 'patch',
+    notify: false,
+    bannerSummary:
+      'Live DVR catch-up fix, faster Watch Bar patching, smarter Shorts sync & modularized builds.',
+    highlights: [
+      {
+        title: 'Live DVR Catch-Up Completion (#53)',
+        detail:
+          'Kept catch-up active until YouTube confirms live head (with buffer-pin and 15s safety guards) instead of stopping slightly behind live.',
+      },
+      {
+        title: 'Smoother Watch Bar & Adaptive Scheduling',
+        detail:
+          'Switched to incremental DOM patching, batched rAF layout reads, adaptive heartbeat tiers, and disconnected the Shorts observer on /watch pages.',
+      },
+      {
+        title: 'Modular Build Pipeline & Unit Tests',
+        detail:
+          'Bundled readable MV3 extension scripts via esbuild at build time with automated unit tests and versioned release ZIP archives.',
+      },
+    ],
+  },
   {
     version: '1.8.1',
     date: 'Dec 17, 2026',

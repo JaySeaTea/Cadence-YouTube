@@ -3,6 +3,7 @@ import {
   parseShortsIdFromHref as parseShortsIdFromHrefShared,
   buildWatchUrlFromShortsHref as buildWatchUrlFromShortsHrefShared,
   getCanonicalAnchorHrefStateFromAdapter,
+  resolveShortsSyncPolicy,
 } from '../shared/shorts';
 import { formatDisplaySpeed } from '../shared/speed';
 import { evaluateLiveBehindExit } from '../shared/liveDvr';
@@ -720,17 +721,30 @@ import { evaluateLiveBehindExit } from '../shared/liveDvr';
     return false;
   }
 
-  function ensureShortsLinkObserver() {
-    if (bridgeCleanedUp || typeof MutationObserver === 'undefined') return;
-    const root = document.querySelector('ytd-app') || document.body || document.documentElement;
-    if (!root) return;
-    if (shortsLinkObserver && shortsObservedRoot === root) return;
+  function disconnectShortsLinkObserver() {
     if (shortsLinkObserver) {
       try {
         shortsLinkObserver.disconnect();
       } catch (_) {}
       shortsLinkObserver = null;
+      shortsObservedRoot = null;
     }
+    if (shortsSyncDebounceTimer !== null) {
+      clearTimeout(shortsSyncDebounceTimer);
+      shortsSyncDebounceTimer = null;
+    }
+  }
+
+  function ensureShortsLinkObserver() {
+    if (bridgeCleanedUp || typeof MutationObserver === 'undefined') return;
+    if (isSupportedWatchPage()) {
+      disconnectShortsLinkObserver();
+      return;
+    }
+    const root = document.querySelector('ytd-app') || document.body || document.documentElement;
+    if (!root) return;
+    if (shortsLinkObserver && shortsObservedRoot === root) return;
+    disconnectShortsLinkObserver();
     shortsObservedRoot = root;
     shortsLinkObserver = new MutationObserver((mutations) => {
       if (bridgeCleanedUp || !hasReceivedConfig) return;
@@ -5298,7 +5312,13 @@ import { evaluateLiveBehindExit } from '../shared/liveDvr';
     }
 
     ensureShortsLinkObserver();
-    if (hasReceivedConfig && now - lastShortsFallbackSyncAt >= 1500) {
+    const shortsPolicy = resolveShortsSyncPolicy({
+      isWatchPage: isSupportedWatchPage(),
+      observerAttached: Boolean(shortsLinkObserver),
+      hasReceivedConfig,
+      msSinceLastFallback: now - lastShortsFallbackSyncAt,
+    });
+    if (shortsPolicy.runFallback) {
       syncShortsLinksInDom(true, 'fallback');
     }
 
@@ -5366,17 +5386,7 @@ import { evaluateLiveBehindExit } from '../shared/liveDvr';
       playerClassObserver = null;
       observedPlayerEl = null;
     }
-    if (shortsLinkObserver) {
-      try {
-        shortsLinkObserver.disconnect();
-      } catch (_) {}
-      shortsLinkObserver = null;
-      shortsObservedRoot = null;
-    }
-    if (shortsSyncDebounceTimer !== null) {
-      clearTimeout(shortsSyncDebounceTimer);
-      shortsSyncDebounceTimer = null;
-    }
+    disconnectShortsLinkObserver();
     stopFastDetectionBurst();
     clearHeartbeatTimer();
     clearTimeout(programmaticTimer);

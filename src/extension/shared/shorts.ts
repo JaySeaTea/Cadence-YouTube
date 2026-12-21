@@ -56,3 +56,34 @@ export function getCanonicalAnchorHrefStateFromAdapter(
     isShorts: Boolean(effectiveShortsHref),
   };
 }
+
+export const SHORTS_BROWSE_FALLBACK_INTERVAL_MS = 10_000;
+export const SHORTS_DETACHED_FALLBACK_INTERVAL_MS = 1_500;
+
+export interface ShortsSyncPolicyInput {
+  isWatchPage: boolean;
+  observerAttached: boolean;
+  hasReceivedConfig: boolean;
+  msSinceLastFallback: number;
+}
+
+export interface ShortsSyncPolicyDecision {
+  observeDom: boolean;
+  runFallback: boolean;
+}
+
+export function resolveShortsSyncPolicy(
+  input: ShortsSyncPolicyInput
+): ShortsSyncPolicyDecision {
+  if (input.isWatchPage) {
+    return { observeDom: false, runFallback: false };
+  }
+  const fallbackIntervalMs = input.observerAttached
+    ? SHORTS_BROWSE_FALLBACK_INTERVAL_MS
+    : SHORTS_DETACHED_FALLBACK_INTERVAL_MS;
+  return {
+    observeDom: true,
+    runFallback:
+      input.hasReceivedConfig && input.msSinceLastFallback >= fallbackIntervalMs,
+  };
+}

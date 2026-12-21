@@ -47,6 +47,18 @@
       isShorts: Boolean(effectiveShortsHref)
     };
   }
+  var SHORTS_BROWSE_FALLBACK_INTERVAL_MS = 1e4;
+  var SHORTS_DETACHED_FALLBACK_INTERVAL_MS = 1500;
+  function resolveShortsSyncPolicy(input) {
+    if (input.isWatchPage) {
+      return { observeDom: false, runFallback: false };
+    }
+    const fallbackIntervalMs = input.observerAttached ? SHORTS_BROWSE_FALLBACK_INTERVAL_MS : SHORTS_DETACHED_FALLBACK_INTERVAL_MS;
+    return {
+      observeDom: true,
+      runFallback: input.hasReceivedConfig && input.msSinceLastFallback >= fallbackIntervalMs
+    };
+  }
 
   // src/extension/shared/speed.ts
   function formatDisplaySpeed(speed) {
@@ -709,18 +721,30 @@
       }
       return false;
     }
-    function ensureShortsLinkObserver() {
-      if (bridgeCleanedUp || typeof MutationObserver === "undefined") return;
-      const root = document.querySelector("ytd-app") || document.body || document.documentElement;
-      if (!root) return;
-      if (shortsLinkObserver && shortsObservedRoot === root) return;
+    function disconnectShortsLinkObserver() {
       if (shortsLinkObserver) {
         try {
           shortsLinkObserver.disconnect();
         } catch (_) {
         }
         shortsLinkObserver = null;
+        shortsObservedRoot = null;
       }
+      if (shortsSyncDebounceTimer !== null) {
+        clearTimeout(shortsSyncDebounceTimer);
+        shortsSyncDebounceTimer = null;
+      }
+    }
+    function ensureShortsLinkObserver() {
+      if (bridgeCleanedUp || typeof MutationObserver === "undefined") return;
+      if (isSupportedWatchPage()) {
+        disconnectShortsLinkObserver();
+        return;
+      }
+      const root = document.querySelector("ytd-app") || document.body || document.documentElement;
+      if (!root) return;
+      if (shortsLinkObserver && shortsObservedRoot === root) return;
+      disconnectShortsLinkObserver();
       shortsObservedRoot = root;
       shortsLinkObserver = new MutationObserver((mutations) => {
         if (bridgeCleanedUp || !hasReceivedConfig) return;
@@ -4491,7 +4515,13 @@
         return;
       }
       ensureShortsLinkObserver();
-      if (hasReceivedConfig && now - lastShortsFallbackSyncAt >= 1500) {
+      const shortsPolicy = resolveShortsSyncPolicy({
+        isWatchPage: isSupportedWatchPage(),
+        observerAttached: Boolean(shortsLinkObserver),
+        hasReceivedConfig,
+        msSinceLastFallback: now - lastShortsFallbackSyncAt
+      });
+      if (shortsPolicy.runFallback) {
         syncShortsLinksInDom(true, "fallback");
       }
       suppressInlinePreviewPlayerIfNeeded();
@@ -4550,18 +4580,7 @@
         playerClassObserver = null;
         observedPlayerEl = null;
       }
-      if (shortsLinkObserver) {
-        try {
-          shortsLinkObserver.disconnect();
-        } catch (_) {
-        }
-        shortsLinkObserver = null;
-        shortsObservedRoot = null;
-      }
-      if (shortsSyncDebounceTimer !== null) {
-        clearTimeout(shortsSyncDebounceTimer);
-        shortsSyncDebounceTimer = null;
-      }
+      disconnectShortsLinkObserver();
       stopFastDetectionBurst();
       clearHeartbeatTimer();
       clearTimeout(programmaticTimer);
