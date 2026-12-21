@@ -5,6 +5,7 @@ import {
   getCanonicalAnchorHrefStateFromAdapter,
 } from '../shared/shorts';
 import { formatDisplaySpeed } from '../shared/speed';
+import { evaluateLiveBehindExit } from '../shared/liveDvr';
 (() => {
   if (typeof window.__CADENCE_PAGE_BRIDGE_CLEANUP__ === 'function') {
     try {
@@ -112,6 +113,7 @@ import { formatDisplaySpeed } from '../shared/speed';
   let catchupMaxLagSec = null;
   let catchupActive = false;
   let lastCatchupVideoSec = null;
+  let nearHeadWaitSinceMs = 0;
   let lastAutoLiveSyncAt = 0;
   let lastDvrRestoreAt = 0;
   let dvrRestoreAttempts = 0;
@@ -1485,6 +1487,7 @@ import { formatDisplaySpeed } from '../shared/speed';
     catchupMaxLagSec = null;
     catchupActive = false;
     lastCatchupVideoSec = null;
+    nearHeadWaitSinceMs = 0;
     lastAutoLiveSyncAt = 0;
     dvrRestoreAttempts = 0;
     nonDvrSlowActiveSince = 0;
@@ -1756,6 +1759,7 @@ import { formatDisplaySpeed } from '../shared/speed';
     catchupMaxLagSec = null;
     catchupActive = false;
     lastCatchupVideoSec = null;
+    nearHeadWaitSinceMs = 0;
     // Clamp smoothly to 1.0x in place at the true live edge without seeking/skipping frames
     applyLiveHeadRateClamp(player, video);
     postToContent('LIVE_CAUGHT_UP', {
@@ -2061,6 +2065,7 @@ import { formatDisplaySpeed } from '../shared/speed';
       catchupMaxLagSec = null;
       catchupActive = false;
       lastCatchupVideoSec = null;
+      nearHeadWaitSinceMs = 0;
       liveHeadHysteresisBehind = false;
       dvrRestoreAttempts = 0;
       if (wasBehindOnConfirm) {
@@ -2190,6 +2195,7 @@ import { formatDisplaySpeed } from '../shared/speed';
         catchupMaxLagSec = null;
         catchupActive = false;
         lastCatchupVideoSec = null;
+        nearHeadWaitSinceMs = 0;
         liveHeadHysteresisBehind = false;
         return {
           isAtLiveHead: true,
@@ -2246,17 +2252,25 @@ import { formatDisplaySpeed } from '../shared/speed';
       verifiedLagSec <= 5.0;
 
     if (liveHeadHysteresisBehind) {
-      if (
-        now >= recentBackwardSeekUntil &&
-        !pendingSeekActive &&
-        ((!isPaused &&
-          catchupActive &&
-          (verifiedLagSec <= 2.0 || rawNearHead || pinnedAtLiveBufferCeiling)) ||
-          verifiedLagSec <= 2.0)
-      ) {
+      const exitDecision = evaluateLiveBehindExit({
+        nowMs: now,
+        isPaused,
+        inBackwardSeekGrace: now < recentBackwardSeekUntil,
+        pendingSeekActive,
+        catchupActive,
+        verifiedLagSec,
+        rawNearHead,
+        pinnedAtLiveBufferCeiling,
+        psIsAtHead,
+        badgeAtHead,
+        nearHeadWaitSinceMs,
+      });
+      nearHeadWaitSinceMs = exitDecision.nextNearHeadWaitSinceMs;
+      if (exitDecision.shouldExit) {
         liveHeadHysteresisBehind = false;
       }
     } else {
+      nearHeadWaitSinceMs = 0;
       if (
         now < recentBackwardSeekUntil ||
         (backwardSeeked && verifiedLagSec >= 3.0) ||

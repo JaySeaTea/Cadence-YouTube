@@ -53,6 +53,32 @@
     return Number(speed).toFixed(2).replace(/\.00$/, ".0").replace(/(\.\d)0$/, "$1");
   }
 
+  // src/extension/shared/liveDvr.ts
+  var LIVE_NEAR_HEAD_WAIT_LAG_SEC = 2.5;
+  var LIVE_NEAR_HEAD_SAFETY_TIMEOUT_MS = 15e3;
+  function evaluateLiveBehindExit(input) {
+    if (input.inBackwardSeekGrace || input.pendingSeekActive) {
+      return { shouldExit: false, nextNearHeadWaitSinceMs: 0 };
+    }
+    if (!input.isPaused && input.catchupActive && input.pinnedAtLiveBufferCeiling) {
+      return { shouldExit: true, nextNearHeadWaitSinceMs: 0 };
+    }
+    const mustWaitForYoutubeSignal = !input.isPaused && input.catchupActive && input.psIsAtHead === false && !input.badgeAtHead;
+    if (mustWaitForYoutubeSignal) {
+      if (input.verifiedLagSec <= LIVE_NEAR_HEAD_WAIT_LAG_SEC) {
+        const startMs = input.nearHeadWaitSinceMs > 0 ? input.nearHeadWaitSinceMs : input.nowMs;
+        const timeoutMs = typeof input.safetyTimeoutMs === "number" && input.safetyTimeoutMs >= 0 ? input.safetyTimeoutMs : LIVE_NEAR_HEAD_SAFETY_TIMEOUT_MS;
+        if (input.nowMs - startMs >= timeoutMs) {
+          return { shouldExit: true, nextNearHeadWaitSinceMs: 0 };
+        }
+        return { shouldExit: false, nextNearHeadWaitSinceMs: startMs };
+      }
+      return { shouldExit: false, nextNearHeadWaitSinceMs: 0 };
+    }
+    const shouldExit = !input.isPaused && input.catchupActive && (input.verifiedLagSec <= 2 || input.rawNearHead) || input.verifiedLagSec <= 2;
+    return { shouldExit, nextNearHeadWaitSinceMs: 0 };
+  }
+
   // src/extension/bridge/index.ts
   (() => {
     if (typeof window.__CADENCE_PAGE_BRIDGE_CLEANUP__ === "function") {
@@ -160,6 +186,7 @@
     let catchupMaxLagSec = null;
     let catchupActive = false;
     let lastCatchupVideoSec = null;
+    let nearHeadWaitSinceMs = 0;
     let lastAutoLiveSyncAt = 0;
     let lastDvrRestoreAt = 0;
     let dvrRestoreAttempts = 0;
@@ -1310,6 +1337,7 @@
       catchupMaxLagSec = null;
       catchupActive = false;
       lastCatchupVideoSec = null;
+      nearHeadWaitSinceMs = 0;
       lastAutoLiveSyncAt = 0;
       dvrRestoreAttempts = 0;
       nonDvrSlowActiveSince = 0;
@@ -1542,6 +1570,7 @@
       catchupMaxLagSec = null;
       catchupActive = false;
       lastCatchupVideoSec = null;
+      nearHeadWaitSinceMs = 0;
       applyLiveHeadRateClamp(player, video);
       postToContent("LIVE_CAUGHT_UP", {
         videoId: getCurrentVideoId(player) || ""
@@ -1732,6 +1761,7 @@
         catchupMaxLagSec = null;
         catchupActive = false;
         lastCatchupVideoSec = null;
+        nearHeadWaitSinceMs = 0;
         liveHeadHysteresisBehind = false;
         dvrRestoreAttempts = 0;
         if (wasBehindOnConfirm) {
@@ -1827,6 +1857,7 @@
           catchupMaxLagSec = null;
           catchupActive = false;
           lastCatchupVideoSec = null;
+          nearHeadWaitSinceMs = 0;
           liveHeadHysteresisBehind = false;
           return {
             isAtLiveHead: true,
@@ -1859,10 +1890,25 @@
       const rawNearHead = !isPaused && catchupActive && rawPsLagUninterpolated !== null && rawPsLagUninterpolated <= 2;
       const pinnedAtLiveBufferCeiling = !isPaused && catchupActive && maxBufferedEnd !== null && rawMediaTimeSec !== null && maxBufferedEnd - rawMediaTimeSec <= 0.45 && verifiedLagSec <= 5;
       if (liveHeadHysteresisBehind) {
-        if (now >= recentBackwardSeekUntil && !pendingSeekActive && (!isPaused && catchupActive && (verifiedLagSec <= 2 || rawNearHead || pinnedAtLiveBufferCeiling) || verifiedLagSec <= 2)) {
+        const exitDecision = evaluateLiveBehindExit({
+          nowMs: now,
+          isPaused,
+          inBackwardSeekGrace: now < recentBackwardSeekUntil,
+          pendingSeekActive,
+          catchupActive,
+          verifiedLagSec,
+          rawNearHead,
+          pinnedAtLiveBufferCeiling,
+          psIsAtHead,
+          badgeAtHead,
+          nearHeadWaitSinceMs
+        });
+        nearHeadWaitSinceMs = exitDecision.nextNearHeadWaitSinceMs;
+        if (exitDecision.shouldExit) {
           liveHeadHysteresisBehind = false;
         }
       } else {
+        nearHeadWaitSinceMs = 0;
         if (now < recentBackwardSeekUntil || backwardSeeked && verifiedLagSec >= 3 || isPaused && verifiedLagSec >= 4 || verifiedLagSec >= 8.5) {
           liveHeadHysteresisBehind = true;
         }

@@ -1259,29 +1259,6 @@ import {
     };
   }
 
-  function syncRow1BrandCollapse(bar) {
-    if (!bar || bar.classList.contains('is-collapsed')) return;
-    const rowTop = bar.querySelector('.cadence-row-top');
-    const leftEl = bar.querySelector('.cadence-row-top-left');
-    const brandBtn = bar.querySelector('.cadence-brand-btn');
-    const collapseBtn = bar.querySelector('.cadence-collapse-btn');
-    const sizerEl = bar.querySelector('.cadence-brand-sizer');
-    if (!rowTop || !leftEl || !brandBtn) return;
-
-    const availableWidth = rowTop.clientWidth;
-    if (availableWidth <= 0) return;
-
-    const leftWidth = Math.ceil(leftEl.getBoundingClientRect().width);
-    const fullBrandWidth = Math.ceil(
-      (sizerEl && sizerEl.getBoundingClientRect().width) || 206
-    );
-    const collapseWidth = collapseBtn
-      ? Math.ceil(collapseBtn.getBoundingClientRect().width) + 6
-      : 28;
-    const shouldCollapse = leftWidth + fullBrandWidth + collapseWidth + 16 > availableWidth;
-    brandBtn.classList.toggle('is-tagline-collapsed', shouldCollapse);
-  }
-
   function syncCompactBarLayout(bar) {
     if (!bar || !bar.classList.contains('is-collapsed')) return;
     const compactRow = bar.querySelector('.cadence-row-compact');
@@ -1325,53 +1302,101 @@ import {
     applyTierClasses(chosenTier);
   }
 
-  function syncRow3SavedReadoutCollapse(bar) {
+  function syncExpandedBarLayoutsBatched(bar) {
     if (!bar || bar.classList.contains('is-collapsed')) return;
+
+    // 1. READ phase: gather all element geometry up front to avoid read-after-write reflows
+    const rowTop = bar.querySelector('.cadence-row-top');
+    const leftTopEl = bar.querySelector('.cadence-row-top-left');
+    const brandBtn = bar.querySelector('.cadence-brand-btn');
+    const collapseBtn = bar.querySelector('.cadence-collapse-btn');
+    const brandSizerEl = bar.querySelector('.cadence-brand-sizer');
+
+    const rowMid = bar.querySelector('.cadence-row-mid');
+    const btnsEl = bar.querySelector('.cadence-bar-buttons');
+    const seekGroup = bar.querySelector('.cadence-seek-group');
+    const stopSizer = bar.querySelector('.cadence-manual-stop-sizer');
+
     const rowBot = bar.querySelector('.cadence-row-bot');
     const fineGroup = bar.querySelector('.cadence-fine-group');
     const ruleSlot = bar.querySelector('.cadence-rule-slot');
     const globalWrap = bar.querySelector('.cadence-bar-global-saved-wrap');
     const globalSizer = bar.querySelector('.cadence-global-saved-sizer');
-    if (!rowBot || !fineGroup || !ruleSlot) return;
+    const globalSavedModel = computeGlobalBarSavedModel();
 
-    const model = computeGlobalBarSavedModel();
-    if (!model.visible || !globalWrap) {
-      rowBot.classList.remove('is-global-saved-hidden');
-      return;
+    let nextBrandCollapsed = null;
+    if (rowTop && leftTopEl && brandBtn) {
+      const availableWidth = rowTop.clientWidth;
+      if (availableWidth > 0) {
+        const leftWidth = Math.ceil(leftTopEl.getBoundingClientRect().width);
+        const fullBrandWidth = Math.ceil(
+          (brandSizerEl && brandSizerEl.getBoundingClientRect().width) || 206
+        );
+        const collapseWidth = collapseBtn
+          ? Math.ceil(collapseBtn.getBoundingClientRect().width) + 6
+          : 28;
+        nextBrandCollapsed = leftWidth + fullBrandWidth + collapseWidth + 16 > availableWidth;
+      }
     }
 
-    const availableWidth = rowBot.clientWidth;
-    if (availableWidth <= 0) return;
+    let nextStopCompact = null;
+    if (rowMid && btnsEl && seekGroup) {
+      const availableWidth = rowMid.clientWidth;
+      if (availableWidth > 0) {
+        const btnsWidth = Math.ceil(btnsEl.getBoundingClientRect().width);
+        const isCurrentlyCompact = rowMid.classList.contains('is-stop-compact');
+        const curSeekWidth = Math.ceil(seekGroup.getBoundingClientRect().width);
+        const extraLabelWidth = Math.ceil(
+          (stopSizer && stopSizer.getBoundingClientRect().width) || 30
+        );
+        const fullSeekWidth = isCurrentlyCompact ? curSeekWidth + extraLabelWidth : curSeekWidth;
+        nextStopCompact = btnsWidth + fullSeekWidth + 10 > availableWidth;
+      }
+    }
 
-    const leftWidth = Math.ceil(fineGroup.getBoundingClientRect().width);
-    const ruleWidth = Math.ceil(ruleSlot.getBoundingClientRect().width);
-    const sizerWidth = Math.ceil(
-      (globalSizer && globalSizer.getBoundingClientRect().width) || 110
-    );
-    const shouldHide = leftWidth + ruleWidth + sizerWidth + 24 > availableWidth;
-    rowBot.classList.toggle('is-global-saved-hidden', shouldHide);
+    let nextGlobalSavedHidden = null;
+    if (rowBot && fineGroup && ruleSlot) {
+      if (!globalSavedModel.visible || !globalWrap) {
+        nextGlobalSavedHidden = false;
+      } else {
+        const availableWidth = rowBot.clientWidth;
+        if (availableWidth > 0) {
+          const leftWidth = Math.ceil(fineGroup.getBoundingClientRect().width);
+          const ruleWidth = Math.ceil(ruleSlot.getBoundingClientRect().width);
+          const sizerWidth = Math.ceil(
+            (globalSizer && globalSizer.getBoundingClientRect().width) || 110
+          );
+          nextGlobalSavedHidden = leftWidth + ruleWidth + sizerWidth + 24 > availableWidth;
+        }
+      }
+    }
+
+    // 2. WRITE phase: apply all computed class updates together
+    if (nextBrandCollapsed !== null && brandBtn) {
+      brandBtn.classList.toggle('is-tagline-collapsed', nextBrandCollapsed);
+    }
+    if (nextStopCompact !== null && rowMid) {
+      rowMid.classList.toggle('is-stop-compact', nextStopCompact);
+    }
+    if (nextGlobalSavedHidden !== null && rowBot) {
+      rowBot.classList.toggle('is-global-saved-hidden', nextGlobalSavedHidden);
+    }
   }
 
-  function syncRow2StopCollapse(bar) {
-    if (!bar || bar.classList.contains('is-collapsed')) return;
-    const rowMid = bar.querySelector('.cadence-row-mid');
-    const btnsEl = bar.querySelector('.cadence-bar-buttons');
-    const seekGroup = bar.querySelector('.cadence-seek-group');
-    const stopSizer = bar.querySelector('.cadence-manual-stop-sizer');
-    if (!rowMid || !btnsEl || !seekGroup) return;
-
-    const availableWidth = rowMid.clientWidth;
-    if (availableWidth <= 0) return;
-
-    const btnsWidth = Math.ceil(btnsEl.getBoundingClientRect().width);
-    const isCurrentlyCompact = rowMid.classList.contains('is-stop-compact');
-    const curSeekWidth = Math.ceil(seekGroup.getBoundingClientRect().width);
-    const extraLabelWidth = Math.ceil(
-      (stopSizer && stopSizer.getBoundingClientRect().width) || 30
-    );
-    const fullSeekWidth = isCurrentlyCompact ? curSeekWidth + extraLabelWidth : curSeekWidth;
-    const shouldCompact = btnsWidth + fullSeekWidth + 10 > availableWidth;
-    rowMid.classList.toggle('is-stop-compact', shouldCompact);
+  function scheduleBarLayoutSync(bar, countFrame = false) {
+    if (!bar || barResizeRafId !== null || isDestroyed) return;
+    barResizeRafId = requestAnimationFrame(() => {
+      barResizeRafId = null;
+      if (isDestroyed || !bar.isConnected) return;
+      if (countFrame) {
+        resizeCoalescedFrames += 1;
+      }
+      if (bar.classList.contains('is-collapsed')) {
+        syncCompactBarLayout(bar);
+        return;
+      }
+      syncExpandedBarLayoutsBatched(bar);
+    });
   }
 
   function ensureBarResizeObserver(bar) {
@@ -1379,19 +1404,7 @@ import {
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const isCollapsed = bar.classList.contains('is-collapsed');
     barResizeObserver = new ResizeObserver(() => {
-      if (barResizeRafId !== null || isDestroyed) return;
-      barResizeRafId = requestAnimationFrame(() => {
-        barResizeRafId = null;
-        if (isDestroyed || !bar.isConnected) return;
-        resizeCoalescedFrames += 1;
-        if (bar.classList.contains('is-collapsed')) {
-          syncCompactBarLayout(bar);
-          return;
-        }
-        syncRow1BrandCollapse(bar);
-        syncRow2StopCollapse(bar);
-        syncRow3SavedReadoutCollapse(bar);
-      });
+      scheduleBarLayoutSync(bar, true);
     });
     barResizeObserver.observe(bar);
     if (isCollapsed) {
@@ -1552,7 +1565,7 @@ import {
       if (globalWrap.style.display !== 'none') {
         globalWrap.style.display = 'none';
       }
-      syncRow3SavedReadoutCollapse(bar);
+      scheduleBarLayoutSync(bar);
       return;
     }
 
@@ -1568,7 +1581,7 @@ import {
     if (globalEl.title !== (model.title || '')) {
       globalEl.title = model.title || '';
     }
-    syncRow3SavedReadoutCollapse(bar);
+    scheduleBarLayoutSync(bar);
   }
 
   function computeBarUiModeSignature() {
@@ -1613,11 +1626,7 @@ import {
     applyDurationModelToBar(bar, computeDurationSlotModel());
     applySavedTimeModelToBar(bar, computeSavedTimeModel());
     applyGlobalSavedTimeToBar(bar);
-    if (bar.classList.contains('is-collapsed')) {
-      syncCompactBarLayout(bar);
-    } else {
-      syncRow1BrandCollapse(bar);
-    }
+    scheduleBarLayoutSync(bar);
     syncManualStopButtonInPlace();
   }
 
@@ -1693,11 +1702,7 @@ import {
     if (btn.getAttribute('aria-label') !== nextAriaLabel) {
       btn.setAttribute('aria-label', nextAriaLabel);
     }
-    if (bar.classList.contains('is-collapsed')) {
-      syncCompactBarLayout(bar);
-    } else {
-      syncRow2StopCollapse(bar);
-    }
+    scheduleBarLayoutSync(bar);
   }
 
   function pushConfigToBridge(targetSpeed, showOnBadge = true) {
@@ -1838,13 +1843,7 @@ import {
       }
       const bar = document.getElementById('cadence-watch-bar');
       if (bar) {
-        if (bar.classList.contains('is-collapsed')) {
-          syncCompactBarLayout(bar);
-        } else {
-          syncRow1BrandCollapse(bar);
-          syncRow2StopCollapse(bar);
-          syncRow3SavedReadoutCollapse(bar);
-        }
+        scheduleBarLayoutSync(bar);
       }
     },
     { passive: true, signal: lifecycleSignal }
@@ -3528,13 +3527,7 @@ import {
       }
 
       renderUpdateNoticeBanner();
-      if (isCollapsed) {
-        syncCompactBarLayout(bar);
-      } else {
-        syncRow1BrandCollapse(bar);
-        syncRow2StopCollapse(bar);
-        syncRow3SavedReadoutCollapse(bar);
-      }
+      scheduleBarLayoutSync(bar);
       if (barToastVisible) {
         positionBarToast();
       }
